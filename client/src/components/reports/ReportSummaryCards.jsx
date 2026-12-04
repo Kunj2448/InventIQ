@@ -129,7 +129,11 @@ export function ReportSummaryCards({ activeReportType, summary }) {
         <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-[10px] uppercase font-bold text-slate-500">Cost of Goods Sold (₹)</span>
-            <p className="text-2xl font-bold text-slate-800 mt-0.5">{formatCurrency(summary.totalCostOfGoodsSold)}</p>
+            <p className="text-2xl font-bold text-slate-800 mt-0.5">
+              {summary.totalCostOfGoodsSold === null || summary.totalCostOfGoodsSold === undefined
+                ? 'Unavailable'
+                : formatCurrency(summary.totalCostOfGoodsSold)}
+            </p>
           </div>
           <ShoppingCart className="h-8 w-8 text-slate-400 opacity-80" />
         </div>
@@ -137,7 +141,11 @@ export function ReportSummaryCards({ activeReportType, summary }) {
         <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-[10px] uppercase font-bold text-emerald-600">Gross Profit (₹)</span>
-            <p className="text-2xl font-bold text-emerald-950 mt-0.5">{formatCurrency(summary.grossProfit)}</p>
+            <p className="text-2xl font-bold text-emerald-950 mt-0.5">
+              {summary.grossProfit === null || summary.grossProfit === undefined
+                ? 'Unavailable'
+                : formatCurrency(summary.grossProfit)}
+            </p>
           </div>
           <TrendingUp className="h-8 w-8 text-emerald-500 opacity-80" />
         </div>

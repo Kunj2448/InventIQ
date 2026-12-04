@@ -1,6 +1,7 @@
 const Setting = require('../models/Setting');
 const User = require('../models/User');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
+const { getSecurityPolicies } = require('../utils/securityPolicy');
 
 // Helper to retrieve or initialize singleton settings document
 const getSingletonSettings = async () => {
@@ -168,8 +169,13 @@ const changeAdminPassword = async (req, res, next) => {
       return sendError(res, 'Please provide both currentPassword and newPassword', 400);
     }
 
-    if (newPassword.length < 6) {
-      return sendError(res, 'New password must be at least 6 characters long', 400);
+    const policies = await getSecurityPolicies();
+    if (newPassword.length < policies.minPasswordLength) {
+      return sendError(
+        res,
+        `New password must be at least ${policies.minPasswordLength} characters long`,
+        400
+      );
     }
 
     const user = await User.findById(req.user._id).select('+password');

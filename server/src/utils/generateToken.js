@@ -1,17 +1,24 @@
 const jwt = require('jsonwebtoken');
 
 /**
- * Generate JWT token for user authentication
+ * Generate JWT token for user authentication.
+ * Requires JWT_SECRET to be configured in the environment.
  * @param {string} userId - Mongoose User Object ID
  * @param {string} role - User role (admin | staff)
+ * @param {string} [expiresIn] - Optional token lifetime override (e.g., '30m', '7d')
  * @returns {string} Signed JWT Token
  */
-const generateToken = (userId, role) => {
+const generateToken = (userId, role, expiresIn) => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || !secret.trim()) {
+    throw new Error('JWT_SECRET is not configured.');
+  }
+
   return jwt.sign(
     { id: userId, role },
-    process.env.JWT_SECRET || 'inventiq_super_secret_jwt_key_2026_secure',
+    secret.trim(),
     {
-      expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+      expiresIn: expiresIn || process.env.JWT_EXPIRES_IN || '7d',
     }
   );
 };

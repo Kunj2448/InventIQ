@@ -17,11 +17,13 @@ const protect = async (req, res, next) => {
   }
 
   try {
+    const secret = process.env.JWT_SECRET;
+    if (!secret || !secret.trim()) {
+      return sendError(res, 'Server authentication configuration error.', 500);
+    }
+
     // Verify Token
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || 'inventiq_super_secret_jwt_key_2026_secure'
-    );
+    const decoded = jwt.verify(token, secret.trim());
 
     // Fetch user from database
     const user = await User.findById(decoded.id);

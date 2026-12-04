@@ -15,8 +15,10 @@ import { Button } from '@/components/ui/Button';
 
 import saleService from '@/services/saleService';
 import productService from '@/services/productService';
+import { useAuth } from '@/context/AuthContext';
 
 export function SalesPage() {
+  const { isAdmin } = useAuth();
   // Data States
   const [sales, setSales] = useState([]);
   const [products, setProducts] = useState([]);
@@ -279,6 +281,7 @@ export function SalesPage() {
           {/* Sales Data Table */}
           <SalesTable
             sales={sales}
+            isAdmin={isAdmin}
             onViewDetails={handleOpenDetailsModal}
             onEdit={handleOpenEditModal}
             onDelete={handleOpenDeleteModal}

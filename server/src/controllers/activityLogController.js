@@ -1,5 +1,7 @@
 const ActivityLog = require('../models/ActivityLog');
 const { sendSuccess } = require('../utils/apiResponse');
+const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
+const { isValidObjectId, parseDateRangeFilter } = require('../utils/queryHelpers');
 
 /**
  * @desc    Get central system activity logs with search, filtering, and pagination
@@ -8,29 +10,30 @@ const { sendSuccess } = require('../utils/apiResponse');
  */
 const getActivityLogs = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 15;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 15);
 
-    const { module, action, search, user } = req.query;
+    const { module, action, search, user, datePreset, startDate, endDate } = req.query;
 
-    const query = {};
+    const query = {
+      ...parseDateRangeFilter(datePreset, startDate, endDate, 'createdAt'),
+    };
 
     if (module && module !== 'all') query.module = module;
     if (action && action !== 'all') query.action = action;
-    if (user && user !== 'all' && user.match(/^[0-9a-fA-F]{24}$/)) query.user = user;
+    if (isValidObjectId(user)) query.user = user;
 
-    if (search && search.trim() !== '') {
-      const searchRegex = new RegExp(search.trim(), 'i');
+    if (search && String(search).trim() !== '') {
+      const searchRegex = new RegExp(escapeRegex(search), 'i');
       query.$or = [{ description: searchRegex }, { action: searchRegex }];
     }
 
     const [logs, total] = await Promise.all([
       ActivityLog.find(query)
         .populate('user', 'fullName email role employeeId')
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
       ActivityLog.countDocuments(query),
     ]);
 

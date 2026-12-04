@@ -30,6 +30,8 @@ const seedReducedData = async () => {
       Setting.deleteMany({}),
       Notification.deleteMany({}),
       ActivityLog.deleteMany({}),
+      require('./models/InventoryLog').deleteMany({}),
+      require('./models/IdempotencyRecord').deleteMany({}),
     ]);
 
     console.log('✅ Collections cleared.');
@@ -198,17 +200,28 @@ const seedReducedData = async () => {
         const qty = 1 + (k % 2);
         const unitPrice = prod.sellingPrice;
         const subtotal = qty * unitPrice;
+        const costPrice = prod.purchasePrice || 0;
+        const cogs = qty * costPrice;
         totalAmount += subtotal;
 
         items.push({
           product: prod._id,
+          productNameSnapshot: prod.productName,
+          skuSnapshot: prod.sku,
           quantity: qty,
           sellingPrice: unitPrice,
+          costPrice,
+          costStatus: 'verified',
           subtotal,
+          cogs,
+          grossProfit: subtotal - cogs,
         });
       }
 
       const paymentMethod = paymentMethods[i % paymentMethods.length];
+      const discountAmount = i % 6 === 0 ? 50 : 0;
+      const taxAmount = Math.floor(totalAmount * 0.18);
+      const totalCogs = items.reduce((s, it) => s + it.cogs, 0);
 
       salesToCreate.push({
         invoiceNumber: `INV-2026-${1000 + i}`,
@@ -216,11 +229,16 @@ const seedReducedData = async () => {
         customerName: customerNames[i % customerNames.length],
         customerPhone: `+91 98${Math.floor(10000000 + Math.random() * 90000000)}`,
         items,
-        totalAmount,
-        discountAmount: i % 6 === 0 ? 50 : 0,
-        taxAmount: Math.floor(totalAmount * 0.18),
+        grossAmount: totalAmount,
+        discountAmount,
+        taxAmount,
+        totalAmount: Math.max(0, totalAmount - discountAmount) + taxAmount,
+        totalCogs,
+        totalGrossProfit: Math.max(0, totalAmount - discountAmount) - totalCogs,
+        hasUnverifiedCost: false,
         paymentMethod,
         paymentStatus: 'paid',
+        status: 'completed',
         soldBy: staffUser._id,
       });
     }

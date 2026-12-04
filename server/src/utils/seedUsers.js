@@ -1,39 +1,47 @@
 const User = require('../models/User');
 
 /**
- * Seed initial Admin and Staff user accounts if database is empty
+ * Opt-in development-only demo user seeder.
+ * Disabled in production and never runs automatically on normal DB connection.
  */
 const seedUsers = async () => {
-  try {
-    const userCount = await User.countDocuments();
-    if (userCount === 0) {
-      console.log('🌱 No users found. Initializing default Admin and Staff accounts...');
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Demo user seeding is disabled in production.');
+  }
 
-      const admin = await User.create({
-        fullName: 'Kunj Vaghani (Admin)',
-        email: 'admin@inventiq.com',
-        password: 'admin123',
-        phone: '+1 800-555-0199',
-        role: 'admin',
-        isActive: true,
-      });
+  if (process.env.ALLOW_DEMO_SEED !== 'true') {
+    console.log('ℹ️ Demo user seeding skipped (set ALLOW_DEMO_SEED=true in development to opt in).');
+    return;
+  }
 
-      await User.create({
-        fullName: 'Sam Rivera (Staff)',
-        email: 'staff@inventiq.com',
-        password: 'staff123',
-        phone: '+1 800-555-0188',
-        role: 'staff',
-        isActive: true,
-        createdBy: admin._id,
-      });
+  const adminPassword = process.env.DEMO_ADMIN_PASSWORD;
+  const staffPassword = process.env.DEMO_STAFF_PASSWORD;
+  if (!adminPassword || !staffPassword) {
+    throw new Error('DEMO_ADMIN_PASSWORD and DEMO_STAFF_PASSWORD must be set when ALLOW_DEMO_SEED=true.');
+  }
 
-      console.log('✅ Seeded default authentication accounts:');
-      console.log('   🔑 Admin: admin@inventiq.com / admin123');
-      console.log('   🔑 Staff: staff@inventiq.com / staff123');
-    }
-  } catch (error) {
-    console.error('⚠️ Default user seeding notice:', error.message);
+  const userCount = await User.countDocuments();
+  if (userCount === 0) {
+    const admin = await User.create({
+      fullName: 'Store Administrator',
+      email: process.env.DEMO_ADMIN_EMAIL || 'admin@inventiq.local',
+      password: adminPassword,
+      phone: '+1 800-555-0199',
+      role: 'admin',
+      isActive: true,
+    });
+
+    await User.create({
+      fullName: 'Store Staff',
+      email: process.env.DEMO_STAFF_EMAIL || 'staff@inventiq.local',
+      password: staffPassword,
+      phone: '+1 800-555-0188',
+      role: 'staff',
+      isActive: true,
+      createdBy: admin._id,
+    });
+
+    console.log('✅ Development demo accounts initialized (credentials not logged).');
   }
 };
 

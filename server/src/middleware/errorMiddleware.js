@@ -1,36 +1,67 @@
 const { sendError } = require('../utils/apiResponse');
 
 /**
- * Global Centralized Express Error Handling Middleware
+ * Global Centralized Express Error Handling Middleware.
+ * Never leaks stack traces, database details, or internal paths in production.
  */
 const errorMiddleware = (err, req, res, next) => {
-  err.statusCode = err.statusCode || 500;
-  err.message = err.message || 'Internal Server Error';
+  const isProd = process.env.NODE_ENV === 'production';
 
-  // Log error stack trace in development
-  if (process.env.NODE_ENV === 'development') {
-    console.error(`[Express Error] ${req.method} ${req.originalUrl}:`, err);
+  // Log redacted error details server-side (skip noisy logs during automated tests)
+  if (process.env.NODE_ENV !== 'test') {
+    const safeLog = {
+      timestamp: new Date().toISOString(),
+      method: req.method,
+      path: req.originalUrl,
+      name: err.name,
+      statusCode: err.statusCode || 500,
+      message: err.message,
+    };
+    if (!isProd && err.stack) {
+      safeLog.stack = err.stack;
+    }
+    console.error('[Express Error]', JSON.stringify(safeLog));
   }
 
-  // Handle Mongoose CastError (Invalid ObjectId)
+  // Malformed JSON body
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return sendError(res, 'Invalid JSON request payload.', 400);
+  }
+
+  // CORS Origin Rejection
+  if (err.message && err.message.startsWith('CORS policy:')) {
+    return sendError(res, err.message, 403);
+  }
+
+  // Mongoose CastError (Invalid ObjectId)
   if (err.name === 'CastError') {
-    return sendError(res, `Resource not found. Invalid ${err.path}`, 400);
+    return sendError(res, `Invalid identifier format for ${err.path || 'resource'}.`, 400);
   }
 
-  // Handle Mongoose Duplicate Key Error
+  // Mongoose Duplicate Key Error
   if (err.code === 11000) {
-    const field = Object.keys(err.keyValue).join(', ');
-    return sendError(res, `Duplicate field value entered for: ${field}`, 400);
+    const field = err.keyValue ? Object.keys(err.keyValue).join(', ') : 'unique field';
+    return sendError(res, `Duplicate value entered for: ${field}.`, 409);
   }
 
-  // Handle Mongoose ValidationError
-  if (err.name === 'ValidationError') {
+  // Mongoose ValidationError
+  if (err.name === 'ValidationError' && err.errors) {
     const errors = Object.values(err.errors).map((e) => e.message);
     return sendError(res, 'Validation Error', 400, errors);
   }
 
-  // Send generic structured error response
-  return sendError(res, err.message, err.statusCode);
+  // JWT Errors
+  if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+    return sendError(res, 'Invalid or expired authentication token.', 401);
+  }
+
+  const statusCode = err.statusCode || 500;
+  const message =
+    statusCode >= 500 && isProd
+      ? 'Internal Server Error'
+      : err.message || 'Internal Server Error';
+
+  return sendError(res, message, statusCode);
 };
 
 module.exports = errorMiddleware;

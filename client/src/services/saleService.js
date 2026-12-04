@@ -27,7 +27,15 @@ export const saleService = {
    * @param {Object} saleData - { invoiceNumber, saleDate, items, paymentMethod, paymentStatus, notes }
    */
   async createSale(saleData) {
-    const response = await API.post('/sales', saleData);
+    const idempotencyKey =
+      saleData?.idempotencyKey ||
+      (typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `sale-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+
+    const response = await API.post('/sales', saleData, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
     return response.data;
   },
 

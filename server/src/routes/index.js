@@ -11,6 +11,8 @@ const staffRoutes = require('./staffRoutes');
 const settingRoutes = require('./settingRoutes');
 const notificationRoutes = require('./notificationRoutes');
 const activityLogRoutes = require('./activityLogRoutes');
+const inventoryRoutes = require('./inventoryRoutes');
+const dashboardRoutes = require('./dashboardRoutes');
 
 const router = express.Router();
 
@@ -45,5 +47,7 @@ router.use('/settings', settingRoutes);
 // Mount Notifications & Activity Logs Routes
 router.use('/notifications', notificationRoutes);
 router.use('/activity-logs', activityLogRoutes);
+router.use('/inventory', inventoryRoutes);
+router.use('/dashboard', dashboardRoutes);
 
 module.exports = router;

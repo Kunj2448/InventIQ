@@ -16,8 +16,10 @@ import { Button } from '@/components/ui/Button';
 import productService from '@/services/productService';
 import categoryService from '@/services/categoryService';
 import supplierService from '@/services/supplierService';
+import { useAuth } from '@/context/AuthContext';
 
 export function ProductsPage() {
+  const { isAdmin } = useAuth();
   // Data States
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -57,10 +59,12 @@ export function ProductsPage() {
 
   const loadDependencies = useCallback(async () => {
     try {
-      const [catRes, supRes] = await Promise.all([
-        categoryService.getCategories(),
-        supplierService.getSuppliers(),
-      ]);
+      const catPromise = categoryService.getCategories({ limit: 100 });
+      const supPromise = isAdmin
+        ? supplierService.getSuppliers({ limit: 100 })
+        : Promise.resolve({ success: true, data: { suppliers: [] } });
+
+      const [catRes, supRes] = await Promise.all([catPromise, supPromise]);
       if (catRes.success && catRes.data?.categories) {
         setCategories(catRes.data.categories);
       }
@@ -70,7 +74,7 @@ export function ProductsPage() {
     } catch (err) {
       console.error('Failed to load category/supplier dependencies:', err);
     }
-  }, []);
+  }, [isAdmin]);
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
@@ -207,10 +211,12 @@ export function ProductsPage() {
         title="Product Catalog Management"
         description="View, search, filter, and manage your inventory products and stock thresholds."
         action={
-          <Button variant="primary" onClick={handleOpenCreateModal}>
-            <Plus className="h-4 w-4" />
-            <span>Add Product</span>
-          </Button>
+          isAdmin ? (
+            <Button variant="primary" onClick={handleOpenCreateModal}>
+              <Plus className="h-4 w-4" />
+              <span>Add Product</span>
+            </Button>
+          ) : null
         }
       />
 
@@ -269,6 +275,7 @@ export function ProductsPage() {
           {/* Product Data Table */}
           <ProductTable
             products={products}
+            isAdmin={isAdmin}
             onViewDetails={handleOpenDetailsModal}
             onEdit={handleOpenEditModal}
             onDelete={handleOpenDeleteModal}

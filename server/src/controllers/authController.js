@@ -1,49 +1,46 @@
 const User = require('../models/User');
 const generateToken = require('../utils/generateToken');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
+const { getSecurityPolicies } = require('../utils/securityPolicy');
+
+const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
 
 /**
- * @desc    Register a new user account (Staff / Admin)
+ * @desc    Register a new user account (Admin only)
  * @route   POST /api/auth/register
- * @access  Public (for initial setup) / Protected (Admin creates Staff)
+ * @access  Protected (Admin only)
  */
 const register = async (req, res, next) => {
   try {
     const { fullName, email, password, phone, role } = req.body;
+    const normalizedEmail = email.trim().toLowerCase();
 
-    // Validate Input
-    if (!fullName || !email || !password || !phone) {
-      return sendError(res, 'Please provide fullName, email, password, and phone number', 400);
+    const policies = await getSecurityPolicies();
+    if (password.length < policies.minPasswordLength) {
+      return sendError(
+        res,
+        `Password must be at least ${policies.minPasswordLength} characters long`,
+        400
+      );
     }
 
-    // Check if user already exists
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
-      return sendError(res, 'An account with this email address already exists', 400);
+      return sendError(res, 'An account with this email address already exists', 409);
     }
 
-    // Determine Role: First registered user becomes Admin automatically if no users exist
-    const userCount = await User.countDocuments();
-    let assignedRole = role ? role.toLowerCase() : 'staff';
-    
-    if (userCount === 0) {
-      assignedRole = 'admin';
-    } else if (req.user && req.user.role !== 'admin') {
-      return sendError(res, 'Only Admin users can register new Staff accounts', 403);
-    }
+    const assignedRole = role === 'admin' ? 'admin' : 'staff';
 
-    // Create User
     const user = await User.create({
       fullName,
-      email: email.toLowerCase(),
+      email: normalizedEmail,
       password,
       phone,
       role: assignedRole,
-      createdBy: req.user ? req.user._id : null,
+      createdBy: req.user._id,
     });
 
-    // Generate Token
-    const token = generateToken(user._id, user.role);
+    const token = generateToken(user._id, user.role, `${policies.sessionTimeoutMinutes}m`);
 
     return sendSuccess(
       res,
@@ -70,40 +67,54 @@ const register = async (req, res, next) => {
 /**
  * @desc    Authenticate User & Obtain JWT Token
  * @route   POST /api/auth/login
- * @access  Public
+ * @access  Public (Rate-limited)
  */
 const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
+    const normalizedEmail = email.trim().toLowerCase();
+    const policies = await getSecurityPolicies();
 
-    // Validate Input
-    if (!email || !password) {
-      return sendError(res, 'Please provide both email address and password', 400);
-    }
-
-    // Find User and explicitly select password field for comparison
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    const user = await User.findOne({ email: normalizedEmail }).select(
+      '+password +failedLoginAttempts +lockUntil'
+    );
 
     if (!user) {
-      return sendError(res, 'Invalid credentials. User does not exist.', 401);
+      return sendError(res, 'Invalid email or password.', 401);
     }
 
     if (!user.isActive) {
       return sendError(res, 'Account deactivated. Please contact your system administrator.', 403);
     }
 
-    // Check Password Match
-    const isMatch = await user.comparePassword(password);
-    if (!isMatch) {
-      return sendError(res, 'Invalid credentials. Incorrect password.', 401);
+    if (user.lockUntil && user.lockUntil > new Date()) {
+      return sendError(
+        res,
+        'Account temporarily locked due to multiple failed login attempts. Please try again later.',
+        423
+      );
     }
 
-    // Update last login timestamp
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) {
+      const nextAttempts = (user.failedLoginAttempts || 0) + 1;
+      user.failedLoginAttempts = nextAttempts;
+
+      if (nextAttempts >= policies.maxLoginAttempts) {
+        user.lockUntil = new Date(Date.now() + LOCKOUT_DURATION_MS);
+        user.failedLoginAttempts = 0;
+      }
+
+      await user.save({ validateBeforeSave: false });
+      return sendError(res, 'Invalid email or password.', 401);
+    }
+
+    user.failedLoginAttempts = 0;
+    user.lockUntil = null;
     user.lastLogin = new Date();
     await user.save({ validateBeforeSave: false });
 
-    // Generate Token
-    const token = generateToken(user._id, user.role);
+    const token = generateToken(user._id, user.role, `${policies.sessionTimeoutMinutes}m`);
 
     return sendSuccess(res, 'Login successful', {
       user: {

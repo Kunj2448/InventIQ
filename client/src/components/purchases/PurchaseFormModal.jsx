@@ -55,12 +55,17 @@ export function PurchaseFormModal({
         );
       }
     } else {
+      const stableKey =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `po-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       setFormData({
         invoiceNumber: `PO-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`,
         supplier: suppliers.length > 0 ? suppliers[0]._id : '',
         purchaseDate: new Date().toISOString().split('T')[0],
         paymentStatus: 'paid',
         notes: '',
+        idempotencyKey: stableKey,
       });
       setItems([{ product: products.length > 0 ? products[0]._id : '', quantity: 1, purchasePrice: products.length > 0 ? products[0].purchasePrice || 0 : 0, subtotal: products.length > 0 ? products[0].purchasePrice || 0 : 0 }]);
     }

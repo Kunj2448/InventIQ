@@ -13,6 +13,11 @@ export const supplierService = {
     return response.data;
   },
 
+  async getSupplierOptions(params = {}) {
+    const response = await API.get('/suppliers/options', { params });
+    return response.data;
+  },
+
   /**
    * Get detailed supplier profile by ID
    * @param {string} id

@@ -7,7 +7,7 @@ import { formatCurrency, formatDate } from '@/utils/formatters';
  * SalesTable Component
  * Displays Customer Sales transactions with Indian Rupee (₹) totals, payment methods, and dates.
  */
-export function SalesTable({ sales = [], onViewDetails, onEdit, onDelete }) {
+export function SalesTable({ sales = [], isAdmin = false, onViewDetails, onEdit, onDelete }) {
   if (!sales || sales.length === 0) return null;
 
   return (
@@ -113,20 +113,24 @@ export function SalesTable({ sales = [], onViewDetails, onEdit, onDelete }) {
                     >
                       <Eye className="h-3.5 w-3.5" />
                     </button>
-                    <button
-                      onClick={() => onEdit(sale)}
-                      className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
-                      title="Edit Sale"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      onClick={() => onDelete(sale)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
-                      title="Delete Sale"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {isAdmin && (
+                      <>
+                        <button
+                          onClick={() => onEdit(sale)}
+                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
+                          title="Edit Sale"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => onDelete(sale)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                          title="Delete Sale"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </td>
               </tr>

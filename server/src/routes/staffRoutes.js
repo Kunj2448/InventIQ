@@ -9,6 +9,12 @@ const {
   deleteStaff,
 } = require('../controllers/staffController');
 const { protect, authorize } = require('../middleware/authMiddleware');
+const { validateBody } = require('../middleware/validateMiddleware');
+const {
+  createStaffSchema,
+  updateStaffSchema,
+  resetPasswordSchema,
+} = require('../validators/authValidators');
 
 const router = express.Router();
 
@@ -18,14 +24,14 @@ router.use(authorize('admin'));
 
 router.route('/')
   .get(getStaffList)
-  .post(createStaff);
+  .post(validateBody(createStaffSchema), createStaff);
 
 router.route('/:id')
   .get(getStaffById)
-  .put(updateStaff)
+  .put(validateBody(updateStaffSchema), updateStaff)
   .delete(deleteStaff);
 
-router.put('/:id/reset-password', resetStaffPassword);
+router.put('/:id/reset-password', validateBody(resetPasswordSchema), resetStaffPassword);
 router.put('/:id/toggle-status', toggleStaffStatus);
 
 module.exports = router;

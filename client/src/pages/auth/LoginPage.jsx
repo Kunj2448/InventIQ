@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Lock, Mail, ArrowRight, ShieldCheck, UserCheck, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
+import { Lock, Mail, ArrowRight, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -11,9 +11,8 @@ export function LoginPage() {
   const location = useLocation();
   const { login, error, setError } = useAuth();
 
-  const [roleSelection, setRoleSelection] = useState('admin');
-  const [email, setEmail] = useState('admin@inventiq.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -21,28 +20,16 @@ export function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email || !password) return;
+    if (!email.trim() || !password) return;
 
     setIsSubmitting(true);
     setError(null);
 
-    const result = await login(email, password);
+    const result = await login(email.trim(), password);
     setIsSubmitting(false);
 
     if (result.success) {
       navigate(from, { replace: true });
-    }
-  };
-
-  const handleRoleToggle = (selected) => {
-    setRoleSelection(selected);
-    setError(null);
-    if (selected === 'admin') {
-      setEmail('admin@inventiq.com');
-      setPassword('admin123');
-    } else {
-      setEmail('staff@inventiq.com');
-      setPassword('staff123');
     }
   };
 
@@ -53,36 +40,6 @@ export function LoginPage() {
         <CardDescription className="text-slate-400 text-xs">
           Sign in to access your smart inventory management portal
         </CardDescription>
-
-        {/* Role Selector Preset Tabs */}
-        <div className="pt-2">
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-800 rounded-lg border border-slate-700/80">
-            <button
-              type="button"
-              onClick={() => handleRoleToggle('admin')}
-              className={`flex items-center justify-center space-x-1.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                roleSelection === 'admin'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Admin Preset</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleRoleToggle('staff')}
-              className={`flex items-center justify-center space-x-1.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                roleSelection === 'staff'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <UserCheck className="h-3.5 w-3.5" />
-              <span>Staff Preset</span>
-            </button>
-          </div>
-        </div>
       </CardHeader>
 
       <CardContent>
@@ -102,6 +59,7 @@ export function LoginPage() {
             icon={Mail}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
             required
             className="bg-slate-800 border-slate-700 text-white placeholder-slate-500 focus:ring-blue-500"
           />
@@ -114,29 +72,23 @@ export function LoginPage() {
               icon={Lock}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
               required
               className="bg-slate-800 border-slate-700 text-white placeholder-slate-500 focus:ring-blue-500 pr-9"
             />
             <button
               type="button"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-8 text-slate-400 hover:text-slate-200 transition-colors"
+              className="absolute right-3 top-8 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <label className="flex items-center space-x-2 cursor-pointer">
-              <input
-                type="checkbox"
-                defaultChecked
-                className="rounded border-slate-700 bg-slate-800 text-blue-600 focus:ring-blue-500"
-              />
-              <span>Remember me</span>
-            </label>
-            <span className="text-blue-400 hover:underline cursor-pointer">Forgot password?</span>
-          </div>
+          <p className="text-[11px] text-slate-400 text-right">
+            Need a password reset? Contact your store administrator.
+          </p>
 
           <Button
             type="submit"
@@ -151,7 +103,7 @@ export function LoginPage() {
               </>
             ) : (
               <>
-                <span>Sign In as {roleSelection === 'admin' ? 'Administrator' : 'Staff'}</span>
+                <span>Sign In</span>
                 <ArrowRight className="h-4 w-4" />
               </>
             )}

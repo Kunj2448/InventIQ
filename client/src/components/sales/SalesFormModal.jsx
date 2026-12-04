@@ -60,12 +60,17 @@ export function SalesFormModal({
       }
     } else {
       const defaultProd = products.length > 0 ? products[0] : null;
+      const stableKey =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `sale-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       setFormData({
         invoiceNumber: `INV-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`,
         saleDate: new Date().toISOString().split('T')[0],
         paymentMethod: 'cash',
         paymentStatus: 'paid',
         notes: '',
+        idempotencyKey: stableKey,
       });
       setItems([
         {
@@ -143,6 +148,7 @@ export function SalesFormModal({
       return;
     }
 
+    const requestedByProduct = {};
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (!item.product) {
@@ -155,9 +161,15 @@ export function SalesFormModal({
       }
 
       const selectedProd = products.find((p) => p._id === item.product);
-      if (selectedProd && Number(item.quantity) > selectedProd.stockQuantity && !isEditMode) {
+      if (selectedProd && (selectedProd.status === 'archived' || !selectedProd.isActive) && !isEditMode) {
+        setValidationError(`Row ${i + 1}: '${selectedProd.productName}' is archived and cannot be sold.`);
+        return;
+      }
+
+      requestedByProduct[item.product] = (requestedByProduct[item.product] || 0) + Number(item.quantity);
+      if (selectedProd && requestedByProduct[item.product] > selectedProd.stockQuantity && !isEditMode) {
         setValidationError(
-          `Row ${i + 1}: Insufficient stock for '${selectedProd.productName}'. Available: ${selectedProd.stockQuantity}, Requested: ${item.quantity}.`
+          `Row ${i + 1}: Insufficient stock for '${selectedProd.productName}'. Available: ${selectedProd.stockQuantity}, Requested total: ${requestedByProduct[item.product]}.`
         );
         return;
       }

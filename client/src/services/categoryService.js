@@ -13,6 +13,11 @@ export const categoryService = {
     return response.data;
   },
 
+  async getCategoryOptions(params = {}) {
+    const response = await API.get('/categories/options', { params });
+    return response.data;
+  },
+
   /**
    * Get category by ID
    * @param {string} id

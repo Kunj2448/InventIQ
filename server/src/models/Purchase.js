@@ -3,7 +3,6 @@ const mongoose = require('mongoose');
 /**
  * Purchase Item Sub-document Schema
  * Represents an individual line item inside a Purchase order document.
- * Embedded directly within Purchase document for transactional integrity.
  */
 const purchaseItemSchema = new mongoose.Schema(
   {
@@ -11,6 +10,17 @@ const purchaseItemSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Product',
       required: [true, 'Purchase item must reference a product'],
+    },
+    productNameSnapshot: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    skuSnapshot: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: '',
     },
     quantity: {
       type: Number,
@@ -34,7 +44,6 @@ const purchaseItemSchema = new mongoose.Schema(
 /**
  * Purchase Schema
  * Purpose: Record incoming inventory procurement transactions from suppliers initiated by Admin users.
- * Contains embedded items array, invoice number, purchaser reference, date, payment status, and total amount.
  */
 const purchaseSchema = new mongoose.Schema(
   {
@@ -44,7 +53,6 @@ const purchaseSchema = new mongoose.Schema(
       unique: true,
       uppercase: true,
       trim: true,
-      index: true,
     },
     supplier: {
       type: mongoose.Schema.Types.ObjectId,
@@ -85,6 +93,27 @@ const purchaseSchema = new mongoose.Schema(
       lowercase: true,
       index: true,
     },
+    status: {
+      type: String,
+      enum: ['completed', 'cancelled'],
+      default: 'completed',
+      index: true,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
+    cancelledBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    cancellationReason: {
+      type: String,
+      trim: true,
+      maxlength: [300, 'Cancellation reason cannot exceed 300 characters'],
+      default: '',
+    },
     notes: {
       type: String,
       trim: true,
@@ -92,9 +121,11 @@ const purchaseSchema = new mongoose.Schema(
     },
   },
   {
-    timestamps: true, // Automatically manages createdAt and updatedAt fields
+    timestamps: true,
   }
 );
 
-const Purchase = mongoose.model('Purchase', purchaseSchema);
+purchaseSchema.index({ status: 1, purchaseDate: -1 });
+
+const Purchase = mongoose.models.Purchase || mongoose.model('Purchase', purchaseSchema);
 module.exports = Purchase;

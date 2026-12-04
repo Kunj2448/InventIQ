@@ -1,6 +1,7 @@
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
+const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 
 // Seed default categories if collection is empty
 const seedDefaultCategories = async () => {
@@ -32,7 +33,7 @@ const createCategory = async (req, res, next) => {
 
     // Check Case-Insensitive Duplicate Name
     const existing = await Category.findOne({
-      categoryName: { $regex: new RegExp(`^${trimmedName}$`, 'i') },
+      categoryName: { $regex: new RegExp(`^${escapeRegex(trimmedName)}$`, 'i') },
     });
 
     if (existing) {
@@ -58,73 +59,58 @@ const createCategory = async (req, res, next) => {
  */
 const getCategories = async (req, res, next) => {
   try {
-    await seedDefaultCategories();
-
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
-    const skip = (page - 1) * limit;
-
+    const { page, limit, skip } = parsePagination(req.query, 10);
     const { search, status, sortBy, sortOrder } = req.query;
 
-    const query = {};
-
-    // Search Filter
-    if (search && search.trim() !== '') {
-      const searchRegex = new RegExp(search.trim(), 'i');
-      query.$or = [{ categoryName: searchRegex }, { description: searchRegex }];
+    const matchStage = {};
+    if (search && String(search).trim() !== '') {
+      const searchRegex = new RegExp(escapeRegex(search), 'i');
+      matchStage.$or = [{ categoryName: searchRegex }, { description: searchRegex }];
     }
-
-    // Status Filter
     if (status === 'active') {
-      query.isActive = true;
+      matchStage.isActive = true;
     } else if (status === 'inactive') {
-      query.isActive = false;
+      matchStage.isActive = false;
     }
 
-    // Execute query
-    const [categories, total] = await Promise.all([
-      Category.find(query).sort({ categoryName: 1 }),
-      Category.countDocuments(query),
-    ]);
-
-    // Attach Product Counts to each Category
-    const categoryIds = categories.map((cat) => cat._id);
-    const productCounts = await Product.aggregate([
-      { $match: { category: { $in: categoryIds } } },
-      { $group: { _id: '$category', count: { $sum: 1 } } },
-    ]);
-
-    const countMap = {};
-    productCounts.forEach((item) => {
-      countMap[item._id.toString()] = item.count;
-    });
-
-    let categoriesWithCounts = categories.map((cat) => ({
-      ...cat.toObject(),
-      productCount: countMap[cat._id.toString()] || 0,
-    }));
-
-    // In-memory Sorting (for productCount support)
+    const order = sortOrder === 'asc' ? 1 : -1;
+    let sortStage = { categoryName: 1, _id: 1 };
     if (sortBy === 'productCount') {
-      categoriesWithCounts.sort((a, b) => {
-        return sortOrder === 'asc' ? a.productCount - b.productCount : b.productCount - a.productCount;
-      });
+      sortStage = { productCount: order, categoryName: 1, _id: 1 };
     } else if (sortBy === 'categoryName') {
-      categoriesWithCounts.sort((a, b) => {
-        return sortOrder === 'asc'
-          ? a.categoryName.localeCompare(b.categoryName)
-          : b.categoryName.localeCompare(a.categoryName);
-      });
+      sortStage = { categoryName: order, _id: order };
     } else if (sortBy === 'createdAt') {
-      categoriesWithCounts.sort((a, b) => {
-        return sortOrder === 'asc'
-          ? new Date(a.createdAt) - new Date(b.createdAt)
-          : new Date(b.createdAt) - new Date(a.createdAt);
-      });
+      sortStage = { createdAt: order, _id: order };
     }
 
-    // Apply Pagination slicing
-    const paginatedCategories = categoriesWithCounts.slice(skip, skip + limit);
+    const [agg] = await Category.aggregate([
+      { $match: matchStage },
+      {
+        $lookup: {
+          from: 'products',
+          localField: '_id',
+          foreignField: 'category',
+          pipeline: [{ $count: 'count' }],
+          as: 'productStats',
+        },
+      },
+      {
+        $addFields: {
+          productCount: { $ifNull: [{ $arrayElemAt: ['$productStats.count', 0] }, 0] },
+        },
+      },
+      { $project: { productStats: 0 } },
+      { $sort: sortStage },
+      {
+        $facet: {
+          data: [{ $skip: skip }, { $limit: limit }],
+          totalCount: [{ $count: 'total' }],
+        },
+      },
+    ]);
+
+    const paginatedCategories = agg?.data || [];
+    const total = agg?.totalCount?.[0]?.total || 0;
     const totalPages = Math.ceil(total / limit) || 1;
 
     return sendSuccess(res, 'Categories fetched successfully', {
@@ -138,6 +124,32 @@ const getCategories = async (req, res, next) => {
         hasPrevPage: page > 1,
       },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Lightweight bounded category options for dropdowns
+ * @route   GET /api/categories/options
+ * @access  Protected
+ */
+const getCategoryOptions = async (req, res, next) => {
+  try {
+    const { limit } = parsePagination(req.query, 50);
+    const { search } = req.query;
+    const query = { isActive: true };
+    if (search && String(search).trim() !== '') {
+      query.categoryName = new RegExp(escapeRegex(search), 'i');
+    }
+
+    const categories = await Category.find(query)
+      .select('_id categoryName')
+      .sort({ categoryName: 1 })
+      .limit(limit)
+      .lean();
+
+    return sendSuccess(res, 'Category options fetched successfully', { categories });
   } catch (error) {
     next(error);
   }
@@ -192,7 +204,7 @@ const updateCategory = async (req, res, next) => {
     if (categoryName && categoryName.trim() !== category.categoryName) {
       const trimmedName = categoryName.trim();
       const existing = await Category.findOne({
-        categoryName: { $regex: new RegExp(`^${trimmedName}$`, 'i') },
+        categoryName: { $regex: new RegExp(`^${escapeRegex(trimmedName)}$`, 'i') },
         _id: { $ne: id },
       });
       if (existing) {
@@ -251,6 +263,7 @@ const deleteCategory = async (req, res, next) => {
 module.exports = {
   createCategory,
   getCategories,
+  getCategoryOptions,
   getCategoryById,
   updateCategory,
   deleteCategory,

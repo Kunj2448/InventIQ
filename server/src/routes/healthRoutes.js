@@ -1,13 +1,10 @@
 const express = require('express');
-const { getHealthStatus } = require('../controllers/healthController');
+const { getHealthStatus, getLivenessStatus } = require('../controllers/healthController');
 
 const router = express.Router();
 
-/**
- * @route   GET /api/health
- * @desc    Health check endpoint to verify backend status
- * @access  Public
- */
 router.get('/', getHealthStatus);
+router.get('/live', getLivenessStatus);
+router.get('/ready', getHealthStatus);
 
 module.exports = router;

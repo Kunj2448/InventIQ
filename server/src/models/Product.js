@@ -1,5 +1,10 @@
 const mongoose = require('mongoose');
 
+const finiteNonNegative = {
+  validator: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0,
+  message: 'Value must be a finite non-negative number',
+};
+
 /**
  * Product Schema
  * Purpose: Central inventory item model tracking stock levels, pricing, category, supplier, SKU, and barcode.
@@ -21,14 +26,12 @@ const productSchema = new mongoose.Schema(
       unique: true,
       uppercase: true,
       trim: true,
-      index: true,
     },
     barcode: {
       type: String,
       unique: true,
-      sparse: true, // Allows multiple null/undefined values while guaranteeing uniqueness for scanned barcodes
+      sparse: true,
       trim: true,
-      index: true,
     },
     category: {
       type: mongoose.Schema.Types.ObjectId,
@@ -46,11 +49,13 @@ const productSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'Purchase price is required'],
       min: [0, 'Purchase price cannot be negative'],
+      validate: finiteNonNegative,
     },
     sellingPrice: {
       type: Number,
       required: [true, 'Selling price is required'],
       min: [0, 'Selling price cannot be negative'],
+      validate: finiteNonNegative,
     },
     stockQuantity: {
       type: Number,
@@ -58,12 +63,14 @@ const productSchema = new mongoose.Schema(
       min: [0, 'Stock quantity cannot be negative'],
       default: 0,
       index: true,
+      validate: finiteNonNegative,
     },
     minimumStock: {
       type: Number,
       required: [true, 'Minimum stock threshold is required'],
       min: [0, 'Minimum stock threshold cannot be negative'],
       default: 5,
+      validate: finiteNonNegative,
     },
     unit: {
       type: String,
@@ -91,14 +98,38 @@ const productSchema = new mongoose.Schema(
       default: true,
       index: true,
     },
+    status: {
+      type: String,
+      enum: ['active', 'archived'],
+      default: 'active',
+      index: true,
+    },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archivedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
   },
   {
-    timestamps: true, // Automatically manages createdAt and updatedAt fields
+    timestamps: true,
   }
 );
 
-// Compound text index for efficient catalog search by productName, description, and sku
+// Keep status and isActive synchronized
+productSchema.pre('save', function () {
+  if (this.isModified('status')) {
+    this.isActive = this.status === 'active';
+  } else if (this.isModified('isActive')) {
+    this.status = this.isActive ? 'active' : 'archived';
+  }
+});
+
+// Compound text index for efficient catalog search
 productSchema.index({ productName: 'text', description: 'text', sku: 'text' });
 
-const Product = mongoose.model('Product', productSchema);
+const Product = mongoose.models.Product || mongoose.model('Product', productSchema);
 module.exports = Product;

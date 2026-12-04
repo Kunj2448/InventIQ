@@ -1,12 +1,13 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import authService from '@/services/authService';
 
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem('token') || null);
-  const [loading, setLoading] = useState(true);
+  const [token, setToken] = useState(() => localStorage.getItem('token') || null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState(null);
 
   // Restore authenticated session on initial app render
@@ -14,7 +15,8 @@ export function AuthProvider({ children }) {
     const storedToken = localStorage.getItem('token');
     if (!storedToken) {
       setUser(null);
-      setLoading(false);
+      setToken(null);
+      setAuthLoading(false);
       return;
     }
 
@@ -29,12 +31,11 @@ export function AuthProvider({ children }) {
         setToken(null);
       }
     } catch (err) {
-      console.error('Session verification failed:', err);
       localStorage.removeItem('token');
       setUser(null);
       setToken(null);
     } finally {
-      setLoading(false);
+      setAuthLoading(false);
     }
   }, []);
 
@@ -42,12 +43,25 @@ export function AuthProvider({ children }) {
     initAuth();
   }, [initAuth]);
 
+  // Listen for centralized 401 expiration events from Axios interceptor
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      localStorage.removeItem('token');
+      setUser(null);
+      setToken(null);
+      setError('Your session has expired. Please sign in again.');
+    };
+
+    window.addEventListener('inventiq:auth-expired', handleAuthExpired);
+    return () => window.removeEventListener('inventiq:auth-expired', handleAuthExpired);
+  }, []);
+
   /**
    * User Login Handler
    */
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     setError(null);
-    setLoading(true);
+    setActionLoading(true);
     try {
       const response = await authService.login({ email, password });
       if (response.success && response.data) {
@@ -56,89 +70,87 @@ export function AuthProvider({ children }) {
         setToken(jwtToken);
         setUser(userData);
         return { success: true, user: userData };
-      } else {
-        throw new Error(response.message || 'Login failed');
       }
+      throw new Error(response.message || 'Login failed');
     } catch (err) {
       let errorMessage = err.response?.data?.message || err.message || 'Authentication failed';
-      if (err.code === 'ERR_NETWORK' || err.message === 'Network Error') {
-        errorMessage = 'Unable to connect to backend server at http://localhost:5000. Please verify backend server is running.';
+      if (err.code === 'ERR_NETWORK' || err.message === 'Network Error' || err.code === 'ECONNABORTED') {
+        errorMessage = 'Unable to reach the server. Please check your connection and try again.';
       }
       setError(errorMessage);
       return { success: false, message: errorMessage };
     } finally {
-      setLoading(false);
+      setActionLoading(false);
     }
-  };
+  }, []);
 
   /**
-   * User Registration Handler (Admin registering staff or initial setup)
+   * Admin Registration Handler (Admin creating a new account)
    */
-  const register = async (userData) => {
+  const register = useCallback(async (userData) => {
     setError(null);
-    setLoading(true);
+    setActionLoading(true);
     try {
       const response = await authService.register(userData);
       if (response.success && response.data) {
         const { user: newUser, token: jwtToken } = response.data;
-        if (!token) {
+        if (!localStorage.getItem('token') && jwtToken) {
           localStorage.setItem('token', jwtToken);
           setToken(jwtToken);
           setUser(newUser);
         }
         return { success: true, user: newUser };
-      } else {
-        throw new Error(response.message || 'Registration failed');
       }
+      throw new Error(response.message || 'Registration failed');
     } catch (err) {
       let errorMessage = err.response?.data?.message || err.message || 'Registration failed';
-      if (err.code === 'ERR_NETWORK' || err.message === 'Network Error') {
-        errorMessage = 'Unable to connect to backend server at http://localhost:5000. Please verify backend server is running.';
+      if (err.code === 'ERR_NETWORK' || err.message === 'Network Error' || err.code === 'ECONNABORTED') {
+        errorMessage = 'Unable to reach the server. Please check your connection and try again.';
       }
       setError(errorMessage);
       return { success: false, message: errorMessage };
     } finally {
-      setLoading(false);
+      setActionLoading(false);
     }
-  };
+  }, []);
 
   /**
    * Logout Handler
    */
-  const logout = async () => {
-    setLoading(true);
+  const logout = useCallback(async () => {
+    setActionLoading(true);
     try {
       await authService.logout();
-    } catch (err) {
-      console.error('Logout error:', err);
+    } catch {
+      // Proceed with local session teardown even if network logout fails
     } finally {
       localStorage.removeItem('token');
       setUser(null);
       setToken(null);
       setError(null);
-      setLoading(false);
+      setActionLoading(false);
     }
-  };
+  }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        token,
-        loading,
-        error,
-        setError,
-        login,
-        register,
-        logout,
-        isAuthenticated: !!user,
-        isAdmin: user?.role === 'admin',
-        isStaff: user?.role === 'staff',
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      token,
+      loading: authLoading,
+      actionLoading,
+      error,
+      setError,
+      login,
+      register,
+      logout,
+      isAuthenticated: Boolean(user),
+      isAdmin: user?.role === 'admin',
+      isStaff: user?.role === 'staff',
+    }),
+    [user, token, authLoading, actionLoading, error, login, register, logout]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

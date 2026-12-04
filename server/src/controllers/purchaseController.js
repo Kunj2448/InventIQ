@@ -1,113 +1,50 @@
 const Purchase = require('../models/Purchase');
-const Product = require('../models/Product');
-const Supplier = require('../models/Supplier');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
+const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
+const { executeIdempotent, completeIdempotencyRecord } = require('../utils/idempotency');
+const {
+  createPurchaseTransaction,
+  updatePurchaseTransaction,
+  cancelPurchaseTransaction,
+} = require('../services/purchaseService');
 
 /**
- * @desc    Create a new Purchase Order (Increases product stock automatically)
+ * @desc    Create a new Purchase Order (ACID transaction + stock-in + ledger)
  * @route   POST /api/purchases
- * @access  Protected (Admin / Staff)
+ * @access  Protected (Admin)
  */
 const createPurchase = async (req, res, next) => {
   try {
-    const {
-      invoiceNumber,
-      supplier,
-      purchaseDate,
-      items,
-      paymentStatus,
-      notes,
-    } = req.body;
+    const idempotencyKey = req.headers['idempotency-key'] || req.body.idempotencyKey;
+    const payload = { ...req.body, idempotencyKey };
 
-    // Validate Supplier
-    if (!supplier) {
-      return sendError(res, 'Supplier reference is required', 400);
-    }
-    const supplierExists = await Supplier.findById(supplier);
-    if (!supplierExists) {
-      return sendError(res, 'Specified supplier does not exist', 404);
-    }
-
-    // Validate Items Array
-    if (!items || !Array.isArray(items) || items.length === 0) {
-      return sendError(res, 'Purchase order must contain at least one product item', 400);
-    }
-
-    // Auto-generate invoice number if missing
-    let finalInvoiceNumber = invoiceNumber ? invoiceNumber.trim().toUpperCase() : '';
-    if (!finalInvoiceNumber) {
-      const randomId = Math.floor(100000 + Math.random() * 900000);
-      finalInvoiceNumber = `PO-${new Date().getFullYear()}-${randomId}`;
-    }
-
-    // Check Unique Invoice Number
-    const existingInvoice = await Purchase.findOne({ invoiceNumber: finalInvoiceNumber });
-    if (existingInvoice) {
-      return sendError(res, `Purchase invoice number '${finalInvoiceNumber}' already exists`, 400);
-    }
-
-    // Process Purchase Items & Calculate Subtotals / Total Amount
-    let totalAmount = 0;
-    const processedItems = [];
-
-    for (const item of items) {
-      if (!item.product) {
-        return sendError(res, 'Each item must reference a product', 400);
-      }
-
-      const product = await Product.findById(item.product);
-      if (!product) {
-        return sendError(res, `Product with ID '${item.product}' not found`, 404);
-      }
-
-      const qty = Number(item.quantity);
-      const price = Number(item.purchasePrice !== undefined ? item.purchasePrice : product.purchasePrice);
-
-      if (isNaN(qty) || qty <= 0) {
-        return sendError(res, `Invalid quantity for product '${product.productName}'. Must be at least 1.`, 400);
-      }
-
-      if (isNaN(price) || price < 0) {
-        return sendError(res, `Invalid purchase price for product '${product.productName}'. Must be >= 0.`, 400);
-      }
-
-      const subtotal = qty * price;
-      totalAmount += subtotal;
-
-      processedItems.push({
-        product: product._id,
-        quantity: qty,
-        purchasePrice: price,
-        subtotal,
-      });
-    }
-
-    // Create Purchase Record
-    const purchase = await Purchase.create({
-      invoiceNumber: finalInvoiceNumber,
-      supplier,
-      purchasedBy: req.user._id,
-      purchaseDate: purchaseDate ? new Date(purchaseDate) : new Date(),
-      items: processedItems,
-      totalAmount,
-      paymentStatus: paymentStatus || 'paid',
-      notes: notes ? notes.trim() : '',
+    const result = await executeIdempotent({
+      userId: req.user._id,
+      scope: 'purchase_create',
+      idempotencyKey,
+      payload,
+      workFn: async () => {
+        const purchase = await createPurchaseTransaction({
+          payload,
+          actor: req.user,
+          ipAddress: req.ip || '',
+        });
+        return { purchase };
+      },
     });
 
-    // AUTOMATIC STOCK INCREASE: Increase stock for every purchased product
-    for (const item of processedItems) {
-      await Product.findByIdAndUpdate(item.product, {
-        $inc: { stockQuantity: item.quantity },
-      });
+    if (result.replayed) {
+      return res.status(result.statusCode).json(result.body);
     }
 
-    // Populate References for API Response
-    const populatedPurchase = await Purchase.findById(purchase._id)
-      .populate('supplier', 'supplierName contactPerson phone email')
-      .populate('purchasedBy', 'fullName email role')
-      .populate('items.product', 'productName sku unit stockQuantity image');
+    const responseBody = {
+      success: true,
+      message: 'Purchase order recorded and product stock updated successfully',
+      data: result.data,
+    };
 
-    return sendSuccess(res, 'Purchase order created and stock updated successfully', { purchase: populatedPurchase }, 201);
+    await completeIdempotencyRecord(result.recordKey, 201, responseBody);
+    return res.status(201).json(responseBody);
   } catch (error) {
     next(error);
   }
@@ -116,32 +53,30 @@ const createPurchase = async (req, res, next) => {
 /**
  * @desc    Get all purchases with searching, filtering, and pagination
  * @route   GET /api/purchases
- * @access  Protected
+ * @access  Protected (Admin)
  */
 const getPurchases = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
-    const skip = (page - 1) * limit;
-
-    const { search, supplier, paymentStatus, sortBy, sortOrder } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, 10);
+    const { search, supplier, paymentStatus, status, sortBy, sortOrder } = req.query;
 
     const query = {};
 
-    // Search Filter
-    if (search && search.trim() !== '') {
-      const searchRegex = new RegExp(search.trim(), 'i');
+    if (search && String(search).trim() !== '') {
+      const searchRegex = new RegExp(escapeRegex(search), 'i');
       query.$or = [{ invoiceNumber: searchRegex }, { notes: searchRegex }];
     }
 
-    // Supplier Filter
     if (supplier && supplier !== 'all' && supplier.match(/^[0-9a-fA-F]{24}$/)) {
       query.supplier = supplier;
     }
 
-    // Payment Status Filter
     if (paymentStatus && ['paid', 'pending', 'partial'].includes(paymentStatus)) {
       query.paymentStatus = paymentStatus;
+    }
+
+    if (status && ['completed', 'cancelled'].includes(status)) {
+      query.status = status;
     }
 
     let sort = { purchaseDate: -1 };
@@ -154,18 +89,19 @@ const getPurchases = async (req, res, next) => {
 
     const [purchases, total] = await Promise.all([
       Purchase.find(query)
-        .populate('supplier', 'supplierName contactPerson phone email')
+        .populate('supplier', 'supplierName contactPerson phone')
         .populate('purchasedBy', 'fullName email role')
-        .populate('items.product', 'productName sku unit')
+        .populate('items.product', 'productName sku unit status')
         .sort(sort)
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
       Purchase.countDocuments(query),
     ]);
 
     const totalPages = Math.ceil(total / limit) || 1;
 
-    return sendSuccess(res, 'Purchases fetched successfully', {
+    return sendSuccess(res, 'Purchase orders fetched successfully', {
       purchases,
       pagination: {
         total,
@@ -182,9 +118,9 @@ const getPurchases = async (req, res, next) => {
 };
 
 /**
- * @desc    Get single purchase details by ID
+ * @desc    Get single purchase order by ID
  * @route   GET /api/purchases/:id
- * @access  Protected
+ * @access  Protected (Admin)
  */
 const getPurchaseById = async (req, res, next) => {
   try {
@@ -194,24 +130,25 @@ const getPurchaseById = async (req, res, next) => {
     }
 
     const purchase = await Purchase.findById(id)
-      .populate('supplier', 'supplierName contactPerson phone email address city state pincode gstNumber')
+      .populate('supplier', 'supplierName contactPerson phone email address gstNumber')
       .populate('purchasedBy', 'fullName email role')
-      .populate('items.product', 'productName sku unit purchasePrice sellingPrice stockQuantity image');
+      .populate('items.product', 'productName sku unit stockQuantity image status')
+      .lean();
 
     if (!purchase) {
       return sendError(res, 'Purchase order not found', 404);
     }
 
-    return sendSuccess(res, 'Purchase details fetched successfully', { purchase });
+    return sendSuccess(res, 'Purchase order details fetched successfully', { purchase });
   } catch (error) {
     next(error);
   }
 };
 
 /**
- * @desc    Update an existing purchase order (Adjusts product stock accordingly)
+ * @desc    Update a purchase order (Admin, transactional stock delta)
  * @route   PUT /api/purchases/:id
- * @access  Protected
+ * @access  Protected (Admin)
  */
 const updatePurchase = async (req, res, next) => {
   try {
@@ -220,88 +157,25 @@ const updatePurchase = async (req, res, next) => {
       return sendError(res, 'Invalid purchase ID format', 400);
     }
 
-    const purchase = await Purchase.findById(id);
-    if (!purchase) {
-      return sendError(res, 'Purchase order not found', 404);
-    }
+    const updatedPurchase = await updatePurchaseTransaction({
+      purchaseId: id,
+      payload: req.body,
+      actor: req.user,
+      ipAddress: req.ip || '',
+    });
 
-    const {
-      supplier,
-      purchaseDate,
-      items,
-      paymentStatus,
-      notes,
-    } = req.body;
-
-    // STEP A: Revert previous stock increases
-    for (const oldItem of purchase.items) {
-      await Product.findByIdAndUpdate(oldItem.product, {
-        $inc: { stockQuantity: -oldItem.quantity },
-      });
-    }
-
-    // STEP B: Validate & Process New Items
-    let totalAmount = 0;
-    const processedItems = [];
-
-    if (items && Array.isArray(items) && items.length > 0) {
-      for (const item of items) {
-        const product = await Product.findById(item.product);
-        if (!product) {
-          return sendError(res, `Product with ID '${item.product}' not found`, 404);
-        }
-
-        const qty = Number(item.quantity);
-        const price = Number(item.purchasePrice !== undefined ? item.purchasePrice : product.purchasePrice);
-
-        if (isNaN(qty) || qty <= 0) {
-          return sendError(res, `Invalid quantity for product '${product.productName}'`, 400);
-        }
-
-        const subtotal = qty * price;
-        totalAmount += subtotal;
-
-        processedItems.push({
-          product: product._id,
-          quantity: qty,
-          purchasePrice: price,
-          subtotal,
-        });
-      }
-
-      // STEP C: Apply New Stock Increases
-      for (const newItem of processedItems) {
-        await Product.findByIdAndUpdate(newItem.product, {
-          $inc: { stockQuantity: newItem.quantity },
-        });
-      }
-
-      purchase.items = processedItems;
-      purchase.totalAmount = totalAmount;
-    }
-
-    if (supplier) purchase.supplier = supplier;
-    if (purchaseDate) purchase.purchaseDate = new Date(purchaseDate);
-    if (paymentStatus) purchase.paymentStatus = paymentStatus;
-    if (notes !== undefined) purchase.notes = notes.trim();
-
-    await purchase.save();
-
-    const updatedPurchase = await Purchase.findById(id)
-      .populate('supplier', 'supplierName contactPerson phone email')
-      .populate('purchasedBy', 'fullName email role')
-      .populate('items.product', 'productName sku unit stockQuantity');
-
-    return sendSuccess(res, 'Purchase order and stock levels updated successfully', { purchase: updatedPurchase });
+    return sendSuccess(res, 'Purchase order updated and stock synchronized successfully', {
+      purchase: updatedPurchase,
+    });
   } catch (error) {
     next(error);
   }
 };
 
 /**
- * @desc    Delete a purchase order (Reverses product stock additions)
- * @route   DELETE /api/purchases/:id
- * @access  Protected
+ * @desc    Cancel a purchase order (preserves record, reverses stock safely)
+ * @route   DELETE /api/purchases/:id | POST /api/purchases/:id/cancel
+ * @access  Protected (Admin)
  */
 const deletePurchase = async (req, res, next) => {
   try {
@@ -310,21 +184,18 @@ const deletePurchase = async (req, res, next) => {
       return sendError(res, 'Invalid purchase ID format', 400);
     }
 
-    const purchase = await Purchase.findById(id);
-    if (!purchase) {
-      return sendError(res, 'Purchase order not found', 404);
-    }
+    const reason = req.body?.reason || 'Purchase cancelled by administrator';
+    const cancelledPurchase = await cancelPurchaseTransaction({
+      purchaseId: id,
+      reason,
+      actor: req.user,
+      ipAddress: req.ip || '',
+    });
 
-    // REVERSE STOCK QUANTITIES: Subtract purchased quantities from product stock
-    for (const item of purchase.items) {
-      await Product.findByIdAndUpdate(item.product, {
-        $inc: { stockQuantity: -item.quantity },
-      });
-    }
-
-    await Purchase.findByIdAndDelete(id);
-
-    return sendSuccess(res, 'Purchase order deleted and stock quantities reverted successfully', { _id: id });
+    return sendSuccess(res, 'Purchase order cancelled and stock reversed successfully', {
+      _id: id,
+      purchase: cancelledPurchase,
+    });
   } catch (error) {
     next(error);
   }

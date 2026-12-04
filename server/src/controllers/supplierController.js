@@ -2,6 +2,7 @@ const Supplier = require('../models/Supplier');
 const Product = require('../models/Product');
 const Purchase = require('../models/Purchase');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
+const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 
 // Seed default suppliers if collection is empty
 const seedDefaultSuppliers = async () => {
@@ -92,7 +93,7 @@ const createSupplier = async (req, res, next) => {
       $or: [
         { email: trimmedEmail },
         {
-          supplierName: { $regex: new RegExp(`^${trimmedName}$`, 'i') },
+          supplierName: { $regex: new RegExp(`^${escapeRegex(trimmedName)}$`, 'i') },
           phone: trimmedPhone,
         },
       ],
@@ -138,20 +139,14 @@ const createSupplier = async (req, res, next) => {
  */
 const getSuppliers = async (req, res, next) => {
   try {
-    await seedDefaultSuppliers();
-
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
-    const skip = (page - 1) * limit;
-
+    const { page, limit, skip } = parsePagination(req.query, 10);
     const { search, status, sortBy, sortOrder } = req.query;
 
-    const query = {};
+    const matchStage = {};
 
-    // Search Filter
-    if (search && search.trim() !== '') {
-      const searchRegex = new RegExp(search.trim(), 'i');
-      query.$or = [
+    if (search && String(search).trim() !== '') {
+      const searchRegex = new RegExp(escapeRegex(search), 'i');
+      matchStage.$or = [
         { supplierName: searchRegex },
         { contactPerson: searchRegex },
         { email: searchRegex },
@@ -161,72 +156,64 @@ const getSuppliers = async (req, res, next) => {
       ];
     }
 
-    // Status Filter
     if (status === 'active') {
-      query.isActive = true;
+      matchStage.isActive = true;
     } else if (status === 'inactive') {
-      query.isActive = false;
+      matchStage.isActive = false;
     }
 
-    // Execute query
-    const [suppliers, total] = await Promise.all([
-      Supplier.find(query).sort({ supplierName: 1 }),
-      Supplier.countDocuments(query),
-    ]);
-
-    // Aggregate Product Counts and Purchase Counts for each Supplier
-    const supplierIds = suppliers.map((sup) => sup._id);
-
-    const [productCounts, purchaseCounts] = await Promise.all([
-      Product.aggregate([
-        { $match: { supplier: { $in: supplierIds } } },
-        { $group: { _id: '$supplier', count: { $sum: 1 } } },
-      ]),
-      Purchase.aggregate([
-        { $match: { supplier: { $in: supplierIds } } },
-        { $group: { _id: '$supplier', count: { $sum: 1 } } },
-      ]),
-    ]);
-
-    const prodMap = {};
-    productCounts.forEach((item) => {
-      prodMap[item._id.toString()] = item.count;
-    });
-
-    const purchaseMap = {};
-    purchaseCounts.forEach((item) => {
-      purchaseMap[item._id.toString()] = item.count;
-    });
-
-    let suppliersWithMetrics = suppliers.map((sup) => ({
-      ...sup.toObject(),
-      productsSuppliedCount: prodMap[sup._id.toString()] || 0,
-      totalPurchasesCount: purchaseMap[sup._id.toString()] || 0,
-    }));
-
-    // In-memory Sorting
+    const order = sortOrder === 'asc' ? 1 : -1;
+    let sortStage = { supplierName: 1, _id: 1 };
     if (sortBy === 'productsSuppliedCount') {
-      suppliersWithMetrics.sort((a, b) => {
-        return sortOrder === 'asc'
-          ? a.productsSuppliedCount - b.productsSuppliedCount
-          : b.productsSuppliedCount - a.productsSuppliedCount;
-      });
+      sortStage = { productsSuppliedCount: order, supplierName: 1, _id: 1 };
     } else if (sortBy === 'supplierName') {
-      suppliersWithMetrics.sort((a, b) => {
-        return sortOrder === 'asc'
-          ? a.supplierName.localeCompare(b.supplierName)
-          : b.supplierName.localeCompare(a.supplierName);
-      });
+      sortStage = { supplierName: order, _id: order };
     } else if (sortBy === 'createdAt') {
-      suppliersWithMetrics.sort((a, b) => {
-        return sortOrder === 'asc'
-          ? new Date(a.createdAt) - new Date(b.createdAt)
-          : new Date(b.createdAt) - new Date(a.createdAt);
-      });
+      sortStage = { createdAt: order, _id: order };
     }
 
-    // Pagination Slicing
-    const paginatedSuppliers = suppliersWithMetrics.slice(skip, skip + limit);
+    const [agg] = await Supplier.aggregate([
+      { $match: matchStage },
+      {
+        $lookup: {
+          from: 'products',
+          localField: '_id',
+          foreignField: 'supplier',
+          pipeline: [{ $count: 'count' }],
+          as: 'productStats',
+        },
+      },
+      {
+        $lookup: {
+          from: 'purchases',
+          localField: '_id',
+          foreignField: 'supplier',
+          pipeline: [
+            { $match: { status: { $ne: 'cancelled' } } },
+            { $group: { _id: null, count: { $sum: 1 }, totalSpent: { $sum: '$totalAmount' } } },
+          ],
+          as: 'purchaseStats',
+        },
+      },
+      {
+        $addFields: {
+          productsSuppliedCount: { $ifNull: [{ $arrayElemAt: ['$productStats.count', 0] }, 0] },
+          totalPurchasesCount: { $ifNull: [{ $arrayElemAt: ['$purchaseStats.count', 0] }, 0] },
+          totalPurchasesAmount: { $ifNull: [{ $arrayElemAt: ['$purchaseStats.totalSpent', 0] }, 0] },
+        },
+      },
+      { $project: { productStats: 0, purchaseStats: 0 } },
+      { $sort: sortStage },
+      {
+        $facet: {
+          data: [{ $skip: skip }, { $limit: limit }],
+          totalCount: [{ $count: 'total' }],
+        },
+      },
+    ]);
+
+    const paginatedSuppliers = agg?.data || [];
+    const total = agg?.totalCount?.[0]?.total || 0;
     const totalPages = Math.ceil(total / limit) || 1;
 
     return sendSuccess(res, 'Suppliers fetched successfully', {
@@ -246,9 +233,35 @@ const getSuppliers = async (req, res, next) => {
 };
 
 /**
- * @desc    Get detailed supplier information including products supplied list & purchase orders
+ * @desc    Lightweight bounded supplier options for dropdowns
+ * @route   GET /api/suppliers/options
+ * @access  Protected (Admin)
+ */
+const getSupplierOptions = async (req, res, next) => {
+  try {
+    const { limit } = parsePagination(req.query, 50);
+    const { search } = req.query;
+    const query = { isActive: true };
+    if (search && String(search).trim() !== '') {
+      query.supplierName = new RegExp(escapeRegex(search), 'i');
+    }
+
+    const suppliers = await Supplier.find(query)
+      .select('_id supplierName')
+      .sort({ supplierName: 1 })
+      .limit(limit)
+      .lean();
+
+    return sendSuccess(res, 'Supplier options fetched successfully', { suppliers });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Get detailed supplier information including accurate lifetime purchase metrics
  * @route   GET /api/suppliers/:id
- * @access  Protected
+ * @access  Protected (Admin)
  */
 const getSupplierById = async (req, res, next) => {
   try {
@@ -257,27 +270,41 @@ const getSupplierById = async (req, res, next) => {
       return sendError(res, 'Invalid supplier ID format', 400);
     }
 
-    const supplier = await Supplier.findById(id);
+    const supplier = await Supplier.findById(id).lean();
     if (!supplier) {
       return sendError(res, 'Supplier not found', 404);
     }
 
-    // Fetch Products Supplied by this vendor
-    const productsSupplied = await Product.find({ supplier: id })
-      .select('productName sku stockQuantity purchasePrice sellingPrice unit isActive')
-      .populate('category', 'categoryName');
+    const [productsSupplied, purchasesHistory, lifetimeStats] = await Promise.all([
+      Product.find({ supplier: id })
+        .select('productName sku stockQuantity purchasePrice sellingPrice unit isActive status')
+        .populate('category', 'categoryName')
+        .lean(),
+      Purchase.find({ supplier: id, status: { $ne: 'cancelled' } })
+        .select('invoiceNumber purchaseDate totalAmount paymentStatus status items')
+        .sort({ purchaseDate: -1 })
+        .limit(10)
+        .lean(),
+      Purchase.aggregate([
+        { $match: { supplier: supplier._id, status: { $ne: 'cancelled' } } },
+        {
+          $group: {
+            _id: null,
+            totalPurchasesCount: { $sum: 1 },
+            totalPurchasesAmount: { $sum: '$totalAmount' },
+          },
+        },
+      ]),
+    ]);
 
-    // Fetch Purchases from this vendor
-    const purchasesHistory = await Purchase.find({ supplier: id })
-      .select('invoiceNumber purchaseDate totalAmount paymentStatus items')
-      .sort({ purchaseDate: -1 })
-      .limit(10);
+    const lifetime = lifetimeStats[0] || { totalPurchasesCount: 0, totalPurchasesAmount: 0 };
 
     return sendSuccess(res, 'Supplier details fetched successfully', {
       supplier: {
-        ...supplier.toObject(),
+        ...supplier,
         productsSuppliedCount: productsSupplied.length,
-        totalPurchasesCount: purchasesHistory.length,
+        totalPurchasesCount: lifetime.totalPurchasesCount,
+        totalPurchasesAmount: lifetime.totalPurchasesAmount,
         productsSupplied,
         purchasesHistory,
       },
@@ -404,6 +431,7 @@ const deleteSupplier = async (req, res, next) => {
 module.exports = {
   createSupplier,
   getSuppliers,
+  getSupplierOptions,
   getSupplierById,
   updateSupplier,
   deleteSupplier,

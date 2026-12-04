@@ -1,18 +1,19 @@
 import React from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { ShieldAlert, Loader2 } from 'lucide-react';
 
 /**
  * ProtectedRoute Component
  * Guards routes against unauthenticated users and restricts access based on user role.
- * 
+ *
  * @param {Object} props
  * @param {Array<string>} [props.allowedRoles] - Permitted user roles e.g. ['admin']
  */
 export function ProtectedRoute({ allowedRoles }) {
   const { user, loading, isAuthenticated } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   if (loading) {
     return (
@@ -32,18 +33,19 @@ export function ProtectedRoute({ allowedRoles }) {
   if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user?.role)) {
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">
-        <div className="bg-red-500/10 p-4 rounded-full border border-red-500/20 text-red-400 mb-4">
+        <div className="bg-red-50 p-4 rounded-full border border-red-200 text-red-600 mb-4">
           <ShieldAlert className="h-12 w-12" />
         </div>
-        <h2 className="text-2xl font-bold text-white mb-2">Access Restricted</h2>
-        <p className="text-slate-400 max-w-md mb-6">
-          Your account role (<span className="font-semibold text-amber-400 capitalize">{user?.role}</span>) does not have permission to access this module. Contact your Administrator if you believe this is an error.
+        <h2 className="text-2xl font-bold text-slate-900 mb-2">Access Restricted</h2>
+        <p className="text-slate-600 max-w-md mb-6">
+          Your account role (<span className="font-semibold text-amber-700 capitalize">{user?.role}</span>) does not have permission to access this module. Contact your Administrator if you believe this is an error.
         </p>
         <button
-          onClick={() => window.history.back()}
-          className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-medium transition-all"
+          type="button"
+          onClick={() => navigate('/dashboard', { replace: true })}
+          className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium transition-all cursor-pointer"
         >
-          Return to Safety
+          Return to Dashboard
         </button>
       </div>
     );

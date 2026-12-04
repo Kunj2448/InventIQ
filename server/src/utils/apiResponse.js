@@ -4,12 +4,15 @@
 
 /**
  * Send a success HTTP response
- * @param {Object} res - Express response object
- * @param {string} message - Response message
- * @param {Object|Array|null} data - Payload data
- * @param {number} statusCode - HTTP status code (Default 200)
+ * Preserves { success, message, data } and optionally includes top-level pagination.
  */
-const sendSuccess = (res, message = 'Success', data = null, statusCode = 200) => {
+const sendSuccess = (
+  res,
+  message = 'Success',
+  data = null,
+  statusCode = 200,
+  pagination = undefined
+) => {
   const response = {
     success: true,
     message,
@@ -17,21 +20,31 @@ const sendSuccess = (res, message = 'Success', data = null, statusCode = 200) =>
   if (data !== null && data !== undefined) {
     response.data = data;
   }
+  if (pagination !== undefined) {
+    response.pagination = pagination;
+  } else if (data && typeof data === 'object' && !Array.isArray(data) && data.pagination) {
+    response.pagination = data.pagination;
+  }
   return res.status(statusCode).json(response);
 };
 
 /**
  * Send an error HTTP response
- * @param {Object} res - Express response object
- * @param {string} message - Error message
- * @param {number} statusCode - HTTP status code (Default 500)
- * @param {Array|null} errors - Array of validation or field errors
  */
-const sendError = (res, message = 'Internal Server Error', statusCode = 500, errors = null) => {
+const sendError = (
+  res,
+  message = 'Internal Server Error',
+  statusCode = 500,
+  errors = null,
+  errorCode = undefined
+) => {
   const response = {
     success: false,
     message,
   };
+  if (errorCode) {
+    response.errorCode = errorCode;
+  }
   if (errors) {
     response.errors = errors;
   }

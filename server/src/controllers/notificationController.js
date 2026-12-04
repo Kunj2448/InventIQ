@@ -1,6 +1,9 @@
 const Notification = require('../models/Notification');
 const Product = require('../models/Product');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
+const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
+
+const STAFF_ALLOWED_MODULES = ['products', 'sales'];
 
 /**
  * @desc    Get all system notifications with unread count and filtering
@@ -9,32 +12,36 @@ const { sendSuccess, sendError } = require('../utils/apiResponse');
  */
 const getNotifications = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 15;
-    const skip = (page - 1) * limit;
-
+    const { page, limit, skip } = parsePagination(req.query, 15);
     const { type, priority, isRead, search } = req.query;
+    const isAdmin = req.user?.role === 'admin';
 
     const query = {};
+    if (!isAdmin) {
+      query.module = { $in: STAFF_ALLOWED_MODULES };
+    }
 
     if (type && type !== 'all') query.type = type;
     if (priority && priority !== 'all') query.priority = priority;
     if (isRead === 'true') query.isRead = true;
     if (isRead === 'false') query.isRead = false;
 
-    if (search && search.trim() !== '') {
-      const searchRegex = new RegExp(search.trim(), 'i');
+    if (search && String(search).trim() !== '') {
+      const searchRegex = new RegExp(escapeRegex(search), 'i');
       query.$or = [{ title: searchRegex }, { message: searchRegex }];
     }
+
+    const unreadFilter = isAdmin ? { isRead: false } : { isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
 
     const [notifications, total, unreadCount] = await Promise.all([
       Notification.find(query)
         .populate('createdBy', 'fullName email role')
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
       Notification.countDocuments(query),
-      Notification.countDocuments({ isRead: false }),
+      Notification.countDocuments(unreadFilter),
     ]);
 
     const totalPages = Math.ceil(total / limit) || 1;
@@ -63,10 +70,17 @@ const getNotifications = async (req, res, next) => {
  */
 const getLowStockAlerts = async (req, res, next) => {
   try {
-    const products = await Product.find({ isActive: true })
+    const isAdmin = req.user?.role === 'admin';
+    const products = await Product.find({
+      isActive: true,
+      status: { $ne: 'archived' },
+      $expr: { $lte: ['$stockQuantity', '$minimumStock'] },
+    })
+      .select(isAdmin ? '' : '-purchasePrice')
       .populate('category', 'categoryName')
       .populate('supplier', 'supplierName contactPerson phone email')
-      .sort({ stockQuantity: 1 });
+      .sort({ stockQuantity: 1, _id: 1 })
+      .lean();
 
     const outOfStockProducts = [];
     const lowStockProducts = [];
@@ -74,7 +88,7 @@ const getLowStockAlerts = async (req, res, next) => {
     products.forEach((prod) => {
       if (prod.stockQuantity === 0) {
         outOfStockProducts.push(prod);
-      } else if (prod.stockQuantity <= prod.minimumStock) {
+      } else {
         lowStockProducts.push(prod);
       }
     });
@@ -105,17 +119,23 @@ const markAsRead = async (req, res, next) => {
       return sendError(res, 'Invalid notification ID format', 400);
     }
 
+    const isAdmin = req.user?.role === 'admin';
+    const existing = await Notification.findById(id).lean();
+    if (!existing) {
+      return sendError(res, 'Notification not found', 404);
+    }
+    if (!isAdmin && !STAFF_ALLOWED_MODULES.includes(existing.module)) {
+      return sendError(res, 'Access denied. You cannot modify administrative notifications.', 403);
+    }
+
     const notification = await Notification.findByIdAndUpdate(
       id,
       { isRead: true },
-      { new: true }
-    );
+      { returnDocument: 'after' }
+    ).lean();
 
-    if (!notification) {
-      return sendError(res, 'Notification not found', 404);
-    }
-
-    const unreadCount = await Notification.countDocuments({ isRead: false });
+    const unreadFilter = isAdmin ? { isRead: false } : { isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
+    const unreadCount = await Notification.countDocuments(unreadFilter);
 
     return sendSuccess(res, 'Notification marked as read', { notification, unreadCount });
   } catch (error) {
@@ -130,7 +150,9 @@ const markAsRead = async (req, res, next) => {
  */
 const markAllAsRead = async (req, res, next) => {
   try {
-    await Notification.updateMany({ isRead: false }, { isRead: true });
+    const isAdmin = req.user?.role === 'admin';
+    const filter = isAdmin ? { isRead: false } : { isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
+    await Notification.updateMany(filter, { isRead: true });
     return sendSuccess(res, 'All notifications marked as read', { unreadCount: 0 });
   } catch (error) {
     next(error);

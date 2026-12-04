@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 /**
  * Sale Item Sub-document Schema
- * Embedded directly within Sale document to maintain point-in-time pricing and transactional audit capability.
+ * Preserves transaction-time product, pricing, and standard-cost snapshots.
  */
 const saleItemSchema = new mongoose.Schema(
   {
@@ -10,6 +10,17 @@ const saleItemSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Product',
       required: [true, 'Sale item must reference a product'],
+    },
+    productNameSnapshot: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    skuSnapshot: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: '',
     },
     quantity: {
       type: Number,
@@ -21,10 +32,29 @@ const saleItemSchema = new mongoose.Schema(
       required: [true, 'Selling price is required'],
       min: [0, 'Selling price cannot be negative'],
     },
+    costPrice: {
+      type: Number,
+      min: [0, 'Cost price cannot be negative'],
+      default: null,
+    },
+    costStatus: {
+      type: String,
+      enum: ['verified', 'unavailable'],
+      default: 'verified',
+    },
     subtotal: {
       type: Number,
       required: [true, 'Subtotal is required'],
       min: [0, 'Subtotal cannot be negative'],
+    },
+    cogs: {
+      type: Number,
+      min: [0, 'COGS cannot be negative'],
+      default: null,
+    },
+    grossProfit: {
+      type: Number,
+      default: null,
     },
   },
   { _id: false }
@@ -33,7 +63,6 @@ const saleItemSchema = new mongoose.Schema(
 /**
  * Sale Schema
  * Purpose: Record outbound customer point-of-sale transactions conducted by Staff or Admin.
- * Contains embedded items array, invoice number, seller reference, date, payment method, payment status, and total amount.
  */
 const saleSchema = new mongoose.Schema(
   {
@@ -43,7 +72,6 @@ const saleSchema = new mongoose.Schema(
       unique: true,
       uppercase: true,
       trim: true,
-      index: true,
     },
     soldBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -56,6 +84,18 @@ const saleSchema = new mongoose.Schema(
       default: Date.now,
       index: true,
     },
+    customerName: {
+      type: String,
+      trim: true,
+      maxlength: [120, 'Customer name cannot exceed 120 characters'],
+      default: '',
+    },
+    customerPhone: {
+      type: String,
+      trim: true,
+      maxlength: [30, 'Customer phone cannot exceed 30 characters'],
+      default: '',
+    },
     items: {
       type: [saleItemSchema],
       validate: [
@@ -63,10 +103,38 @@ const saleSchema = new mongoose.Schema(
         'Sale transaction must contain at least one item',
       ],
     },
+    grossAmount: {
+      type: Number,
+      min: [0, 'Gross amount cannot be negative'],
+      default: 0,
+    },
+    discountAmount: {
+      type: Number,
+      min: [0, 'Discount amount cannot be negative'],
+      default: 0,
+    },
+    taxAmount: {
+      type: Number,
+      min: [0, 'Tax amount cannot be negative'],
+      default: 0,
+    },
     totalAmount: {
       type: Number,
       required: [true, 'Total sale amount is required'],
       min: [0, 'Total amount cannot be negative'],
+    },
+    totalCogs: {
+      type: Number,
+      min: [0, 'Total COGS cannot be negative'],
+      default: null,
+    },
+    totalGrossProfit: {
+      type: Number,
+      default: null,
+    },
+    hasUnverifiedCost: {
+      type: Boolean,
+      default: false,
     },
     paymentMethod: {
       type: String,
@@ -88,6 +156,27 @@ const saleSchema = new mongoose.Schema(
       lowercase: true,
       index: true,
     },
+    status: {
+      type: String,
+      enum: ['completed', 'cancelled'],
+      default: 'completed',
+      index: true,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
+    cancelledBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    cancellationReason: {
+      type: String,
+      trim: true,
+      maxlength: [300, 'Cancellation reason cannot exceed 300 characters'],
+      default: '',
+    },
     notes: {
       type: String,
       trim: true,
@@ -95,9 +184,11 @@ const saleSchema = new mongoose.Schema(
     },
   },
   {
-    timestamps: true, // Automatically manages createdAt and updatedAt fields
+    timestamps: true,
   }
 );
 
-const Sale = mongoose.model('Sale', saleSchema);
+saleSchema.index({ status: 1, saleDate: -1 });
+
+const Sale = mongoose.models.Sale || mongoose.model('Sale', saleSchema);
 module.exports = Sale;

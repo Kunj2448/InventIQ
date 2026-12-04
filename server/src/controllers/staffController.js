@@ -1,6 +1,8 @@
 const User = require('../models/User');
 const Sale = require('../models/Sale');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
+const { getSecurityPolicies } = require('../utils/securityPolicy');
+const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 
 /**
  * @desc    Create a new Staff / Employee account
@@ -15,8 +17,13 @@ const createStaff = async (req, res, next) => {
       return sendError(res, 'Please provide fullName, email, password, and phone', 400);
     }
 
-    if (password.length < 6) {
-      return sendError(res, 'Password must be at least 6 characters long', 400);
+    const policies = await getSecurityPolicies();
+    if (password.length < policies.minPasswordLength) {
+      return sendError(
+        res,
+        `Password must be at least ${policies.minPasswordLength} characters long`,
+        400
+      );
     }
 
     const trimmedEmail = email.trim().toLowerCase();
@@ -59,17 +66,15 @@ const createStaff = async (req, res, next) => {
  */
 const getStaffList = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(req.query, 10);
 
     const { search, role, status, sortBy, sortOrder } = req.query;
 
     const query = {};
 
     // Search Filter
-    if (search && search.trim() !== '') {
-      const searchRegex = new RegExp(search.trim(), 'i');
+    if (search && String(search).trim() !== '') {
+      const searchRegex = new RegExp(escapeRegex(search), 'i');
       query.$or = [
         { fullName: searchRegex },
         { email: searchRegex },
@@ -106,7 +111,7 @@ const getStaffList = async (req, res, next) => {
     // Aggregate Sales Count per Staff Member
     const staffIds = staffList.map((u) => u._id);
     const salesCounts = await Sale.aggregate([
-      { $match: { soldBy: { $in: staffIds } } },
+      { $match: { soldBy: { $in: staffIds }, status: { $ne: 'cancelled' } } },
       { $group: { _id: '$soldBy', count: { $sum: 1 }, totalRevenue: { $sum: '$totalAmount' } } },
     ]);
 
@@ -162,20 +167,32 @@ const getStaffById = async (req, res, next) => {
       return sendError(res, 'Staff user not found', 404);
     }
 
-    const recentSales = await Sale.find({ soldBy: id })
-      .select('invoiceNumber saleDate totalAmount paymentMethod paymentStatus')
-      .sort({ saleDate: -1 })
-      .limit(10);
+    const [recentSales, lifetimeAgg] = await Promise.all([
+      Sale.find({ soldBy: id, status: { $ne: 'cancelled' } })
+        .select('invoiceNumber saleDate totalAmount paymentMethod paymentStatus status')
+        .sort({ saleDate: -1, _id: -1 })
+        .limit(10)
+        .lean(),
+      Sale.aggregate([
+        { $match: { soldBy: user._id, status: { $ne: 'cancelled' } } },
+        {
+          $group: {
+            _id: null,
+            totalSalesCount: { $sum: 1 },
+            totalRevenueGenerated: { $sum: '$totalAmount' },
+          },
+        },
+      ]),
+    ]);
 
-    let totalRevenue = 0;
-    recentSales.forEach((s) => (totalRevenue += s.totalAmount || 0));
+    const lifetime = lifetimeAgg[0] || { totalSalesCount: 0, totalRevenueGenerated: 0 };
 
     return sendSuccess(res, 'Staff details fetched successfully', {
       user: {
         ...user.toJSON(),
         recentSales,
-        totalSalesCount: recentSales.length,
-        totalRevenueGenerated: totalRevenue,
+        totalSalesCount: lifetime.totalSalesCount,
+        totalRevenueGenerated: lifetime.totalRevenueGenerated,
       },
     });
   } catch (error) {
@@ -238,8 +255,13 @@ const resetStaffPassword = async (req, res, next) => {
     }
 
     const { newPassword } = req.body;
-    if (!newPassword || newPassword.length < 6) {
-      return sendError(res, 'New password must be at least 6 characters long', 400);
+    const policies = await getSecurityPolicies();
+    if (!newPassword || newPassword.length < policies.minPasswordLength) {
+      return sendError(
+        res,
+        `New password must be at least ${policies.minPasswordLength} characters long`,
+        400
+      );
     }
 
     const user = await User.findById(id);

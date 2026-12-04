@@ -7,7 +7,7 @@ import { formatCurrency } from '@/utils/formatters';
  * ProductTable Component
  * Responsive tabular layout displaying products with INR currency and stock indicators.
  */
-export function ProductTable({ products = [], onViewDetails, onEdit, onDelete }) {
+export function ProductTable({ products = [], isAdmin = false, onViewDetails, onEdit, onDelete }) {
   if (!products || products.length === 0) return null;
 
   return (
@@ -122,20 +122,24 @@ export function ProductTable({ products = [], onViewDetails, onEdit, onDelete })
                     >
                       <Eye className="h-3.5 w-3.5" />
                     </button>
-                    <button
-                      onClick={() => onEdit(product)}
-                      className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
-                      title="Edit Product"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      onClick={() => onDelete(product)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
-                      title="Delete Product"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {isAdmin && (
+                      <>
+                        <button
+                          onClick={() => onEdit(product)}
+                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
+                          title="Edit Product"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => onDelete(product)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                          title="Delete Product"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </td>
               </tr>

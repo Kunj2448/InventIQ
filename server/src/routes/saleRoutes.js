@@ -6,7 +6,13 @@ const {
   updateSale,
   deleteSale,
 } = require('../controllers/saleController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, authorize } = require('../middleware/authMiddleware');
+const { validateBody } = require('../middleware/validateMiddleware');
+const {
+  createSaleSchema,
+  updateSaleSchema,
+  cancelSaleSchema,
+} = require('../validators/saleValidators');
 
 const router = express.Router();
 
@@ -14,11 +20,13 @@ router.use(protect);
 
 router.route('/')
   .get(getSales)
-  .post(createSale);
+  .post(validateBody(createSaleSchema), createSale);
 
 router.route('/:id')
   .get(getSaleById)
-  .put(updateSale)
-  .delete(deleteSale);
+  .put(authorize('admin'), validateBody(updateSaleSchema), updateSale)
+  .delete(authorize('admin'), deleteSale);
+
+router.post('/:id/cancel', authorize('admin'), validateBody(cancelSaleSchema), deleteSale);
 
 module.exports = router;
