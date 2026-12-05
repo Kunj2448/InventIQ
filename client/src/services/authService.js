@@ -1,43 +1,49 @@
-import API from './api';
+import API, { setInMemoryCsrfToken } from './api';
 
 /**
- * Authentication API Service
+ * Authentication API Service (HttpOnly Cookie + CSRF Session Flow)
  */
 export const authService = {
-  /**
-   * Authenticate user with credentials
-   * @param {Object} credentials - { email, password }
-   */
-  async login(credentials) {
-    const response = await API.post('/auth/login', credentials);
+  async getCsrfToken() {
+    const response = await API.get('/auth/csrf');
+    if (response.data?.data?.csrfToken) {
+      setInMemoryCsrfToken(response.data.data.csrfToken);
+    }
     return response.data;
   },
 
-  /**
-   * Register a new user account
-   * @param {Object} userData - { fullName, email, password, phone, role }
-   */
+  async login(credentials) {
+    const response = await API.post('/auth/login', credentials);
+    if (response.data?.data?.csrfToken) {
+      setInMemoryCsrfToken(response.data.data.csrfToken);
+    }
+    return response.data;
+  },
+
   async register(userData) {
     const response = await API.post('/auth/register', userData);
     return response.data;
   },
 
-  /**
-   * Logout current user session
-   */
+  async refresh() {
+    const response = await API.post('/auth/refresh');
+    if (response.data?.data?.csrfToken) {
+      setInMemoryCsrfToken(response.data.data.csrfToken);
+    }
+    return response.data;
+  },
+
   async logout() {
     try {
       const response = await API.post('/auth/logout');
       return response.data;
     } catch {
-      // Ignore network errors on logout
       return { success: true };
+    } finally {
+      setInMemoryCsrfToken(null);
     }
   },
 
-  /**
-   * Fetch current authenticated user profile
-   */
   async getMe() {
     const response = await API.get('/auth/me');
     return response.data;

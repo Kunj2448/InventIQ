@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const apiRoutes = require('./routes');
 const errorMiddleware = require('./middleware/errorMiddleware');
 const { sanitizeRequest } = require('./middleware/securityMiddleware');
+const { createCsrfMiddleware } = require('./middleware/csrfMiddleware');
 
 /**
  * Build and configure the Express application without starting the HTTP listener.
@@ -12,10 +13,46 @@ const { sanitizeRequest } = require('./middleware/securityMiddleware');
  */
 function createApp(envConfig) {
   const app = express();
+  const isProduction = Boolean(envConfig?.isProduction);
   const allowedOrigins = envConfig?.allowedOrigins || [];
 
-  // Security headers
-  app.use(helmet());
+  // Configure reverse-proxy trust safely (1 hop in production when behind TLS reverse proxy)
+  if (isProduction) {
+    const proxyHops = Number(process.env.TRUST_PROXY_HOPS);
+    app.set('trust proxy', Number.isFinite(proxyHops) && proxyHops >= 0 ? proxyHops : 1);
+  } else {
+    app.set('trust proxy', false);
+  }
+
+  // Production-hardened security headers
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:'],
+          fontSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'", ...allowedOrigins],
+          frameAncestors: ["'none'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+        },
+      },
+      hsts: isProduction
+        ? { maxAge: 31536000, includeSubDomains: true, preload: false }
+        : false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      frameguard: { action: 'deny' },
+    })
+  );
+
+  app.use((req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
 
   // Environment-aware strict CORS allowlist
   const corsOptions = {
@@ -30,7 +67,13 @@ function createApp(envConfig) {
       return callback(new Error(`CORS policy: Origin '${origin}' is not allowed.`));
     },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Idempotency-Key'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Requested-With',
+      'Idempotency-Key',
+      'X-CSRF-Token',
+    ],
     credentials: true,
   };
   app.use(cors(corsOptions));
@@ -56,6 +99,16 @@ function createApp(envConfig) {
 
   // Express 5-safe NoSQL operator injection sanitizer
   app.use(sanitizeRequest);
+
+  // Disable HTTP caching for sensitive API responses
+  app.use(['/api/auth', '/api/reports', '/api/settings', '/api/staff', '/api/activity-logs'], (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
+
+  // CSRF & Origin protection for cookie-authenticated mutations
+  app.use('/api', createCsrfMiddleware(allowedOrigins));
 
   // HTTP request logger (disabled in tests; never logs headers/tokens/bodies)
   if (process.env.NODE_ENV !== 'test') {

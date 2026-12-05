@@ -15,6 +15,16 @@ const loginSchema = z.object({
     .max(128, 'Password is too long'),
 });
 
+const bcryptSafePassword = (label = 'Password') =>
+  z
+    .string({ required_error: `${label} is required` })
+    .min(6, `${label} must be at least 6 characters long`)
+    .max(72, `${label} cannot exceed 72 characters`)
+    .refine(
+      (val) => Buffer.byteLength(val, 'utf8') <= 72,
+      `${label} cannot exceed 72 UTF-8 bytes`
+    );
+
 const registerSchema = z.object({
   fullName: z
     .string({ required_error: 'Full name is required' })
@@ -22,10 +32,7 @@ const registerSchema = z.object({
     .min(2, 'Full name must be at least 2 characters long')
     .max(100, 'Full name cannot exceed 100 characters'),
   email: emailField,
-  password: z
-    .string({ required_error: 'Password is required' })
-    .min(6, 'Password must be at least 6 characters long')
-    .max(128, 'Password cannot exceed 128 characters'),
+  password: bcryptSafePassword('Password'),
   phone: z
     .string({ required_error: 'Phone number is required' })
     .trim()
@@ -41,10 +48,7 @@ const createStaffSchema = z.object({
     .min(2, 'Full name must be at least 2 characters long')
     .max(100, 'Full name cannot exceed 100 characters'),
   email: emailField,
-  password: z
-    .string({ required_error: 'Password is required' })
-    .min(6, 'Password must be at least 6 characters long')
-    .max(128, 'Password cannot exceed 128 characters'),
+  password: bcryptSafePassword('Password'),
   phone: z
     .string({ required_error: 'Phone number is required' })
     .trim()
@@ -65,18 +69,15 @@ const updateStaffSchema = z.object({
 });
 
 const resetPasswordSchema = z.object({
-  newPassword: z
-    .string({ required_error: 'New password is required' })
-    .min(6, 'New password must be at least 6 characters long')
-    .max(128, 'New password cannot exceed 128 characters'),
+  newPassword: bcryptSafePassword('New password'),
 });
 
 const changePasswordSchema = z.object({
-  currentPassword: z.string({ required_error: 'Current password is required' }).min(1),
-  newPassword: z
-    .string({ required_error: 'New password is required' })
-    .min(6, 'New password must be at least 6 characters long')
-    .max(128, 'New password cannot exceed 128 characters'),
+  currentPassword: z
+    .string({ required_error: 'Current password is required' })
+    .min(1, 'Current password is required')
+    .max(200, 'Current password is too long'),
+  newPassword: bcryptSafePassword('New password'),
 });
 
 module.exports = {

@@ -1,36 +1,98 @@
 import axios from 'axios';
 
+const CSRF_COOKIE_NAME = 'inventiq_csrf';
+const MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete']);
+
+let inMemoryCsrfToken = null;
+let refreshPromise = null;
+
+function readCookie(name) {
+  if (typeof document === 'undefined' || !document.cookie) return null;
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      try {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      } catch {
+        return trimmed.slice(prefix.length);
+      }
+    }
+  }
+  return null;
+}
+
+export function setInMemoryCsrfToken(token) {
+  inMemoryCsrfToken = token || null;
+}
+
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api',
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   timeout: 15000,
+  withCredentials: true,
 });
 
-// Request Interceptor to attach JWT Token
+// Request Interceptor to attach CSRF double-submit token on state-changing requests
 API.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    const method = String(config.method || 'get').toLowerCase();
+    if (MUTATING_METHODS.has(method)) {
+      const csrfToken = readCookie(CSRF_COOKIE_NAME) || inMemoryCsrfToken;
+      if (csrfToken) {
+        config.headers['X-CSRF-Token'] = csrfToken;
+      }
     }
     return config;
   },
   (error) => Promise.reject(error)
 );
 
-// Response Interceptor for centralized 401/403 handling
+// Response Interceptor for silent refresh + centralized 401 handling
 API.interceptors.response.use(
-  (response) => response,
-  (error) => {
+  (response) => {
+    const csrfFromBody = response?.data?.data?.csrfToken;
+    if (csrfFromBody) {
+      inMemoryCsrfToken = csrfFromBody;
+    }
+    return response;
+  },
+  async (error) => {
     const status = error.response?.status;
-    const requestUrl = error.config?.url || '';
+    const originalRequest = error.config || {};
+    const requestUrl = originalRequest.url || '';
 
-    // Clear stale session on 401 except for login attempts (which display inline errors)
-    if (status === 401 && !requestUrl.includes('/auth/login')) {
-      const hadToken = Boolean(localStorage.getItem('token'));
-      localStorage.removeItem('token');
-      if (hadToken) {
-        window.dispatchEvent(new CustomEvent('inventiq:auth-expired'));
+    const isAuthLifecycleEndpoint =
+      requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/refresh') ||
+      requestUrl.includes('/auth/logout');
+
+    if (status === 401 && !isAuthLifecycleEndpoint && !originalRequest._retry) {
+      originalRequest._retry = true;
+      try {
+        if (!refreshPromise) {
+          const csrfToken = readCookie(CSRF_COOKIE_NAME) || inMemoryCsrfToken;
+          refreshPromise = API.post(
+            '/auth/refresh',
+            {},
+            csrfToken ? { headers: { 'X-CSRF-Token': csrfToken } } : undefined
+          ).finally(() => {
+            refreshPromise = null;
+          });
+        }
+        await refreshPromise;
+        return API(originalRequest);
+      } catch (refreshError) {
+        inMemoryCsrfToken = null;
+        if (!requestUrl.includes('/auth/me')) {
+          window.dispatchEvent(new CustomEvent('inventiq:auth-expired'));
+        }
+        return Promise.reject(refreshError);
       }
+    }
+
+    if (status === 401 && !requestUrl.includes('/auth/login') && !requestUrl.includes('/auth/me')) {
+      window.dispatchEvent(new CustomEvent('inventiq:auth-expired'));
     }
 
     return Promise.reject(error);

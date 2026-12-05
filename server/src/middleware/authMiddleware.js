@@ -1,14 +1,21 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Session = require('../models/Session');
 const { sendError } = require('../utils/apiResponse');
+const { ACCESS_COOKIE, parseCookies } = require('../utils/cookies');
+const { logSecurityEvent } = require('../utils/securityLogger');
 
 /**
- * Protect Routes - Verifies JWT Token from Authorization header
+ * Protect Routes - Verifies HS256 JWT from HttpOnly cookie or Authorization header,
+ * enforces server-side revocable Session, passwordChangedAt, and active user status.
  */
 const protect = async (req, res, next) => {
-  let token;
+  const cookies = req.cookies || parseCookies(req);
+  req.cookies = cookies;
 
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+  let token = cookies[ACCESS_COOKIE] || null;
+
+  if (!token && req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     token = req.headers.authorization.split(' ')[1];
   }
 
@@ -22,10 +29,16 @@ const protect = async (req, res, next) => {
       return sendError(res, 'Server authentication configuration error.', 500);
     }
 
-    // Verify Token
-    const decoded = jwt.verify(token, secret.trim());
+    const decoded = jwt.verify(token, secret.trim(), { algorithms: ['HS256'] });
 
-    // Fetch user from database
+    if (decoded.sid) {
+      const session = await Session.findById(decoded.sid).lean();
+      if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+        return sendError(res, 'Session revoked or expired. Please log in again.', 401);
+      }
+      req.sessionId = String(session._id);
+    }
+
     const user = await User.findById(decoded.id);
 
     if (!user) {
@@ -36,7 +49,13 @@ const protect = async (req, res, next) => {
       return sendError(res, 'Account is deactivated. Please contact an administrator.', 403);
     }
 
-    // Attach user to request object
+    if (user.passwordChangedAt && decoded.iat) {
+      const changedAtMs = user.passwordChangedAt.getTime();
+      if (decoded.iat * 1000 < changedAtMs - 1000) {
+        return sendError(res, 'Session invalidated due to password change. Please log in again.', 401);
+      }
+    }
+
     req.user = user;
     next();
   } catch (error) {
@@ -62,9 +81,16 @@ const authorize = (...roles) => {
     }
 
     if (!roles.includes(req.user.role)) {
+      logSecurityEvent({
+        actor: req.user,
+        action: 'AUTHORIZATION_FAILED',
+        moduleName: 'auth',
+        description: `Role '${req.user.role}' denied access to ${req.method} ${req.originalUrl}`,
+        metadata: { requiredRoles: roles, method: req.method, path: req.originalUrl },
+      });
       return sendError(
         res,
-        `Access denied. Role '${req.user.role}' is not authorized to perform this action.`,
+        `Forbidden: User role '${req.user.role}' is not authorized to access this resource.`,
         403
       );
     }

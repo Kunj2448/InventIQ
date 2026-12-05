@@ -5,35 +5,21 @@ const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem('token') || null);
   const [authLoading, setAuthLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Restore authenticated session on initial app render
+  // Restore authenticated session via HttpOnly cookie on initial app render
   const initAuth = useCallback(async () => {
-    const storedToken = localStorage.getItem('token');
-    if (!storedToken) {
-      setUser(null);
-      setToken(null);
-      setAuthLoading(false);
-      return;
-    }
-
     try {
       const res = await authService.getMe();
       if (res.success && res.data?.user) {
         setUser(res.data.user);
-        setToken(storedToken);
       } else {
-        localStorage.removeItem('token');
         setUser(null);
-        setToken(null);
       }
-    } catch (err) {
-      localStorage.removeItem('token');
+    } catch {
       setUser(null);
-      setToken(null);
     } finally {
       setAuthLoading(false);
     }
@@ -43,12 +29,21 @@ export function AuthProvider({ children }) {
     initAuth();
   }, [initAuth]);
 
+  // Re-verify session if browser restores page from Back-Forward Cache (bfcache)
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      if (event.persisted) {
+        initAuth();
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, [initAuth]);
+
   // Listen for centralized 401 expiration events from Axios interceptor
   useEffect(() => {
     const handleAuthExpired = () => {
-      localStorage.removeItem('token');
       setUser(null);
-      setToken(null);
       setError('Your session has expired. Please sign in again.');
     };
 
@@ -57,17 +52,15 @@ export function AuthProvider({ children }) {
   }, []);
 
   /**
-   * User Login Handler
+   * User Login Handler (HttpOnly cookie session established by server)
    */
   const login = useCallback(async (email, password) => {
     setError(null);
     setActionLoading(true);
     try {
       const response = await authService.login({ email, password });
-      if (response.success && response.data) {
-        const { user: userData, token: jwtToken } = response.data;
-        localStorage.setItem('token', jwtToken);
-        setToken(jwtToken);
+      if (response.success && response.data?.user) {
+        const { user: userData } = response.data;
         setUser(userData);
         return { success: true, user: userData };
       }
@@ -85,28 +78,19 @@ export function AuthProvider({ children }) {
   }, []);
 
   /**
-   * Admin Registration Handler (Admin creating a new account)
+   * Admin Registration Handler (Admin creating a new account without switching session)
    */
   const register = useCallback(async (userData) => {
     setError(null);
     setActionLoading(true);
     try {
       const response = await authService.register(userData);
-      if (response.success && response.data) {
-        const { user: newUser, token: jwtToken } = response.data;
-        if (!localStorage.getItem('token') && jwtToken) {
-          localStorage.setItem('token', jwtToken);
-          setToken(jwtToken);
-          setUser(newUser);
-        }
-        return { success: true, user: newUser };
+      if (response.success && response.data?.user) {
+        return { success: true, user: response.data.user };
       }
       throw new Error(response.message || 'Registration failed');
     } catch (err) {
-      let errorMessage = err.response?.data?.message || err.message || 'Registration failed';
-      if (err.code === 'ERR_NETWORK' || err.message === 'Network Error' || err.code === 'ECONNABORTED') {
-        errorMessage = 'Unable to reach the server. Please check your connection and try again.';
-      }
+      const errorMessage = err.response?.data?.message || err.message || 'Registration failed';
       setError(errorMessage);
       return { success: false, message: errorMessage };
     } finally {
@@ -115,39 +99,34 @@ export function AuthProvider({ children }) {
   }, []);
 
   /**
-   * Logout Handler
+   * Logout Handler (revokes server-side session & clears HttpOnly cookies)
    */
   const logout = useCallback(async () => {
-    setActionLoading(true);
-    try {
-      await authService.logout();
-    } catch {
-      // Proceed with local session teardown even if network logout fails
-    } finally {
-      localStorage.removeItem('token');
-      setUser(null);
-      setToken(null);
-      setError(null);
-      setActionLoading(false);
-    }
+    await authService.logout();
+    setUser(null);
+    setError(null);
   }, []);
+
+  const clearError = useCallback(() => setError(null), []);
 
   const value = useMemo(
     () => ({
       user,
-      token,
+      isAuthenticated: Boolean(user),
+      isAdmin: user?.role === 'admin',
+      isStaff: user?.role === 'staff',
       loading: authLoading,
+      authLoading,
       actionLoading,
       error,
       setError,
       login,
       register,
       logout,
-      isAuthenticated: Boolean(user),
-      isAdmin: user?.role === 'admin',
-      isStaff: user?.role === 'staff',
+      clearError,
+      refreshUser: initAuth,
     }),
-    [user, token, authLoading, actionLoading, error, login, register, logout]
+    [user, authLoading, actionLoading, error, login, register, logout, clearError, initAuth]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -160,3 +139,5 @@ export function useAuth() {
   }
   return context;
 }
+
+export default AuthContext;

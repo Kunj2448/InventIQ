@@ -150,6 +150,19 @@ const updateSecuritySettings = async (req, res, next) => {
 
     await settings.save();
 
+    const { logSecurityEvent } = require('../utils/securityLogger');
+    await logSecurityEvent({
+      actor: req.user,
+      action: 'SECURITY_SETTINGS_UPDATED',
+      moduleName: 'settings',
+      description: 'Administrator updated security policies',
+      metadata: {
+        sessionTimeoutMinutes: settings.sessionTimeoutMinutes,
+        minPasswordLength: settings.minPasswordLength,
+        maxLoginAttempts: settings.maxLoginAttempts,
+      },
+    });
+
     return sendSuccess(res, 'Security policies updated successfully', { settings });
   } catch (error) {
     next(error);
@@ -191,7 +204,19 @@ const changeAdminPassword = async (req, res, next) => {
     user.password = newPassword;
     await user.save();
 
-    console.log(`🔒 SECURITY EVENT: Admin password changed for '${user.email}' at ${new Date().toISOString()}`);
+    const Session = require('../models/Session');
+    const { logSecurityEvent } = require('../utils/securityLogger');
+    await Session.updateMany(
+      { user: user._id, revokedAt: null },
+      { $set: { revokedAt: new Date(), revokedReason: 'password_changed' } }
+    );
+    await logSecurityEvent({
+      actor: req.user,
+      action: 'PASSWORD_CHANGED',
+      moduleName: 'settings',
+      description: `Admin password changed for ${user.email}`,
+      targetId: user._id,
+    });
 
     return sendSuccess(res, 'Admin password changed successfully');
   } catch (error) {

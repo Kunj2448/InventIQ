@@ -279,7 +279,13 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
       }
 
       existingPurchase.items = finalItems;
-      existingPurchase.totalAmount = sumMoney(finalItems.map((i) => i.subtotal));
+      const subtotal = sumMoney(finalItems.map((i) => i.subtotal));
+      existingPurchase.totalAmount = roundMoney(
+        Math.max(
+          0,
+          subtotal - (existingPurchase.discountAmount || 0) + (existingPurchase.taxAmount || 0)
+        )
+      );
     }
 
     if (payload.paymentStatus) existingPurchase.paymentStatus = payload.paymentStatus;
@@ -296,6 +302,9 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
         roundMoney(existingPurchase.paidAmount),
         existingPurchase.totalAmount
       );
+      if (existingPurchase.paidAmount >= existingPurchase.totalAmount && existingPurchase.totalAmount > 0) {
+        existingPurchase.paymentStatus = 'paid';
+      }
     }
     if (payload.purchaseDate) existingPurchase.purchaseDate = payload.purchaseDate;
     if (payload.notes !== undefined) existingPurchase.notes = payload.notes;

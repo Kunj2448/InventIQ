@@ -1,8 +1,14 @@
+const crypto = require('crypto');
 const User = require('../models/User');
 const Sale = require('../models/Sale');
+const Session = require('../models/Session');
+const Setting = require('../models/Setting');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { getSecurityPolicies } = require('../utils/securityPolicy');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
+const { runInTransaction } = require('../utils/transaction');
+const { logSecurityEvent } = require('../utils/securityLogger');
+const AppError = require('../utils/appError');
 
 /**
  * @desc    Create a new Staff / Employee account
@@ -33,11 +39,11 @@ const createStaff = async (req, res, next) => {
       return sendError(res, `User with email '${trimmedEmail}' already exists`, 400);
     }
 
-    // Auto-generate employee ID if missing
+    // Auto-generate collision-safe employee ID if missing
     let finalEmpId = employeeId ? employeeId.trim().toUpperCase() : '';
     if (!finalEmpId) {
-      const count = await User.countDocuments();
-      finalEmpId = `EMP-${1000 + count + 1}`;
+      const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
+      finalEmpId = `EMP-${rand}`;
     }
 
     const user = await User.create({
@@ -49,6 +55,15 @@ const createStaff = async (req, res, next) => {
       role: role || 'staff',
       isActive: isActive !== undefined ? Boolean(isActive) : true,
       createdBy: req.user._id,
+    });
+
+    await logSecurityEvent({
+      actor: req.user,
+      action: 'USER_CREATED',
+      moduleName: 'staff',
+      description: `Created ${user.role} account for ${user.email}`,
+      targetId: user._id,
+      metadata: { targetEmail: user.email, assignedRole: user.role },
     });
 
     const userObj = user.toJSON();
@@ -212,57 +227,101 @@ const updateStaff = async (req, res, next) => {
       return sendError(res, 'Invalid user ID format', 400);
     }
 
-    const user = await User.findById(id);
-    if (!user) {
-      return sendError(res, 'Staff user not found', 404);
-    }
-
-    if (user.role === 'admin' && user.isActive) {
-      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
-      if (activeAdminCount <= 1) {
-        return sendError(res, 'Cannot deactivate the final active administrator', 400);
-      }
-    }
-
     const { fullName, email, phone, role, employeeId, isActive } = req.body;
 
     const isSelf = id === req.user._id.toString();
-    if (isSelf && role && role !== user.role) {
+    if (isSelf && role && role !== req.user.role) {
       return sendError(res, 'You cannot change your own administrator role', 400);
     }
     if (isSelf && isActive === false) {
       return sendError(res, 'You cannot deactivate your own admin account', 400);
     }
 
-    const willDemoteOrDeactivateAdmin =
-      user.role === 'admin' &&
-      user.isActive &&
-      ((role && role !== 'admin') || isActive === false);
-    if (willDemoteOrDeactivateAdmin) {
-      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
-      if (activeAdminCount <= 1) {
-        return sendError(res, 'Cannot deactivate or demote the final active administrator', 400);
+    const result = await runInTransaction(async (session) => {
+      const user = await User.findById(id).session(session);
+      if (!user) {
+        throw new AppError('Staff user not found', 404);
       }
-    }
 
-    if (email && email.trim().toLowerCase() !== user.email) {
-      const trimmedEmail = email.trim().toLowerCase();
-      const existingEmail = await User.findOne({ email: trimmedEmail, _id: { $ne: id } });
-      if (existingEmail) {
-        return sendError(res, `User with email '${trimmedEmail}' already exists`, 400);
+      const prevRole = user.role;
+      const prevActive = user.isActive;
+      const willDemoteOrDeactivateAdmin =
+        user.role === 'admin' &&
+        user.isActive &&
+        ((role && role !== 'admin') || isActive === false);
+
+      if (willDemoteOrDeactivateAdmin) {
+        // Serialize concurrent admin-demotion/deactivation transactions via singleton Setting lock
+        await Setting.findOneAndUpdate(
+          {},
+          { $inc: { __adminLock: 1 } },
+          { upsert: true, session }
+        );
+        const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true }).session(session);
+        if (activeAdminCount <= 1) {
+          throw new AppError('Cannot deactivate or demote the final active administrator', 400);
+        }
       }
-      user.email = trimmedEmail;
-    }
 
-    if (fullName) user.fullName = fullName.trim();
-    if (phone) user.phone = phone.trim();
-    if (role && ['admin', 'staff'].includes(role)) user.role = role;
-    if (employeeId !== undefined) user.employeeId = employeeId.trim().toUpperCase();
-    if (isActive !== undefined) user.isActive = Boolean(isActive);
+      if (email && email.trim().toLowerCase() !== user.email) {
+        const trimmedEmail = email.trim().toLowerCase();
+        const existingEmail = await User.findOne({ email: trimmedEmail, _id: { $ne: id } }).session(session);
+        if (existingEmail) {
+          throw new AppError(`User with email '${trimmedEmail}' already exists`, 400);
+        }
+        user.email = trimmedEmail;
+      }
 
-    await user.save();
+      if (fullName) user.fullName = fullName.trim();
+      if (phone) user.phone = phone.trim();
+      if (role && ['admin', 'staff'].includes(role)) user.role = role;
+      if (employeeId !== undefined) user.employeeId = employeeId.trim().toUpperCase();
+      if (isActive !== undefined) user.isActive = Boolean(isActive);
 
-    return sendSuccess(res, 'Staff profile updated successfully', { user: user.toJSON() });
+      await user.save({ session });
+
+      const roleChanged = prevRole !== user.role;
+      const deactivated = prevActive && !user.isActive;
+
+      if (roleChanged || deactivated) {
+        await Session.updateMany(
+          { user: user._id, revokedAt: null },
+          {
+            $set: {
+              revokedAt: new Date(),
+              revokedReason: deactivated ? 'account_deactivated' : 'role_changed',
+            },
+          },
+          { session }
+        );
+      }
+
+      if (roleChanged) {
+        await logSecurityEvent({
+          actor: req.user,
+          action: 'ROLE_CHANGED',
+          moduleName: 'staff',
+          description: `Changed role for ${user.email} from ${prevRole} to ${user.role}`,
+          targetId: user._id,
+          metadata: { previousRole: prevRole, newRole: user.role },
+          session,
+        });
+      }
+      if (deactivated || (!prevActive && user.isActive)) {
+        await logSecurityEvent({
+          actor: req.user,
+          action: user.isActive ? 'ACCOUNT_ACTIVATED' : 'ACCOUNT_DEACTIVATED',
+          moduleName: 'staff',
+          description: `${user.isActive ? 'Activated' : 'Deactivated'} account ${user.email}`,
+          targetId: user._id,
+          session,
+        });
+      }
+
+      return user.toJSON();
+    });
+
+    return sendSuccess(res, 'Staff profile updated successfully', { user: result });
   } catch (error) {
     next(error);
   }
@@ -295,17 +354,21 @@ const resetStaffPassword = async (req, res, next) => {
       return sendError(res, 'Staff user not found', 404);
     }
 
-    if (user.role === 'admin' && user.isActive) {
-      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
-      if (activeAdminCount <= 1) {
-        return sendError(res, 'Cannot deactivate the final active administrator', 400);
-      }
-    }
-
     user.password = newPassword;
     await user.save();
 
-    console.log(`🔒 SECURITY EVENT: Password for staff user '${user.email}' was reset by Admin '${req.user.email}' at ${new Date().toISOString()}`);
+    await Session.updateMany(
+      { user: user._id, revokedAt: null },
+      { $set: { revokedAt: new Date(), revokedReason: 'password_reset' } }
+    );
+
+    await logSecurityEvent({
+      actor: req.user,
+      action: 'PASSWORD_CHANGED',
+      moduleName: 'staff',
+      description: `Admin reset password for ${user.email}`,
+      targetId: user._id,
+    });
 
     return sendSuccess(res, `Password for '${user.fullName}' has been reset successfully`);
   } catch (error) {
@@ -329,25 +392,51 @@ const toggleStaffStatus = async (req, res, next) => {
       return sendError(res, 'You cannot deactivate your own admin account', 400);
     }
 
-    const user = await User.findById(id);
-    if (!user) {
-      return sendError(res, 'Staff user not found', 404);
-    }
-
-    if (user.role === 'admin' && user.isActive) {
-      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
-      if (activeAdminCount <= 1) {
-        return sendError(res, 'Cannot deactivate the final active administrator', 400);
+    const updatedUser = await runInTransaction(async (session) => {
+      const user = await User.findById(id).session(session);
+      if (!user) {
+        throw new AppError('Staff user not found', 404);
       }
-    }
 
-    user.isActive = !user.isActive;
-    await user.save();
+      if (user.role === 'admin' && user.isActive) {
+        await Setting.findOneAndUpdate(
+          {},
+          { $inc: { __adminLock: 1 } },
+          { upsert: true, session }
+        );
+        const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true }).session(session);
+        if (activeAdminCount <= 1) {
+          throw new AppError('Cannot deactivate the final active administrator', 400);
+        }
+      }
+
+      user.isActive = !user.isActive;
+      await user.save({ session });
+
+      if (!user.isActive) {
+        await Session.updateMany(
+          { user: user._id, revokedAt: null },
+          { $set: { revokedAt: new Date(), revokedReason: 'account_deactivated' } },
+          { session }
+        );
+      }
+
+      await logSecurityEvent({
+        actor: req.user,
+        action: user.isActive ? 'ACCOUNT_ACTIVATED' : 'ACCOUNT_DEACTIVATED',
+        moduleName: 'staff',
+        description: `${user.isActive ? 'Activated' : 'Deactivated'} account ${user.email}`,
+        targetId: user._id,
+        session,
+      });
+
+      return user.toJSON();
+    });
 
     return sendSuccess(
       res,
-      `Staff user '${user.fullName}' is now ${user.isActive ? 'Active' : 'Inactive'}`,
-      { user: user.toJSON() }
+      `Staff user '${updatedUser.fullName}' is now ${updatedUser.isActive ? 'Active' : 'Inactive'}`,
+      { user: updatedUser }
     );
   } catch (error) {
     next(error);
@@ -370,31 +459,68 @@ const deleteStaff = async (req, res, next) => {
       return sendError(res, 'You cannot delete your own admin account', 400);
     }
 
-    const targetUser = await User.findById(id);
-    if (!targetUser) {
-      return sendError(res, 'Staff user not found', 404);
-    }
-
-    if (targetUser.role === 'admin' && targetUser.isActive) {
-      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
-      if (activeAdminCount <= 1) {
-        return sendError(res, 'Cannot remove the final active administrator', 400);
+    const outcome = await runInTransaction(async (session) => {
+      const targetUser = await User.findById(id).session(session);
+      if (!targetUser) {
+        throw new AppError('Staff user not found', 404);
       }
-    }
 
-    // Check if staff has completed sales
-    const salesCount = await Sale.countDocuments({ soldBy: id });
-    if (salesCount > 0) {
-      // Deactivate instead of hard delete to preserve audit log
-      const user = await User.findByIdAndUpdate(id, { isActive: false }, { new: true });
+      if (targetUser.role === 'admin' && targetUser.isActive) {
+        await Setting.findOneAndUpdate(
+          {},
+          { $inc: { __adminLock: 1 } },
+          { upsert: true, session }
+        );
+        const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true }).session(session);
+        if (activeAdminCount <= 1) {
+          throw new AppError('Cannot remove the final active administrator', 400);
+        }
+      }
+
+      await Session.updateMany(
+        { user: id, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokedReason: 'account_deleted' } },
+        { session }
+      );
+
+      const salesCount = await Sale.countDocuments({ soldBy: id }).session(session);
+      if (salesCount > 0) {
+        const user = await User.findByIdAndUpdate(id, { isActive: false }, { new: true, session });
+        await logSecurityEvent({
+          actor: req.user,
+          action: 'ACCOUNT_DEACTIVATED',
+          moduleName: 'staff',
+          description: `Deactivated account ${targetUser.email} on delete (${salesCount} sales preserved)`,
+          targetId: targetUser._id,
+          session,
+        });
+        return {
+          deactivated: true,
+          salesCount,
+          user: user.toJSON(),
+        };
+      }
+
+      await User.findByIdAndDelete(id).session(session);
+      await logSecurityEvent({
+        actor: req.user,
+        action: 'USER_DELETED',
+        moduleName: 'staff',
+        description: `Deleted account ${targetUser.email}`,
+        targetId: targetUser._id,
+        session,
+      });
+      return { deactivated: false };
+    });
+
+    if (outcome.deactivated) {
       return sendSuccess(
         res,
-        `Staff member has ${salesCount} recorded sales. Account has been deactivated to preserve sales audit records.`,
-        { user: user.toJSON() }
+        `Staff member has ${outcome.salesCount} recorded sales. Account has been deactivated to preserve sales audit records.`,
+        { user: outcome.user }
       );
     }
 
-    await User.findByIdAndDelete(id);
     return sendSuccess(res, 'Staff account deleted successfully', { _id: id });
   } catch (error) {
     next(error);

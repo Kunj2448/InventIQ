@@ -376,14 +376,34 @@ const deleteSale = async (req, res, next) => {
 const recordSalePayment = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const updatedSale = await recordSalePaymentTransaction({
-      saleId: id,
-      payload: req.body,
-      actor: req.user,
-      ipAddress: req.ip || '',
+    const idempotencyKey = req.headers['idempotency-key'] || req.body.idempotencyKey;
+    const result = await executeIdempotent({
+      userId: req.user._id,
+      scope: `sale_payment:${id}`,
+      idempotencyKey,
+      payload: { id, ...req.body },
+      workFn: async () => {
+        const updatedSale = await recordSalePaymentTransaction({
+          saleId: id,
+          payload: req.body,
+          actor: req.user,
+          ipAddress: req.ip || '',
+        });
+        return { sale: updatedSale };
+      },
     });
 
-    return sendSuccess(res, 'Payment recorded successfully', { sale: updatedSale });
+    if (result.replayed) {
+      return res.status(result.statusCode).json(result.body);
+    }
+
+    const responseBody = {
+      success: true,
+      message: 'Payment recorded successfully',
+      data: result.data,
+    };
+    await completeIdempotencyRecord(result.recordId, 200, responseBody);
+    return res.status(200).json(responseBody);
   } catch (error) {
     next(error);
   }
@@ -414,35 +434,35 @@ const exportSalesCsv = async (req, res, next) => {
 
     const headers = isAdmin
       ? [
-          'Invoice Number',
-          'Sale Date',
-          'Customer Name',
-          'Customer Phone',
-          'Staff',
-          'Items',
-          'Net Sales (INR)',
-          'Tax (INR)',
-          'Total Payable (INR)',
-          'Paid Amount (INR)',
-          'Gross Profit (INR)',
-          'Payment Method',
-          'Payment Status',
-          'Status',
-        ]
+        'Invoice Number',
+        'Sale Date',
+        'Customer Name',
+        'Customer Phone',
+        'Staff',
+        'Items',
+        'Net Sales (INR)',
+        'Tax (INR)',
+        'Total Payable (INR)',
+        'Paid Amount (INR)',
+        'Gross Profit (INR)',
+        'Payment Method',
+        'Payment Status',
+        'Status',
+      ]
       : [
-          'Invoice Number',
-          'Sale Date',
-          'Customer Name',
-          'Customer Phone',
-          'Items',
-          'Net Sales (INR)',
-          'Tax (INR)',
-          'Total Payable (INR)',
-          'Paid Amount (INR)',
-          'Payment Method',
-          'Payment Status',
-          'Status',
-        ];
+        'Invoice Number',
+        'Sale Date',
+        'Customer Name',
+        'Customer Phone',
+        'Items',
+        'Net Sales (INR)',
+        'Tax (INR)',
+        'Total Payable (INR)',
+        'Paid Amount (INR)',
+        'Payment Method',
+        'Payment Status',
+        'Status',
+      ];
 
     const rows = sales.map((s) => {
       const netSales = Math.max(0, roundMoney((s.grossAmount ?? s.totalAmount) - (s.discountAmount || 0)));
@@ -450,10 +470,10 @@ const exportSalesCsv = async (req, res, next) => {
         s.paidAmount !== undefined && s.paidAmount !== null
           ? roundMoney(s.paidAmount).toFixed(2)
           : s.paymentStatus === 'paid'
-          ? roundMoney(s.totalAmount).toFixed(2)
-          : s.paymentStatus === 'pending'
-          ? '0.00'
-          : 'Unavailable';
+            ? roundMoney(s.totalAmount).toFixed(2)
+            : s.paymentStatus === 'pending'
+              ? '0.00'
+              : 'Unavailable';
 
       const base = [
         s.invoiceNumber,

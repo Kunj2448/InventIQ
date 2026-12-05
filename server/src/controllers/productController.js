@@ -974,7 +974,9 @@ const exportProductsCsv = async (req, res, next) => {
         .filter((v) => /^[0-9a-fA-F]{24}$/.test(v))
         .slice(0, 500);
       if (validIds.length > 0) {
-        query = { _id: { $in: validIds } };
+        query = isAdmin
+          ? { _id: { $in: validIds } }
+          : { _id: { $in: validIds }, isActive: true, status: { $ne: 'archived' } };
       }
     }
 

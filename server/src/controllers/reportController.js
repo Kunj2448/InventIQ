@@ -6,7 +6,13 @@ const Category = require('../models/Category');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeCsvCell } = require('../middleware/securityMiddleware');
 const { generateXlsxBuffer } = require('../utils/xlsxExport');
-const { getStartOfDayInTimeZone, resolveDashboardDateRange, SUPPORTED_DASHBOARD_PRESETS } = require('../utils/queryHelpers');
+const {
+  getDatePartsInTimeZone,
+  getZonedDayStartUtc,
+  addCalendarDays,
+  resolveDashboardDateRange,
+  SUPPORTED_DASHBOARD_PRESETS,
+} = require('../utils/queryHelpers');
 const {
   roundMoney,
   multiplyMoney,
@@ -14,19 +20,25 @@ const {
   calculateGrossMarginPct,
 } = require('../utils/money');
 
-// Helper to parse date filters
-const getDateRangeFilter = (preset, startDate, endDate, dateField = 'createdAt') => {
+const MAX_EXPORT_ROWS = 5000;
+
+// Helper to parse date filters consistently in Asia/Kolkata timezone
+const getDateRangeFilter = (preset, startDate, endDate, dateField = 'createdAt', timeZone = 'Asia/Kolkata') => {
   const filter = {};
-  const now = new Date();
 
   if (startDate || endDate) {
-    const parsedStart = startDate ? new Date(startDate) : null;
-    const parsedEnd = endDate ? new Date(endDate) : null;
+    const now = new Date();
+    const sDate = startDate ? new Date(startDate) : null;
+    const eDate = endDate ? new Date(endDate) : null;
     const rangeObj = {};
-    if (parsedStart && !Number.isNaN(parsedStart.getTime())) rangeObj.$gte = parsedStart;
-    if (parsedEnd && !Number.isNaN(parsedEnd.getTime())) {
-      parsedEnd.setHours(23, 59, 59, 999);
-      rangeObj.$lte = parsedEnd;
+    if (sDate && !Number.isNaN(sDate.getTime())) {
+      const sParts = getDatePartsInTimeZone(sDate, timeZone);
+      rangeObj.$gte = getZonedDayStartUtc(sParts.year, sParts.month, sParts.day, timeZone);
+    }
+    if (eDate && !Number.isNaN(eDate.getTime())) {
+      const eParts = getDatePartsInTimeZone(eDate, timeZone);
+      const eNext = addCalendarDays(eParts.year, eParts.month, eParts.day, 1);
+      rangeObj.$lte = new Date(getZonedDayStartUtc(eNext.year, eNext.month, eNext.day, timeZone).getTime() - 1);
     }
     if (Object.keys(rangeObj).length > 0) filter[dateField] = rangeObj;
     return filter;
@@ -34,31 +46,30 @@ const getDateRangeFilter = (preset, startDate, endDate, dateField = 'createdAt')
 
   if (!preset || preset === 'all_time' || preset === 'custom') return filter;
 
-  if (SUPPORTED_DASHBOARD_PRESETS.includes(preset)) {
-    const resolved = resolveDashboardDateRange({ preset, timeZone: 'Asia/Kolkata' });
+  const normalizedPreset =
+    preset === 'last_7_days' || preset === '7d'
+      ? '7days'
+      : preset === 'last_30_days' || preset === '30d'
+      ? '30days'
+      : preset;
+
+  if (SUPPORTED_DASHBOARD_PRESETS.includes(normalizedPreset)) {
+    const resolved = resolveDashboardDateRange({ preset: normalizedPreset, timeZone });
     filter[dateField] = { $gte: resolved.startDate, $lte: resolved.endDate };
     return filter;
   }
 
-  const start = new Date();
-  if (preset === 'today') {
-    filter[dateField] = { $gte: getStartOfDayInTimeZone(now, 'Asia/Kolkata'), $lte: now };
-    return filter;
-  } else if (preset === 'last_7_days') {
-    start.setDate(now.getDate() - 7);
-  } else if (preset === 'last_30_days') {
-    start.setDate(now.getDate() - 30);
-  } else if (preset === 'this_month') {
-    start.setDate(1);
-    start.setHours(0, 0, 0, 0);
-  } else if (preset === 'this_year') {
-    start.setMonth(0, 1);
-    start.setHours(0, 0, 0, 0);
-  } else {
+  if (normalizedPreset === 'this_year') {
+    const now = new Date();
+    const parts = getDatePartsInTimeZone(now, timeZone);
+    const tomorrow = addCalendarDays(parts.year, parts.month, parts.day, 1);
+    filter[dateField] = {
+      $gte: getZonedDayStartUtc(parts.year, 1, 1, timeZone),
+      $lte: new Date(getZonedDayStartUtc(tomorrow.year, tomorrow.month, tomorrow.day, timeZone).getTime() - 1),
+    };
     return filter;
   }
 
-  filter[dateField] = { $gte: start, $lte: now };
   return filter;
 };
 
@@ -724,12 +735,13 @@ const exportReport = async (req, res, next) => {
       });
     }
 
+    const boundedRows = rows.slice(0, MAX_EXPORT_ROWS);
     const isExcel = format === 'excel' || format === 'xlsx';
     if (isExcel) {
       const buffer = generateXlsxBuffer({
         sheetName: safeType,
         headers,
-        rows,
+        rows: boundedRows,
       });
       const filename = `inventiq_${safeType}_report_${Date.now()}.xlsx`;
       res.setHeader(
@@ -742,7 +754,7 @@ const exportReport = async (req, res, next) => {
 
     const csvLines = [
       headers.map((h) => escapeCsvCell(h)).join(','),
-      ...rows.map((r) => r.map((c) => escapeCsvCell(c)).join(',')),
+      ...boundedRows.map((r) => r.map((c) => escapeCsvCell(c)).join(',')),
     ];
     const filename = `inventiq_${safeType}_report_${Date.now()}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

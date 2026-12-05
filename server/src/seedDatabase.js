@@ -4,6 +4,11 @@ const path = require('path');
 
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run demo database seeder in production environment.');
+  process.exit(1);
+}
+
 const connectDB = require('./config/db');
 const User = require('./models/User');
 const Category = require('./models/Category');

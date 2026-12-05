@@ -336,14 +336,34 @@ const deletePurchase = async (req, res, next) => {
 const recordPurchasePayment = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const updatedPurchase = await recordPurchasePaymentTransaction({
-      purchaseId: id,
-      payload: req.body,
-      actor: req.user,
-      ipAddress: req.ip || '',
+    const idempotencyKey = req.headers['idempotency-key'] || req.body.idempotencyKey;
+    const result = await executeIdempotent({
+      userId: req.user._id,
+      scope: `purchase_payment:${id}`,
+      idempotencyKey,
+      payload: { id, ...req.body },
+      workFn: async () => {
+        const updatedPurchase = await recordPurchasePaymentTransaction({
+          purchaseId: id,
+          payload: req.body,
+          actor: req.user,
+          ipAddress: req.ip || '',
+        });
+        return { purchase: updatedPurchase };
+      },
     });
 
-    return sendSuccess(res, 'Supplier payment recorded successfully', { purchase: updatedPurchase });
+    if (result.replayed) {
+      return res.status(result.statusCode).json(result.body);
+    }
+
+    const responseBody = {
+      success: true,
+      message: 'Supplier payment recorded successfully',
+      data: result.data,
+    };
+    await completeIdempotencyRecord(result.recordId, 200, responseBody);
+    return res.status(200).json(responseBody);
   } catch (error) {
     next(error);
   }
@@ -390,10 +410,10 @@ const exportPurchasesCsv = async (req, res, next) => {
         p.paidAmount !== undefined && p.paidAmount !== null
           ? roundMoney(p.paidAmount).toFixed(2)
           : p.paymentStatus === 'paid'
-          ? roundMoney(p.totalAmount).toFixed(2)
-          : p.paymentStatus === 'pending'
-          ? '0.00'
-          : 'Unavailable';
+            ? roundMoney(p.totalAmount).toFixed(2)
+            : p.paymentStatus === 'pending'
+              ? '0.00'
+              : 'Unavailable';
 
       return [
         p.invoiceNumber,
