@@ -22,6 +22,12 @@ const purchaseItemSchema = new mongoose.Schema(
       uppercase: true,
       default: '',
     },
+    unitSnapshot: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+    },
     quantity: {
       type: Number,
       required: [true, 'Quantity is required'],
@@ -54,6 +60,12 @@ const purchaseSchema = new mongoose.Schema(
       uppercase: true,
       trim: true,
     },
+    supplierInvoiceNumber: {
+      type: String,
+      trim: true,
+      maxlength: [80, 'Supplier invoice reference cannot exceed 80 characters'],
+      default: '',
+    },
     supplier: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Supplier',
@@ -78,10 +90,29 @@ const purchaseSchema = new mongoose.Schema(
         'Purchase order must contain at least one item',
       ],
     },
+    discountAmount: {
+      type: Number,
+      min: [0, 'Discount cannot be negative'],
+      default: 0,
+    },
+    taxAmount: {
+      type: Number,
+      min: [0, 'Tax cannot be negative'],
+      default: 0,
+    },
     totalAmount: {
       type: Number,
       required: [true, 'Total purchase amount is required'],
       min: [0, 'Total amount cannot be negative'],
+    },
+    paymentMethod: {
+      type: String,
+      enum: {
+        values: ['cash', 'card', 'upi', 'bank_transfer', 'other'],
+        message: 'Payment method must be cash, card, upi, bank_transfer, or other',
+      },
+      default: 'bank_transfer',
+      lowercase: true,
     },
     paymentStatus: {
       type: String,
@@ -93,6 +124,24 @@ const purchaseSchema = new mongoose.Schema(
       lowercase: true,
       index: true,
     },
+    paidAmount: {
+      type: Number,
+      min: [0, 'Paid amount cannot be negative'],
+      default: undefined,
+    },
+    paymentHistory: [
+      {
+        amount: { type: Number, required: true, min: 0 },
+        paymentMethod: {
+          type: String,
+          enum: ['cash', 'card', 'upi', 'bank_transfer', 'other'],
+          default: 'bank_transfer',
+        },
+        paidAt: { type: Date, default: Date.now },
+        recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        note: { type: String, trim: true, default: '' },
+      },
+    ],
     status: {
       type: String,
       enum: ['completed', 'cancelled'],

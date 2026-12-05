@@ -2,6 +2,8 @@ const Category = require('../models/Category');
 const Product = require('../models/Product');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
+const { buildSort } = require('../utils/queryHelpers');
+const { roundMoney } = require('../utils/money');
 
 // Seed default categories if collection is empty
 const seedDefaultCategories = async () => {
@@ -61,6 +63,7 @@ const getCategories = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 10);
     const { search, status, sortBy, sortOrder } = req.query;
+    const isAdmin = req.user?.role === 'admin';
 
     const matchStage = {};
     if (search && String(search).trim() !== '') {
@@ -73,48 +76,177 @@ const getCategories = async (req, res, next) => {
       matchStage.isActive = false;
     }
 
-    const order = sortOrder === 'asc' ? 1 : -1;
-    let sortStage = { categoryName: 1, _id: 1 };
-    if (sortBy === 'productCount') {
-      sortStage = { productCount: order, categoryName: 1, _id: 1 };
-    } else if (sortBy === 'categoryName') {
-      sortStage = { categoryName: order, _id: order };
-    } else if (sortBy === 'createdAt') {
-      sortStage = { createdAt: order, _id: order };
-    }
+    const allowedSortFields = ['categoryName', 'productCount', 'activeProductCount', 'createdAt', 'updatedAt'];
+    const sortStage = buildSort(sortBy, sortOrder, allowedSortFields, { categoryName: 1, _id: 1 });
 
-    const [agg] = await Category.aggregate([
-      { $match: matchStage },
-      {
-        $lookup: {
-          from: 'products',
-          localField: '_id',
-          foreignField: 'category',
-          pipeline: [{ $count: 'count' }],
-          as: 'productStats',
+    const [agg, catSummaryAgg, prodSummaryAgg] = await Promise.all([
+      Category.aggregate([
+        { $match: matchStage },
+        {
+          $lookup: {
+            from: 'products',
+            localField: '_id',
+            foreignField: 'category',
+            pipeline: [
+              {
+                $group: {
+                  _id: null,
+                  productCount: { $sum: 1 },
+                  activeProductCount: {
+                    $sum: {
+                      $cond: [
+                        { $and: [{ $eq: ['$isActive', true] }, { $ne: ['$status', 'archived'] }] },
+                        1,
+                        0,
+                      ],
+                    },
+                  },
+                  lowStockCount: {
+                    $sum: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $eq: ['$isActive', true] },
+                            { $ne: ['$status', 'archived'] },
+                            { $gt: ['$stockQuantity', 0] },
+                            { $lte: ['$stockQuantity', '$minimumStock'] },
+                          ],
+                        },
+                        1,
+                        0,
+                      ],
+                    },
+                  },
+                  outOfStockCount: {
+                    $sum: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $eq: ['$isActive', true] },
+                            { $ne: ['$status', 'archived'] },
+                            { $eq: ['$stockQuantity', 0] },
+                          ],
+                        },
+                        1,
+                        0,
+                      ],
+                    },
+                  },
+                  inventoryCostValue: {
+                    $sum: { $multiply: ['$stockQuantity', '$purchasePrice'] },
+                  },
+                },
+              },
+            ],
+            as: 'productStats',
+          },
         },
-      },
-      {
-        $addFields: {
-          productCount: { $ifNull: [{ $arrayElemAt: ['$productStats.count', 0] }, 0] },
+        {
+          $addFields: {
+            productCount: { $ifNull: [{ $arrayElemAt: ['$productStats.productCount', 0] }, 0] },
+            activeProductCount: {
+              $ifNull: [{ $arrayElemAt: ['$productStats.activeProductCount', 0] }, 0],
+            },
+            lowStockCount: { $ifNull: [{ $arrayElemAt: ['$productStats.lowStockCount', 0] }, 0] },
+            outOfStockCount: {
+              $ifNull: [{ $arrayElemAt: ['$productStats.outOfStockCount', 0] }, 0],
+            },
+            ...(isAdmin
+              ? {
+                  inventoryCostValue: {
+                    $ifNull: [{ $arrayElemAt: ['$productStats.inventoryCostValue', 0] }, 0],
+                  },
+                }
+              : {}),
+          },
         },
-      },
-      { $project: { productStats: 0 } },
-      { $sort: sortStage },
-      {
-        $facet: {
-          data: [{ $skip: skip }, { $limit: limit }],
-          totalCount: [{ $count: 'total' }],
+        { $project: { productStats: 0 } },
+        { $sort: sortStage },
+        {
+          $facet: {
+            data: [{ $skip: skip }, { $limit: limit }],
+            totalCount: [{ $count: 'total' }],
+          },
         },
-      },
+      ]),
+      Category.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalCategories: { $sum: 1 },
+            activeCategories: { $sum: { $cond: ['$isActive', 1, 0] } },
+            inactiveCategories: { $sum: { $cond: ['$isActive', 0, 1] } },
+          },
+        },
+      ]),
+      Product.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalProducts: { $sum: 1 },
+            lowStockProducts: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$isActive', true] },
+                      { $ne: ['$status', 'archived'] },
+                      { $gt: ['$stockQuantity', 0] },
+                      { $lte: ['$stockQuantity', '$minimumStock'] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            outOfStockProducts: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$isActive', true] },
+                      { $ne: ['$status', 'archived'] },
+                      { $eq: ['$stockQuantity', 0] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            inventoryCostValue: { $sum: { $multiply: ['$stockQuantity', '$purchasePrice'] } },
+          },
+        },
+      ]),
     ]);
 
-    const paginatedCategories = agg?.data || [];
-    const total = agg?.totalCount?.[0]?.total || 0;
+    const paginatedCategories = (agg?.[0]?.data || []).map((c) => ({
+      ...c,
+      ...(isAdmin ? { inventoryCostValue: roundMoney(c.inventoryCostValue || 0) } : {}),
+    }));
+    const total = agg?.[0]?.totalCount?.[0]?.total || 0;
     const totalPages = Math.ceil(total / limit) || 1;
+
+    const cs = catSummaryAgg[0] || { totalCategories: 0, activeCategories: 0, inactiveCategories: 0 };
+    const ps = prodSummaryAgg[0] || {
+      totalProducts: 0,
+      lowStockProducts: 0,
+      outOfStockProducts: 0,
+      inventoryCostValue: 0,
+    };
 
     return sendSuccess(res, 'Categories fetched successfully', {
       categories: paginatedCategories,
+      summary: {
+        totalCategories: cs.totalCategories,
+        activeCategories: cs.activeCategories,
+        inactiveCategories: cs.inactiveCategories,
+        totalProducts: ps.totalProducts,
+        lowStockProducts: ps.lowStockProducts,
+        outOfStockProducts: ps.outOfStockProducts,
+        ...(isAdmin ? { inventoryCostValue: roundMoney(ps.inventoryCostValue) } : {}),
+      },
       pagination: {
         total,
         page,
@@ -167,15 +299,115 @@ const getCategoryById = async (req, res, next) => {
       return sendError(res, 'Invalid category ID format', 400);
     }
 
-    const category = await Category.findById(id);
+    const isAdmin = req.user?.role === 'admin';
+    const { page, limit, skip } = parsePagination(req.query, 8);
+
+    const category = await Category.findById(id).lean();
     if (!category) {
       return sendError(res, 'Category not found', 404);
     }
 
-    const productCount = await Product.countDocuments({ category: id });
+    const [products, totalProducts, healthAgg] = await Promise.all([
+      Product.find({ category: id })
+        .select(isAdmin ? 'productName sku stockQuantity minimumStock unit sellingPrice purchasePrice isActive status' : 'productName sku stockQuantity minimumStock unit sellingPrice isActive status')
+        .sort({ productName: 1, _id: 1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Product.countDocuments({ category: id }),
+      Product.aggregate([
+        { $match: { category: category._id } },
+        {
+          $group: {
+            _id: null,
+            activeProducts: {
+              $sum: {
+                $cond: [{ $and: [{ $eq: ['$isActive', true] }, { $ne: ['$status', 'archived'] }] }, 1, 0],
+              },
+            },
+            inStockCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$isActive', true] },
+                      { $ne: ['$status', 'archived'] },
+                      { $gt: ['$stockQuantity', '$minimumStock'] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            lowStockCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$isActive', true] },
+                      { $ne: ['$status', 'archived'] },
+                      { $gt: ['$stockQuantity', 0] },
+                      { $lte: ['$stockQuantity', '$minimumStock'] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            outOfStockCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$isActive', true] },
+                      { $ne: ['$status', 'archived'] },
+                      { $eq: ['$stockQuantity', 0] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            inventoryCostValue: { $sum: { $multiply: ['$stockQuantity', '$purchasePrice'] } },
+          },
+        },
+      ]),
+    ]);
+
+    const h = healthAgg[0] || {
+      activeProducts: 0,
+      inStockCount: 0,
+      lowStockCount: 0,
+      outOfStockCount: 0,
+      inventoryCostValue: 0,
+    };
+    const totalPages = Math.ceil(totalProducts / limit) || 1;
 
     return sendSuccess(res, 'Category details fetched successfully', {
-      category: { ...category.toObject(), productCount },
+      category: {
+        ...category,
+        productCount: totalProducts,
+        health: {
+          totalProducts,
+          activeProducts: h.activeProducts,
+          inStockCount: h.inStockCount,
+          lowStockCount: h.lowStockCount,
+          outOfStockCount: h.outOfStockCount,
+          ...(isAdmin ? { inventoryCostValue: roundMoney(h.inventoryCostValue) } : {}),
+        },
+      },
+      products,
+      productsPagination: {
+        total: totalProducts,
+        page,
+        pages: totalPages,
+        limit,
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1,
+      },
     });
   } catch (error) {
     next(error);

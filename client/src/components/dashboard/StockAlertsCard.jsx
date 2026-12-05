@@ -1,61 +1,64 @@
 import React from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, ArrowUpRight } from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { EmptyState } from '@/components/common/EmptyState';
 
-export function StockAlertsCard({ operational, lowStockProducts = [], onViewProducts }) {
+export function StockAlertsCard({ lowStockProducts = [] }) {
   return (
-    <div className="bg-white p-5 rounded-[12px] border border-[#E5E7EB] shadow-xs space-y-3">
-      <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
-        <div className="flex items-center space-x-2">
-          <AlertTriangle className="h-4 w-4 text-[#6B7280]" />
-          <h4 className="text-xs font-bold text-[#111827] uppercase tracking-wider">Inventory Health</h4>
+    <Card className="h-full flex flex-col">
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <AlertTriangle className="h-4 w-4 text-[var(--iq-warning)]" aria-hidden="true" />
+              <span>Stock Alerts</span>
+            </CardTitle>
+            <CardDescription className="mt-1">
+              Out-of-stock and low-stock items prioritized
+            </CardDescription>
+          </div>
+          <Link
+            to="/products?status=low_stock"
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline shrink-0"
+          >
+            <span>Restock</span>
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
         </div>
-        <button
-          type="button"
-          onClick={onViewProducts}
-          className="text-xs font-medium text-blue-600 hover:underline cursor-pointer"
-        >
-          View Catalog
-        </button>
-      </div>
+      </CardHeader>
 
-      <div className="grid grid-cols-3 gap-2 text-center py-1">
-        <div className="p-2 rounded-lg bg-emerald-50">
-          <p className="text-sm font-bold text-emerald-800">{operational?.inStockCount ?? 0}</p>
-          <p className="text-[10px] text-emerald-700 font-medium">In Stock</p>
-        </div>
-        <div className="p-2 rounded-lg bg-amber-50">
-          <p className="text-sm font-bold text-amber-800">{operational?.lowStockCount ?? 0}</p>
-          <p className="text-[10px] text-amber-700 font-medium">Low Stock</p>
-        </div>
-        <div className="p-2 rounded-lg bg-rose-50">
-          <p className="text-sm font-bold text-rose-800">{operational?.outOfStockCount ?? 0}</p>
-          <p className="text-[10px] text-rose-700 font-medium">Out of Stock</p>
-        </div>
-      </div>
-
-      <div className="divide-y divide-gray-100 text-xs">
-        {lowStockProducts.length === 0 ? (
-          <div className="p-4 text-center text-[#6B7280]">No stock alerts. All active products are healthy.</div>
+      <CardContent className="flex-1">
+        {!Array.isArray(lowStockProducts) || lowStockProducts.length === 0 ? (
+          <EmptyState
+            title="All stock levels healthy"
+            description="No active products are currently at or below minimum stock thresholds."
+          />
         ) : (
-          lowStockProducts.slice(0, 6).map((prod) => (
-            <div key={prod._id} className="py-2 flex items-center justify-between">
-              <div className="min-w-0 pr-2">
-                <p className="font-medium text-[#111827] truncate">{prod.productName}</p>
-                <p className="text-[10px] text-[#6B7280]">{prod.sku}</p>
-              </div>
-              <span
-                className={`font-bold px-2 py-0.5 rounded text-[11px] shrink-0 ${
-                  prod.stockQuantity === 0
-                    ? 'bg-rose-100 text-rose-800'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {prod.stockQuantity} / {prod.minimumStock} {prod.unit || 'pcs'}
-              </span>
-            </div>
-          ))
+          <div className="divide-y divide-border text-xs">
+            {lowStockProducts.slice(0, 6).map((prod) => {
+              const isOut = Number(prod.stockQuantity || 0) === 0;
+              return (
+                <div key={prod._id} className="py-2.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground truncate">{prod.productName}</p>
+                    <p className="text-[11px] text-muted-foreground font-mono truncate">
+                      {prod.sku}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="tabular-nums font-semibold text-foreground">
+                      {prod.stockQuantity}/{prod.minimumStock} {prod.unit || 'pcs'}
+                    </span>
+                    <StatusBadge status={isOut ? 'out_of_stock' : 'low_stock'} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }

@@ -1,40 +1,191 @@
 @import "tailwindcss";
 
-@layer base {
-  :root {
-    --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --background: 210 40% 98%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 215.4 16.3% 46.9%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
-  }
+@custom-variant dark (&:where(.dark, .dark *));
 
+/* ==========================================================================
+   InventIQ — Modern Industrial Minimalism Design Tokens (Light & Dark Mode)
+   ========================================================================== */
+:root {
+  color-scheme: light;
+
+  --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Core Surfaces & Text */
+  --iq-background: #F7F8F6;
+  --iq-foreground: #202723;
+  --iq-surface: #FFFFFF;
+  --iq-surface-elevated: #FFFFFF;
+  --iq-surface-hover: #F1F4F0;
+
+  /* Brand & Accent */
+  --iq-primary: #176B57;
+  --iq-primary-hover: #125544;
+  --iq-primary-foreground: #FFFFFF;
+
+  /* Secondary & Muted */
+  --iq-secondary: #F0F2EF;
+  --iq-secondary-foreground: #202723;
+  --iq-muted: #F0F2EF;
+  --iq-muted-foreground: #66706A;
+  --iq-accent: #E8F1ED;
+  --iq-accent-foreground: #125544;
+
+  /* Borders & Inputs */
+  --iq-border: #E0E5E1;
+  --iq-input: #CBD3CD;
+  --iq-ring: #176B57;
+
+  /* Semantic Status */
+  --iq-success: #247A46;
+  --iq-success-bg: #EEF7F1;
+  --iq-success-border: #C5E2CE;
+  --iq-warning: #A16A19;
+  --iq-warning-bg: #FCF6EA;
+  --iq-warning-border: #EDD8AE;
+  --iq-destructive: #B83B3B;
+  --iq-destructive-bg: #FCEFEF;
+  --iq-destructive-border: #EFC6C6;
+  --iq-info: #2B6280;
+  --iq-info-bg: #EFF5F8;
+  --iq-info-border: #C6DCE7;
+
+  /* Sidebar (Neutral Light in Light Mode) */
+  --iq-sidebar: #F0F2EF;
+  --iq-sidebar-foreground: #202723;
+  --iq-sidebar-muted: #66706A;
+  --iq-sidebar-active-bg: #E4EBE6;
+  --iq-sidebar-active: #176B57;
+
+  /* Charts */
+  --iq-chart-sales: #176B57;
+  --iq-chart-purchases: #A16A19;
+  --iq-chart-profit: #247A46;
+  --iq-chart-neutral: #66706A;
+  --iq-chart-grid: #E0E5E1;
+
+  /* Radius & Restrained Elevation */
+  --iq-radius-sm: 4px;
+  --iq-radius-md: 6px;
+  --iq-radius-lg: 8px;
+  --iq-radius-xl: 10px;
+
+  --iq-shadow-xs: 0 1px 1px 0 rgba(32, 39, 35, 0.03);
+  --iq-shadow-sm: 0 1px 2px 0 rgba(32, 39, 35, 0.05);
+  --iq-shadow-md: 0 4px 10px -2px rgba(32, 39, 35, 0.08);
+  --iq-shadow-lg: 0 10px 24px -4px rgba(32, 39, 35, 0.12);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --iq-background: #111412;
+  --iq-foreground: #E8ECE9;
+  --iq-surface: #191D1A;
+  --iq-surface-elevated: #202521;
+  --iq-surface-hover: #232925;
+
+  --iq-primary: #75BCA5;
+  --iq-primary-hover: #91CDB9;
+  --iq-primary-foreground: #111412;
+
+  --iq-secondary: #1E2420;
+  --iq-secondary-foreground: #E8ECE9;
+  --iq-muted: #1E2420;
+  --iq-muted-foreground: #A0AAA3;
+  --iq-accent: #1D2C24;
+  --iq-accent-foreground: #AEE0CF;
+
+  --iq-border: #303833;
+  --iq-input: #3D4741;
+  --iq-ring: #75BCA5;
+
+  --iq-success: #70C58D;
+  --iq-success-bg: rgba(36, 122, 70, 0.16);
+  --iq-success-border: rgba(112, 197, 141, 0.28);
+  --iq-warning: #E3B56A;
+  --iq-warning-bg: rgba(161, 106, 25, 0.16);
+  --iq-warning-border: rgba(227, 181, 106, 0.28);
+  --iq-destructive: #E98181;
+  --iq-destructive-bg: rgba(184, 59, 59, 0.16);
+  --iq-destructive-border: rgba(233, 129, 129, 0.28);
+  --iq-info: #7EB6D4;
+  --iq-info-bg: rgba(43, 98, 128, 0.16);
+  --iq-info-border: rgba(126, 182, 212, 0.28);
+
+  --iq-sidebar: #151916;
+  --iq-sidebar-foreground: #E8ECE9;
+  --iq-sidebar-muted: #A0AAA3;
+  --iq-sidebar-active-bg: #202822;
+  --iq-sidebar-active: #75BCA5;
+
+  --iq-chart-sales: #75BCA5;
+  --iq-chart-purchases: #E3B56A;
+  --iq-chart-profit: #70C58D;
+  --iq-chart-neutral: #A0AAA3;
+  --iq-chart-grid: #303833;
+
+  --iq-shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.24);
+  --iq-shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.32);
+  --iq-shadow-md: 0 4px 10px -2px rgba(0, 0, 0, 0.42);
+  --iq-shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.5);
+}
+
+@theme inline {
+  --font-sans: var(--font-sans);
+
+  --color-background: var(--iq-background);
+  --color-foreground: var(--iq-foreground);
+  --color-surface: var(--iq-surface);
+  --color-surface-elevated: var(--iq-surface-elevated);
+  --color-surface-hover: var(--iq-surface-hover);
+
+  --color-primary: var(--iq-primary);
+  --color-primary-hover: var(--iq-primary-hover);
+  --color-primary-foreground: var(--iq-primary-foreground);
+
+  --color-secondary: var(--iq-secondary);
+  --color-secondary-foreground: var(--iq-secondary-foreground);
+  --color-muted: var(--iq-muted);
+  --color-muted-foreground: var(--iq-muted-foreground);
+  --color-accent: var(--iq-accent);
+  --color-accent-foreground: var(--iq-accent-foreground);
+
+  --color-border: var(--iq-border);
+  --color-input: var(--iq-input);
+  --color-ring: var(--iq-ring);
+
+  --color-success: var(--iq-success);
+  --color-warning: var(--iq-warning);
+  --color-destructive: var(--iq-destructive);
+  --color-info: var(--iq-info);
+
+  --radius-sm: var(--iq-radius-sm);
+  --radius-md: var(--iq-radius-md);
+  --radius-lg: var(--iq-radius-lg);
+  --radius-xl: var(--iq-radius-xl);
+}
+
+@layer base {
   * {
     font-family: var(--font-sans);
-    border-color: #e2e8f0;
+    border-color: var(--iq-border);
   }
 
   body {
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--iq-background);
+    color: var(--iq-foreground);
+    font-size: 14px;
+    line-height: 1.5;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 }
 
-/* Simple Clean Scrollbar */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -45,15 +196,23 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--iq-input);
   border-radius: 9999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-/* Skeleton Shimmer Pulse */
+.animate-fadeIn {
+  animation: fadeIn 140ms ease-out both;
+}
+
 @keyframes pulse {
   50% {
     opacity: 0.5;
@@ -62,4 +221,15 @@
 
 .animate-pulse {
   animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

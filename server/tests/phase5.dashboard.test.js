@@ -256,4 +256,81 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
     expect(adminDash.body.data.financial.periodCogs).toBeNull();
     expect(adminDash.body.data.financial.unverifiedSalesCount).toBe(1);
   });
+
+  it('calculates partial payment collected vs outstanding amounts accurately', async () => {
+    const prod = await Product.create({
+      productName: 'Smartwatch Band',
+      sku: 'SKU-BAND-1',
+      category: category._id,
+      supplier: supplier._id,
+      purchasePrice: 200,
+      sellingPrice: 500,
+      stockQuantity: 10,
+    });
+
+    const partialSale = await request(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        items: [{ product: prod._id.toString(), quantity: 2 }], // totalAmount = 1000
+        paymentStatus: 'partial',
+        paidAmount: 400,
+      });
+    expect(partialSale.status).toBe(201);
+    expect(partialSale.body.data.sale.paidAmount).toBe(400);
+
+    const dashRes = await request(app)
+      .get('/api/dashboard/summary?datePreset=today')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(dashRes.status).toBe(200);
+    expect(dashRes.body.data.financial.periodTotalPayable).toBe(1000);
+    expect(dashRes.body.data.financial.periodCollectedAmount).toBe(400);
+    expect(dashRes.body.data.financial.periodOutstandingAmount).toBe(600);
+    expect(dashRes.body.data.financial.paymentBreakdown).toEqual({
+      paidCount: 0,
+      partialCount: 1,
+      pendingCount: 0,
+      legacyWithoutPaidAmountCount: 0,
+    });
+    expect(dashRes.body.data.charts.categoryBreakdown[0].salesRevenue).toBe(1000);
+    expect(dashRes.body.data.charts.categoryBreakdown[0].unitsSold).toBe(2);
+    expect(dashRes.body.data.charts.salesPurchaseTrend[0]).toHaveProperty('netSalesExclTax');
+    expect(dashRes.body.data.productPerformance.topByRevenue[0].unit).toBe('pcs');
+
+    // Staff must not receive category salesRevenue or financial paymentBreakdown
+    const staffRes = await request(app)
+      .get('/api/dashboard/summary?datePreset=today')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(staffRes.status).toBe(200);
+    expect(staffRes.body.data.financial).toBeUndefined();
+    expect(staffRes.body.data.charts.categoryBreakdown[0].salesRevenue).toBeUndefined();
+
+    // Updating paymentStatus to 'paid' synchronizes paidAmount to 1000
+    const updRes = await request(app)
+      .put(`/api/sales/${partialSale.body.data.sale._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ paymentStatus: 'paid' });
+    expect(updRes.status).toBe(200);
+    expect(updRes.body.data.sale.paidAmount).toBe(1000);
+  });
+
+  it('returns total authorized unread notification count even when limit=8 is requested', async () => {
+    const Notification = require('../src/models/Notification');
+    await Notification.deleteMany({});
+    const docs = Array.from({ length: 11 }).map((_, idx) => ({
+      title: `Alert ${idx + 1}`,
+      message: `Low stock alert ${idx + 1}`,
+      type: 'warning',
+      targetRole: 'all',
+      isRead: false,
+    }));
+    await Notification.insertMany(docs);
+
+    const res = await request(app)
+      .get('/api/notifications?limit=8')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.notifications).toHaveLength(8);
+    expect(res.body.data.unreadCount).toBe(11);
+  });
 });

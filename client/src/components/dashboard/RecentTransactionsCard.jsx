@@ -1,37 +1,78 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+import { Receipt, ArrowUpRight } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { EmptyState } from '@/components/common/EmptyState';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 
-export function RecentTransactionsCard({ title, items = [], type = 'sale', currency = 'INR', timeZone = 'Asia/Kolkata' }) {
-  return (
-    <div className="bg-white p-5 rounded-[12px] border border-[#E5E7EB] shadow-xs space-y-3">
-      <div className="border-b border-gray-100 pb-2.5">
-        <h4 className="text-xs font-bold text-[#111827] uppercase tracking-wider">{title}</h4>
-      </div>
+export function RecentTransactionsCard({
+  title,
+  items = [],
+  type = 'sale',
+  currency = 'INR',
+  timeZone = 'Asia/Kolkata',
+  viewAllTo,
+}) {
+  const linkTo = viewAllTo || (type === 'sale' ? '/sales' : '/purchases');
 
-      <div className="divide-y divide-gray-100 text-xs">
-        {items.length === 0 ? (
-          <div className="p-4 text-center text-[#6B7280]">
-            {type === 'sale' ? 'No recent sales recorded.' : 'No recent purchases recorded.'}
-          </div>
+  return (
+    <Card className="h-full flex flex-col">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <Receipt className="h-4 w-4 text-primary" aria-hidden="true" />
+            <span>{title}</span>
+          </CardTitle>
+          <Link
+            to={linkTo}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            <span>View all</span>
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      </CardHeader>
+
+      <CardContent className="flex-1">
+        {!Array.isArray(items) || items.length === 0 ? (
+          <EmptyState
+            title={type === 'sale' ? 'No recent sales' : 'No recent purchases'}
+            description={
+              type === 'sale'
+                ? 'Sales transactions will appear here as they are billed.'
+                : 'Supplier purchase orders will appear here once recorded.'
+            }
+          />
         ) : (
-          items.map((tx) => (
-            <div key={tx._id} className="py-2.5 flex items-center justify-between">
-              <div className="min-w-0 pr-2">
-                <p className="font-semibold text-[#111827] truncate">{tx.invoiceNumber}</p>
-                <p className="text-[10px] text-[#6B7280]">
-                  {formatDate(type === 'sale' ? tx.saleDate : tx.purchaseDate, timeZone)}
-                  {type === 'purchase' && tx.supplier?.supplierName ? ` • ${tx.supplier.supplierName}` : ''}
-                  {type === 'sale' && tx.soldBy?.fullName ? ` • ${tx.soldBy.fullName}` : ''}
-                </p>
+          <div className="divide-y divide-border text-xs">
+            {items.map((tx) => (
+              <div key={tx._id} className="py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground truncate font-mono">
+                    {tx.invoiceNumber}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                    {formatDate(type === 'sale' ? tx.saleDate : tx.purchaseDate, timeZone)}
+                    {type === 'purchase' && tx.supplier?.supplierName
+                      ? ` · ${tx.supplier.supplierName}`
+                      : ''}
+                    {type === 'sale' && tx.soldBy?.fullName ? ` · ${tx.soldBy.fullName}` : ''}
+                  </p>
+                </div>
+                <div className="text-right shrink-0 space-y-1">
+                  <p className="font-semibold text-foreground tabular-nums">
+                    {formatCurrency(tx.totalAmount, true, currency)}
+                  </p>
+                  <div>
+                    <StatusBadge status={tx.paymentStatus} />
+                  </div>
+                </div>
               </div>
-              <div className="text-right shrink-0">
-                <p className="font-bold text-[#111827]">{formatCurrency(tx.totalAmount, true, currency)}</p>
-                <span className="text-[10px] uppercase text-[#6B7280]">{tx.paymentStatus}</span>
-              </div>
-            </div>
-          ))
+            ))}
+          </div>
         )}
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }

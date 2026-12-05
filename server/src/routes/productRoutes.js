@@ -6,16 +6,26 @@ const {
   updateProduct,
   adjustProductStockEndpoint,
   archiveProduct,
+  restoreProduct,
+  bulkProductAction,
+  exportProductsCsv,
   deleteProduct,
 } = require('../controllers/productController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const { validateBody, validateObjectIdParam } = require('../middleware/validateMiddleware');
 const { manualAdjustmentSchema } = require('../validators/inventoryValidators');
-const { productCreateSchema, productUpdateSchema } = require('../validators/domainValidators');
+const {
+  productCreateSchema,
+  productUpdateSchema,
+  productBulkActionSchema,
+} = require('../validators/domainValidators');
 
 const router = express.Router();
 
 router.use(protect);
+
+router.get('/export', exportProductsCsv);
+router.post('/bulk', authorize('admin'), validateBody(productBulkActionSchema), bulkProductAction);
 
 router.route('/')
   .post(authorize('admin'), validateBody(productCreateSchema), createProduct)
@@ -35,5 +45,6 @@ router.post(
   adjustProductStockEndpoint
 );
 router.patch('/:id/archive', authorize('admin'), validateObjectIdParam('id'), archiveProduct);
+router.patch('/:id/restore', authorize('admin'), validateObjectIdParam('id'), restoreProduct);
 
 module.exports = router;

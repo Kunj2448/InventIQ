@@ -1,304 +1,460 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Truck, Plus, CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Plus, Search, X, MoreVertical, Eye, Pencil, Archive, RotateCcw, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
-import { PageContainer } from '@/components/common/PageContainer';
-import { SkeletonTable } from '@/components/ui/Skeleton';
-import { ErrorCard } from '@/components/common/ErrorCard';
-import { EmptyState } from '@/components/common/EmptyState';
+import { SummaryStrip } from '@/components/common/SummaryStrip';
+import { DataTable } from '@/components/common/DataTable';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
-import { Pagination } from '@/components/common/Pagination';
-import { SupplierFilterBar } from '@/components/suppliers/SupplierFilterBar';
-import { SupplierTable } from '@/components/suppliers/SupplierTable';
 import { SupplierFormModal } from '@/components/suppliers/SupplierFormModal';
-import { SupplierDetailsModal } from '@/components/suppliers/SupplierDetailsModal';
+import { SupplierDetailsDrawer } from '@/components/suppliers/SupplierDetailsDrawer';
 import { Button } from '@/components/ui/Button';
-
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { DropdownMenu } from '@/components/ui/Dialog';
+import { SkeletonCard } from '@/components/ui/Skeleton';
+import { useDebounce } from '@/hooks/useDebounce';
+import { useToast } from '@/context/ToastContext';
 import supplierService from '@/services/supplierService';
+import { formatCurrency, formatDate } from '@/utils/formatters';
 
 export function SuppliersPage() {
-  // Data States
+  const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const status = searchParams.get('status') || 'all';
+  const urlSearch = searchParams.get('search') || '';
+  const sortBy = searchParams.get('sortBy') || 'supplierName';
+  const sortOrder = searchParams.get('sortOrder') || 'asc';
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const limit = Math.min(100, Math.max(10, Number(searchParams.get('limit')) || 10));
+
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const debouncedSearch = useDebounce(searchInput, 300);
+
+  useEffect(() => {
+    setSearchInput(urlSearch);
+  }, [urlSearch]);
+
+  const updateParams = useCallback(
+    (updates, resetPage = true) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        Object.entries(updates).forEach(([k, v]) => {
+          if (v === undefined || v === null || v === '' || v === 'all') {
+            next.delete(k);
+          } else {
+            next.set(k, String(v));
+          }
+        });
+        if (resetPage && !('page' in updates)) {
+          next.set('page', '1');
+        }
+        return next;
+      });
+    },
+    [setSearchParams]
+  );
+
+  useEffect(() => {
+    if (debouncedSearch.trim() !== urlSearch.trim()) {
+      updateParams({ search: debouncedSearch.trim() }, true);
+    }
+  }, [debouncedSearch, urlSearch, updateParams]);
+
   const [suppliers, setSuppliers] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0, limit: 10 });
-
-  // Filter & Search States
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [sortBy, setSortBy] = useState('supplierName');
-  const [sortOrder, setSortOrder] = useState('asc');
-  const [page, setPage] = useState(1);
-
-  // Status & Loading States
   const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const hasLoadedRef = useRef(false);
+  const abortRef = useRef(null);
 
-  // Toast Notification State
-  const [toast, setToast] = useState(null);
-
-  // Modal States
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
+  const [formLoading, setFormLoading] = useState(false);
+  const [formError, setFormError] = useState('');
 
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [viewingSupplier, setViewingSupplier] = useState(null);
+  const [drawerSupplierId, setDrawerSupplierId] = useState(null);
+  const [confirmState, setConfirmState] = useState({ open: false, mode: null, supplier: null });
+  const [actionLoading, setActionLoading] = useState(false);
 
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [deletingSupplier, setDeletingSupplier] = useState(null);
-
-  const showToast = (type, message) => {
-    setToast({ type, message });
-    setTimeout(() => setToast(null), 4000);
-  };
-
-  // Fetch Suppliers from Backend API
   const fetchSuppliers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = {
-        page,
-        limit: 10,
-        search: search.trim(),
-        status: statusFilter,
-        sortBy,
-        sortOrder,
-      };
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
-      const res = await supplierService.getSuppliers(params);
-      if (res.success && res.data) {
+    if (hasLoadedRef.current) setIsRefreshing(true);
+    else setLoading(true);
+    setError(null);
+
+    try {
+      const params = { page, limit, status, sortBy, sortOrder };
+      if (urlSearch.trim()) params.search = urlSearch.trim();
+
+      const res = await supplierService.getSuppliers(params, controller.signal);
+      if (res?.success && res.data) {
+        hasLoadedRef.current = true;
         setSuppliers(res.data.suppliers || []);
-        setPagination(res.data.pagination || { page: 1, pages: 1, total: 0, limit: 10 });
+        setSummary(res.data.summary || null);
+        setPagination(res.data.pagination || { page, pages: 1, total: 0, limit });
       } else {
-        throw new Error(res.message || 'Failed to load suppliers');
+        setError(res?.message || 'Failed to load suppliers');
       }
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Error fetching suppliers';
-      setError(msg);
+      if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+        return;
+      }
+      setError(err?.response?.data?.message || err?.message || 'Error fetching suppliers');
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
     }
-  }, [page, search, statusFilter, sortBy, sortOrder]);
+  }, [page, limit, status, sortBy, sortOrder, urlSearch]);
 
   useEffect(() => {
     fetchSuppliers();
+    return () => abortRef.current?.abort();
   }, [fetchSuppliers]);
 
-  // Open Form Modal for Create
-  const handleOpenCreateModal = () => {
-    setEditingSupplier(null);
-    setIsFormOpen(true);
+  const handleSortChange = (field) => {
+    const nextOrder = sortBy === field && sortOrder === 'asc' ? 'desc' : 'asc';
+    updateParams({ sortBy: field, sortOrder: nextOrder }, false);
   };
 
-  // Open Form Modal for Edit
-  const handleOpenEditModal = (supplier) => {
-    setEditingSupplier(supplier);
-    setIsFormOpen(true);
-  };
-
-  // Open View Details Modal
-  const handleOpenDetailsModal = async (supplier) => {
+  const handleFormSubmit = async (payload) => {
+    setFormLoading(true);
+    setFormError('');
     try {
-      const res = await supplierService.getSupplierById(supplier._id);
-      if (res.success && res.data?.supplier) {
-        setViewingSupplier(res.data.supplier);
+      if (editingSupplier?._id) {
+        await supplierService.updateSupplier(editingSupplier._id, payload);
+        showToast('success', 'Supplier updated successfully.');
       } else {
-        setViewingSupplier(supplier);
+        await supplierService.createSupplier(payload);
+        showToast('success', 'Supplier created successfully.');
       }
-    } catch {
-      setViewingSupplier(supplier);
+      setIsFormOpen(false);
+      fetchSuppliers();
+    } catch (err) {
+      setFormError(err?.response?.data?.message || err?.message || 'Failed to save supplier.');
+    } finally {
+      setFormLoading(false);
     }
-    setIsDetailsOpen(true);
   };
 
-  // Open Delete Confirmation Dialog
-  const handleOpenDeleteModal = (supplier) => {
-    setDeletingSupplier(supplier);
-    setIsDeleteOpen(true);
-  };
-
-  // Submit Handler for Create & Update
-  const handleFormSubmit = async (formData) => {
+  const handleConfirmAction = async () => {
+    const { mode, supplier } = confirmState;
+    if (!supplier) return;
     setActionLoading(true);
     try {
-      let res;
-      if (editingSupplier) {
-        res = await supplierService.updateSupplier(editingSupplier._id, formData);
-        showToast('success', `Supplier '${formData.supplierName}' updated successfully!`);
-      } else {
-        res = await supplierService.createSupplier(formData);
-        showToast('success', `Supplier '${formData.supplierName}' created successfully!`);
+      if (mode === 'delete') {
+        await supplierService.deleteSupplier(supplier._id);
+        showToast('success', `'${supplier.supplierName}' deleted.`);
+      } else if (mode === 'archive') {
+        await supplierService.updateSupplier(supplier._id, { isActive: false });
+        showToast('success', `'${supplier.supplierName}' archived. Purchase history preserved.`);
+      } else if (mode === 'restore') {
+        await supplierService.updateSupplier(supplier._id, { isActive: true });
+        showToast('success', `'${supplier.supplierName}' restored to active vendors.`);
       }
-
-      if (res.success) {
-        setIsFormOpen(false);
-        setEditingSupplier(null);
-        fetchSuppliers();
-      } else {
-        throw new Error(res.message || 'Failed to save supplier');
-      }
+      setConfirmState({ open: false, mode: null, supplier: null });
+      setDrawerSupplierId(null);
+      fetchSuppliers();
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'An error occurred while saving supplier';
-      showToast('error', msg);
+      showToast('error', err?.response?.data?.message || 'Operation failed.');
+      setConfirmState({ open: false, mode: null, supplier: null });
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Confirm Delete Handler with Business Rule Protection Check
-  const handleConfirmDelete = async () => {
-    if (!deletingSupplier) return;
-    setActionLoading(true);
-    try {
-      const res = await supplierService.deleteSupplier(deletingSupplier._id);
-      if (res.success) {
-        showToast('success', `Supplier '${deletingSupplier.supplierName}' deleted successfully.`);
-        setIsDeleteOpen(false);
-        setDeletingSupplier(null);
-        fetchSuppliers();
-      } else {
-        throw new Error(res.message || 'Failed to delete supplier');
-      }
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Error deleting supplier';
-      showToast('error', msg);
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const columns = [
+    {
+      key: 'supplierName',
+      label: 'Supplier',
+      sortable: true,
+      hideable: false,
+      render: (row) => (
+        <div className="min-w-[180px]">
+          <p className="font-medium text-foreground">{row.supplierName}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {row.contactPerson || '—'}
+            {row.city ? ` · ${row.city}` : ''}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'phone',
+      label: 'Phone',
+      render: (row) => <span className="text-xs tabular-nums text-foreground">{row.phone}</span>,
+    },
+    {
+      key: 'email',
+      label: 'Email',
+      render: (row) => <span className="text-xs text-muted-foreground">{row.email}</span>,
+    },
+    {
+      key: 'productsSuppliedCount',
+      label: 'Products',
+      sortable: true,
+      numeric: true,
+      align: 'right',
+      render: (row) => row.productsSuppliedCount ?? 0,
+    },
+    {
+      key: 'totalPurchasesCount',
+      label: 'Orders',
+      sortable: true,
+      numeric: true,
+      align: 'right',
+      render: (row) => row.totalPurchasesCount ?? 0,
+    },
+    {
+      key: 'totalPurchasesAmount',
+      label: 'Total Spend',
+      sortable: true,
+      numeric: true,
+      align: 'right',
+      render: (row) => (
+        <span className="font-medium">{formatCurrency(row.totalPurchasesAmount ?? 0, false)}</span>
+      ),
+    },
+    {
+      key: 'lastPurchaseDate',
+      label: 'Last Purchase',
+      render: (row) => (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {row.lastPurchaseDate ? formatDate(row.lastPurchaseDate) : 'None'}
+        </span>
+      ),
+    },
+    {
+      key: 'isActive',
+      label: 'Status',
+      render: (row) => <StatusBadge status={row.isActive ? 'active' : 'archived'} />,
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      hideable: false,
+      render: (row) => (
+        <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+          <DropdownMenu
+            trigger={
+              <button
+                type="button"
+                aria-label={`Actions for ${row.supplierName}`}
+                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
+              >
+                <MoreVertical className="h-4 w-4" aria-hidden="true" />
+              </button>
+            }
+            items={[
+              {
+                label: 'View Details',
+                icon: Eye,
+                onClick: () => setDrawerSupplierId(row._id),
+              },
+              {
+                label: 'Edit Supplier',
+                icon: Pencil,
+                onClick: () => {
+                  setEditingSupplier(row);
+                  setFormError('');
+                  setIsFormOpen(true);
+                },
+              },
+              row.isActive
+                ? {
+                    label: 'Archive Supplier',
+                    icon: Archive,
+                    onClick: () =>
+                      setConfirmState({ open: true, mode: 'archive', supplier: row }),
+                  }
+                : {
+                    label: 'Restore Supplier',
+                    icon: RotateCcw,
+                    onClick: () =>
+                      setConfirmState({ open: true, mode: 'restore', supplier: row }),
+                  },
+              {
+                label: 'Delete Supplier',
+                icon: Trash2,
+                danger: true,
+                onClick: () => setConfirmState({ open: true, mode: 'delete', supplier: row }),
+              },
+            ]}
+          />
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <PageContainer>
-      {/* Toast Notification Banner */}
-      {toast && (
-        <div
-          className={`p-3.5 rounded-lg border flex items-center justify-between transition-all text-xs font-semibold shadow-xs ${
-            toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}
-        >
-          <div className="flex items-center space-x-2">
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-            )}
-            <span>{toast.message}</span>
-          </div>
-          <button onClick={() => setToast(null)} className="text-slate-400 hover:text-slate-600 ml-4 cursor-pointer">
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Page Header */}
+    <div className="space-y-5">
       <PageHeader
-        title="Supplier Directory"
-        description="Maintain vendor contact info, address details, GST numbers, products supplied, and purchase history."
+        title="Suppliers"
+        description="Manage wholesale vendors, contact details, and lifetime procurement history."
         action={
-          <Button variant="primary" onClick={handleOpenCreateModal}>
-            <Plus className="h-4 w-4" />
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setEditingSupplier(null);
+              setFormError('');
+              setIsFormOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Add Supplier</span>
           </Button>
         }
       />
 
-      {/* Filter & Search Bar */}
-      <SupplierFilterBar
-        search={search}
-        onSearchChange={(val) => {
-          setSearch(val);
-          setPage(1);
-        }}
-        status={statusFilter}
-        onStatusChange={(val) => {
-          setStatusFilter(val);
-          setPage(1);
-        }}
+      {!summary && loading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <SkeletonCard key={i} />
+          ))}
+        </div>
+      ) : summary ? (
+        <SummaryStrip
+          ariaLabel="Supplier summary metrics"
+          items={[
+            {
+              label: 'Active / Total Suppliers',
+              value: `${summary.activeSuppliers} / ${summary.totalSuppliers}`,
+            },
+            {
+              label: 'Suppliers Active (Last 30 Days)',
+              value: summary.suppliersWithRecentPurchases,
+            },
+            {
+              label: 'Procurement Spend (Last 30 Days)',
+              value: formatCurrency(summary.periodExpenditure30d, false),
+            },
+          ]}
+        />
+      ) : null}
+
+      <div className="rounded-lg border border-border bg-surface p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-[var(--iq-shadow-xs)]">
+        <div className="relative flex-1 max-w-md">
+          <Search
+            className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Search suppliers"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search by company, contact, phone, email, city, or GSTIN..."
+            className="w-full h-9 pl-9 pr-8 rounded-md border border-input bg-surface text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearchInput('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <select
+          aria-label="Supplier status filter"
+          value={status}
+          onChange={(e) => updateParams({ status: e.target.value }, true)}
+          className="h-9 rounded-md border border-input bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer"
+        >
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Archived</option>
+        </select>
+      </div>
+
+      <DataTable
+        ariaLabel="Suppliers table"
+        columns={columns}
+        data={suppliers}
+        loading={loading}
+        isRefreshing={isRefreshing}
+        error={error}
+        onRetry={fetchSuppliers}
         sortBy={sortBy}
-        onSortByChange={(val) => setSortBy(val)}
         sortOrder={sortOrder}
-        onSortOrderChange={(val) => setSortOrder(val)}
+        onSortChange={handleSortChange}
+        pagination={pagination}
+        onPageChange={(p) => updateParams({ page: p }, false)}
+        onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
+        onRowClick={(row) => setDrawerSupplierId(row._id)}
+        emptyTitle="No suppliers found"
+        emptyDescription="Add a supplier or adjust your search criteria."
       />
 
-      {/* Main Content Area */}
-      {loading ? (
-        <SkeletonTable rows={5} columns={7} />
-      ) : error ? (
-        <ErrorCard title="Unable to load suppliers" message={error} onRetry={fetchSuppliers} />
-      ) : suppliers.length === 0 ? (
-        <EmptyState
-          icon={Truck}
-          title="No Suppliers Found"
-          description={
-            search || statusFilter !== 'all'
-              ? 'No suppliers match your search query or status filter criteria.'
-              : 'Your vendor directory is empty. Click "Add Supplier" to register your first supplier.'
-          }
-          actionLabel={search || statusFilter !== 'all' ? 'Reset Filters' : 'Add Supplier'}
-          onAction={() => {
-            if (search || statusFilter !== 'all') {
-              setSearch('');
-              setStatusFilter('all');
-              setPage(1);
-            } else {
-              handleOpenCreateModal();
-            }
-          }}
-        />
-      ) : (
-        <>
-          {/* Supplier Data Table */}
-          <SupplierTable
-            suppliers={suppliers}
-            onViewDetails={handleOpenDetailsModal}
-            onEdit={handleOpenEditModal}
-            onDelete={handleOpenDeleteModal}
-          />
+      <SupplierDetailsDrawer
+        supplierId={drawerSupplierId}
+        isOpen={Boolean(drawerSupplierId)}
+        onClose={() => setDrawerSupplierId(null)}
+        onEdit={(sup) => {
+          setDrawerSupplierId(null);
+          setEditingSupplier(sup);
+          setFormError('');
+          setIsFormOpen(true);
+        }}
+        onToggleArchive={(sup) =>
+          setConfirmState({
+            open: true,
+            mode: sup.isActive ? 'archive' : 'restore',
+            supplier: sup,
+          })
+        }
+      />
 
-          {/* Pagination Controls */}
-          <Pagination pagination={pagination} onPageChange={(newPage) => setPage(newPage)} />
-        </>
-      )}
-
-      {/* Form Modal (Create / Edit) */}
       <SupplierFormModal
         isOpen={isFormOpen}
-        onClose={() => {
-          setIsFormOpen(false);
-          setEditingSupplier(null);
-        }}
+        onClose={() => setIsFormOpen(false)}
         onSubmit={handleFormSubmit}
         initialData={editingSupplier}
-        isLoading={actionLoading}
+        loading={formLoading}
+        serverError={formError}
       />
 
-      {/* Read-only Details Modal */}
-      <SupplierDetailsModal
-        isOpen={isDetailsOpen}
-        onClose={() => {
-          setIsDetailsOpen(false);
-          setViewingSupplier(null);
-        }}
-        supplier={viewingSupplier}
-        onEdit={handleOpenEditModal}
-      />
-
-      {/* Delete Confirmation Dialog */}
       <ConfirmDialog
-        isOpen={isDeleteOpen}
-        onClose={() => {
-          setIsDeleteOpen(false);
-          setDeletingSupplier(null);
-        }}
-        onConfirm={handleConfirmDelete}
-        title="Delete Supplier?"
-        message={`Are you sure you want to delete '${deletingSupplier?.supplierName}'? Deletion will be blocked if products or purchase records are associated with this vendor.`}
-        confirmText="Delete Supplier"
-        cancelText="Cancel"
-        variant="danger"
+        isOpen={confirmState.open}
+        onClose={() => setConfirmState({ open: false, mode: null, supplier: null })}
+        onConfirm={handleConfirmAction}
         isLoading={actionLoading}
+        variant={confirmState.mode === 'delete' || confirmState.mode === 'archive' ? 'danger' : 'info'}
+        confirmText={
+          confirmState.mode === 'delete'
+            ? 'Delete'
+            : confirmState.mode === 'archive'
+            ? 'Archive'
+            : 'Restore'
+        }
+        title={
+          confirmState.mode === 'delete'
+            ? `Delete "${confirmState.supplier?.supplierName}"?`
+            : confirmState.mode === 'archive'
+            ? `Archive "${confirmState.supplier?.supplierName}"?`
+            : `Restore "${confirmState.supplier?.supplierName}"?`
+        }
+        message={
+          confirmState.mode === 'delete'
+            ? 'Suppliers referenced by existing products or purchase orders cannot be permanently deleted. Archive the supplier instead to preserve historical records.'
+            : confirmState.mode === 'archive'
+            ? 'Archiving prevents new purchase orders from selecting this supplier while preserving all historical purchase records and product links.'
+            : 'Restoring makes this supplier active again.'
+        }
       />
-    </PageContainer>
+    </div>
   );
 }
+
+export default SuppliersPage;

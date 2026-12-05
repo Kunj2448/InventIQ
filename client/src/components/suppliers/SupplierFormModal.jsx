@@ -1,40 +1,40 @@
 import React, { useState, useEffect } from 'react';
-import { X, AlertCircle } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Textarea } from '@/components/ui/FormControls';
+import { InlineAlert } from '@/components/ui/InlineAlert';
 
-/**
- * SupplierFormModal Component
- * Modal form used for Creating new suppliers and Editing existing supplier profiles.
- */
+const INITIAL_FORM = {
+  supplierName: '',
+  contactPerson: '',
+  phone: '',
+  email: '',
+  gstNumber: '',
+  address: '',
+  city: '',
+  state: '',
+  pincode: '',
+  notes: '',
+  isActive: true,
+};
+
 export function SupplierFormModal({
   isOpen,
   onClose,
   onSubmit,
   initialData = null,
-  isLoading = false,
+  loading = false,
+  serverError = '',
 }) {
-  const isEditMode = !!initialData;
-
-  const [formData, setFormData] = useState({
-    supplierName: '',
-    contactPerson: '',
-    phone: '',
-    email: '',
-    gstNumber: '',
-    address: '',
-    city: '',
-    state: '',
-    pincode: '',
-    notes: '',
-    isActive: true,
-  });
-
-  const [validationError, setValidationError] = useState(null);
+  const isEdit = Boolean(initialData?._id);
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
+    if (!isOpen) return;
     if (initialData) {
-      setFormData({
+      setForm({
         supplierName: initialData.supplierName || '',
         contactPerson: initialData.contactPerson || '',
         phone: initialData.phone || '',
@@ -45,242 +45,195 @@ export function SupplierFormModal({
         state: initialData.state || '',
         pincode: initialData.pincode || '',
         notes: initialData.notes || '',
-        isActive: initialData.isActive !== undefined ? initialData.isActive : true,
+        isActive: initialData.isActive !== undefined ? Boolean(initialData.isActive) : true,
       });
     } else {
-      setFormData({
-        supplierName: '',
-        contactPerson: '',
-        phone: '',
-        email: '',
-        gstNumber: '',
-        address: '',
-        city: '',
-        state: '',
-        pincode: '',
-        notes: '',
-        isActive: true,
-      });
+      setForm(INITIAL_FORM);
     }
-    setValidationError(null);
-  }, [initialData, isOpen]);
+    setErrors({});
+  }, [isOpen, initialData]);
 
-  if (!isOpen) return null;
-
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
-    setValidationError(null);
+  const validate = () => {
+    const nextErrors = {};
+    if (!form.supplierName.trim() || form.supplierName.trim().length < 2) {
+      nextErrors.supplierName = 'Supplier name must be at least 2 characters.';
+    }
+    if (!form.contactPerson.trim() || form.contactPerson.trim().length < 2) {
+      nextErrors.contactPerson = 'Contact person must be at least 2 characters.';
+    }
+    if (!form.phone.trim() || form.phone.trim().length < 5) {
+      nextErrors.phone = 'Enter a valid phone number.';
+    }
+    const emailRe = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    if (!form.email.trim() || !emailRe.test(form.email.trim())) {
+      nextErrors.email = 'Enter a valid email address.';
+    }
+    if (!form.address.trim() || form.address.trim().length < 3) {
+      nextErrors.address = 'Address must be at least 3 characters.';
+    }
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!validate() || loading) return;
 
-    if (!formData.supplierName.trim()) {
-      setValidationError('Supplier name is required.');
-      return;
-    }
-    if (!formData.phone.trim()) {
-      setValidationError('Phone number is required.');
-      return;
-    }
-    if (!formData.email.trim()) {
-      setValidationError('Email address is required.');
-      return;
-    }
-
-    const emailRegex = /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/;
-    if (!emailRegex.test(formData.email.trim())) {
-      setValidationError('Please enter a valid email address.');
-      return;
-    }
-
-    if (!formData.address.trim()) {
-      setValidationError('Street address is required.');
-      return;
-    }
-
-    onSubmit({
-      ...formData,
-      supplierName: formData.supplierName.trim(),
-      contactPerson: formData.contactPerson.trim(),
-      phone: formData.phone.trim(),
-      email: formData.email.trim().toLowerCase(),
-      address: formData.address.trim(),
-      city: formData.city.trim(),
-      state: formData.state.trim(),
-      pincode: formData.pincode.trim(),
-      gstNumber: formData.gstNumber.trim().toUpperCase(),
-      notes: formData.notes.trim(),
+    await onSubmit({
+      supplierName: form.supplierName.trim(),
+      contactPerson: form.contactPerson.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim().toLowerCase(),
+      gstNumber: form.gstNumber.trim().toUpperCase(),
+      address: form.address.trim(),
+      city: form.city.trim(),
+      state: form.state.trim(),
+      pincode: form.pincode.trim(),
+      notes: form.notes.trim(),
+      isActive: form.isActive,
     });
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-xs animate-fadeIn">
-      <div className="relative w-full max-w-2xl bg-white rounded-[14px] shadow-xl border border-[#E5E7EB] p-[28px] max-h-[90vh] flex flex-col overflow-hidden transition-all duration-180 ease-out">
-        {/* Header */}
-        <div className="mb-5 pb-5 border-b border-[#E5E7EB] flex items-start justify-between bg-white">
-          <div>
-            <h3 className="text-[24px] font-bold text-gray-900 leading-tight">
-              {isEditMode ? 'Edit Supplier Profile' : 'Add New Supplier'}
-            </h3>
-            <p className="text-sm text-gray-500 mt-1">
-              {isEditMode ? 'Update vendor contact & billing details.' : 'Register a new wholesale vendor or distributor.'}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Validation Alert */}
-        {validationError && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-[10px] flex items-center space-x-2 text-red-700 text-xs font-medium">
-            <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
-            <span>⚠️ {validationError}</span>
-          </div>
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      size="lg"
+      title={isEdit ? 'Edit Supplier' : 'Add New Supplier'}
+      description={
+        isEdit
+          ? 'Update vendor contact details, address, and active status.'
+          : 'Register a vendor or wholesale distributor for purchase orders.'
+      }
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={loading}>
+            Cancel
+          </Button>
+          <Button type="submit" form="supplier-form" isLoading={loading} disabled={loading}>
+            {isEdit ? 'Save Changes' : 'Create Supplier'}
+          </Button>
+        </>
+      }
+    >
+      <form id="supplier-form" onSubmit={handleSubmit} className="space-y-5">
+        {serverError && (
+          <InlineAlert variant="error" title="Could not save supplier">
+            {serverError}
+          </InlineAlert>
         )}
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="overflow-y-auto space-y-6 text-sm pr-1">
-          {/* Section: Basic & Contact Info */}
-          <div className="space-y-4">
-            <h4 className="text-base font-semibold text-gray-900 mb-3">Basic Information</h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label="Supplier Name *"
-                name="supplierName"
-                placeholder="Enter supplier name"
-                value={formData.supplierName}
-                onChange={handleChange}
-                required
-              />
-
-              <Input
-                label="Contact Person"
-                name="contactPerson"
-                placeholder="Enter contact person name"
-                value={formData.contactPerson}
-                onChange={handleChange}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Input
-                label="Phone Number *"
-                name="phone"
-                placeholder="Enter phone number"
-                value={formData.phone}
-                onChange={handleChange}
-                required
-              />
-
-              <Input
-                label="Email Address *"
-                name="email"
-                type="email"
-                placeholder="Enter email address"
-                value={formData.email}
-                onChange={handleChange}
-                required
-              />
-
-              <Input
-                label="GST Number"
-                name="gstNumber"
-                placeholder="Enter GST number"
-                value={formData.gstNumber}
-                onChange={handleChange}
-              />
-            </div>
-          </div>
-
-          {/* Section: Address Details */}
-          <div className="space-y-4">
-            <h4 className="text-base font-semibold text-gray-900 mb-3">Address Details</h4>
+        <div className="space-y-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b border-border pb-1.5">
+            Business Information
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Input
-              label="Street Address *"
-              name="address"
-              placeholder="Enter street address"
-              value={formData.address}
-              onChange={handleChange}
+              label="Supplier / Company Name"
               required
+              placeholder="e.g., Shree Electronics Distributors"
+              value={form.supplierName}
+              onChange={(e) => setForm((f) => ({ ...f, supplierName: e.target.value }))}
+              error={errors.supplierName}
             />
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Input
-                label="City"
-                name="city"
-                placeholder="Enter city"
-                value={formData.city}
-                onChange={handleChange}
-              />
-
-              <Input
-                label="State / Province"
-                name="state"
-                placeholder="Enter state"
-                value={formData.state}
-                onChange={handleChange}
-              />
-
-              <Input
-                label="Pincode / Zip Code"
-                name="pincode"
-                placeholder="Enter pincode"
-                value={formData.pincode}
-                onChange={handleChange}
-              />
-            </div>
+            <Input
+              label="GSTIN (Optional)"
+              placeholder="e.g., 24ABCDE1234F1Z5"
+              value={form.gstNumber}
+              onChange={(e) => setForm((f) => ({ ...f, gstNumber: e.target.value.toUpperCase() }))}
+            />
           </div>
+        </div>
 
-          {/* Section: Additional Information */}
-          <div className="space-y-4">
-            <h4 className="text-base font-semibold text-gray-900 mb-3">Additional Information</h4>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Supplier Notes</label>
-              <textarea
-                name="notes"
-                rows="3"
-                placeholder="Enter description..."
-                value={formData.notes}
-                onChange={handleChange}
-                className="w-full h-[110px] p-[12px] text-sm bg-white border border-gray-300 rounded-[10px] text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-colors duration-150 resize-none"
-              />
-            </div>
-
-            <div className="flex items-center space-x-2.5 pt-1">
-              <input
-                type="checkbox"
-                id="isActive"
-                name="isActive"
-                checked={formData.isActive}
-                onChange={handleChange}
-                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
-              />
-              <label htmlFor="isActive" className="text-sm font-medium text-gray-700 cursor-pointer select-none">
-                Supplier Active (Available for product & purchase order assignment)
-              </label>
-            </div>
+        <div className="space-y-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b border-border pb-1.5">
+            Contact Information
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <Input
+              label="Contact Person"
+              required
+              placeholder="e.g., Rajesh Patel"
+              value={form.contactPerson}
+              onChange={(e) => setForm((f) => ({ ...f, contactPerson: e.target.value }))}
+              error={errors.contactPerson}
+            />
+            <Input
+              label="Phone Number"
+              required
+              placeholder="e.g., +91 98250 11223"
+              value={form.phone}
+              onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+              error={errors.phone}
+            />
+            <Input
+              label="Email Address"
+              type="email"
+              required
+              placeholder="e.g., orders@vendor.in"
+              value={form.email}
+              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+              error={errors.email}
+            />
           </div>
+        </div>
 
-          {/* Modal Footer */}
-          <div className="mt-6 pt-6 border-t border-[#E5E7EB] flex items-center justify-end space-x-3">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" isLoading={isLoading}>
-              {isEditMode ? 'Update Supplier' : 'Add Supplier'}
-            </Button>
+        <div className="space-y-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b border-border pb-1.5">
+            Address
+          </h3>
+          <Input
+            label="Street Address"
+            required
+            placeholder="e.g., Ring Road, Titanium Center"
+            value={form.address}
+            onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+            error={errors.address}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <Input
+              label="City"
+              placeholder="Surat"
+              value={form.city}
+              onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+            />
+            <Input
+              label="State"
+              placeholder="Gujarat"
+              value={form.state}
+              onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))}
+            />
+            <Input
+              label="Pincode"
+              placeholder="395002"
+              value={form.pincode}
+              onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value }))}
+            />
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+
+        <div className="space-y-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b border-border pb-1.5">
+            Additional Information
+          </h3>
+          <Textarea
+            label="Notes (Optional)"
+            placeholder="Payment terms, delivery schedule, or warranty notes..."
+            maxLength={500}
+            value={form.notes}
+            onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+          />
+          <label className="flex items-center gap-2.5 text-xs text-foreground cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={form.isActive}
+              onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+              className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+            />
+            <span>Active supplier (available for new purchase orders)</span>
+          </label>
+        </div>
+      </form>
+    </Dialog>
   );
 }

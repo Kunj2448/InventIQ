@@ -1,8 +1,22 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
-export function Input({ className, label, error, helperText, required, icon: Icon, rightElement, ...props }) {
+export function Input({
+  className,
+  id: providedId,
+  label,
+  error,
+  helperText,
+  required,
+  icon: Icon,
+  rightElement,
+  ...props
+}) {
+  const generatedId = useId();
+  const inputId = providedId || generatedId;
+  const feedbackId = `${inputId}-feedback`;
+
   const renderLabel = () => {
     if (!label) return null;
     const isRequiredInString = typeof label === 'string' && label.endsWith('*');
@@ -10,9 +24,13 @@ export function Input({ className, label, error, helperText, required, icon: Ico
     const isRequired = required || isRequiredInString;
 
     return (
-      <label className="block text-sm font-medium text-gray-700 mb-2">
+      <label htmlFor={inputId} className="block text-sm font-medium text-foreground mb-1.5">
         {labelText}
-        {isRequired && <span className="text-red-500 ml-1 font-medium">*</span>}
+        {isRequired && (
+          <span className="text-destructive ml-1 font-medium" aria-hidden="true">
+            *
+          </span>
+        )}
       </label>
     );
   };
@@ -22,33 +40,39 @@ export function Input({ className, label, error, helperText, required, icon: Ico
       {renderLabel()}
       <div className="relative">
         {Icon && (
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-            <Icon className="h-4 w-4 shrink-0" />
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-muted-foreground">
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
           </div>
         )}
         <input
+          id={inputId}
+          required={required}
+          aria-invalid={Boolean(error) || undefined}
+          aria-describedby={error || helperText ? feedbackId : undefined}
           className={cn(
-            'flex h-[44px] w-full rounded-[10px] border border-gray-300 bg-white px-[12px] py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors duration-150 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500',
-            Icon && 'pl-10',
+            'flex h-10 w-full rounded-md border border-input bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 transition-colors duration-150 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground read-only:bg-muted/60',
+            Icon && 'pl-9',
             rightElement && 'pr-10',
-            error && 'border-red-500 focus:border-red-500 focus:ring-red-500/20',
+            error && 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
             className
           )}
           {...props}
         />
         {rightElement && (
-          <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
-            {rightElement}
-          </div>
+          <div className="absolute inset-y-0 right-0 pr-3 flex items-center">{rightElement}</div>
         )}
       </div>
       {error && (
-        <div className="flex items-center gap-1.5 mt-1.5 text-xs text-red-600 font-medium">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+        <div id={feedbackId} role="alert" className="flex items-center gap-1.5 mt-1.5 text-xs text-destructive font-medium">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
-      {helperText && !error && <p className="mt-1.5 text-xs text-gray-500">{helperText}</p>}
+      {helperText && !error && (
+        <p id={feedbackId} className="mt-1.5 text-xs text-muted-foreground">
+          {helperText}
+        </p>
+      )}
     </div>
   );
 }

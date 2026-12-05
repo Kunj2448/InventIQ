@@ -5,6 +5,14 @@ const dns = require('dns');
 if (dns.setDefaultResultOrder) {
   dns.setDefaultResultOrder('ipv4first');
 }
+if (
+  process.env.NODE_ENV !== 'test' &&
+  typeof dns.getServers === 'function' &&
+  typeof dns.setServers === 'function' &&
+  dns.getServers().every((s) => s === '127.0.0.1' || s === '::1')
+) {
+  dns.setServers(['8.8.8.8', '1.1.1.1']);
+}
 
 /**
  * Connect to MongoDB with explicit configuration and fail-fast error handling.

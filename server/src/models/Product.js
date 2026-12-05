@@ -130,6 +130,9 @@ productSchema.pre('save', function () {
 
 // Compound text index for efficient catalog search
 productSchema.index({ productName: 'text', description: 'text', sku: 'text' });
+// Compound indexes for filtered catalog tabs & sorting
+productSchema.index({ status: 1, category: 1, stockQuantity: 1 });
+productSchema.index({ updatedAt: -1 });
 
 const Product = mongoose.models.Product || mongoose.model('Product', productSchema);
 module.exports = Product;

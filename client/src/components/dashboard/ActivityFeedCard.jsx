@@ -1,29 +1,50 @@
 import React from 'react';
-import { Clock } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Clock, ArrowUpRight } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { EmptyState } from '@/components/common/EmptyState';
 import { formatDateTime } from '@/utils/formatters';
 
-export function ActivityFeedCard({ activities = [], timeZone = 'Asia/Kolkata' }) {
+export function ActivityFeedCard({ activities = [], timeZone = 'Asia/Kolkata', isAdmin = false }) {
   return (
-    <div className="bg-white p-5 rounded-[12px] border border-[#E5E7EB] shadow-xs space-y-3">
-      <div className="flex items-center space-x-2 border-b border-gray-100 pb-2.5">
-        <Clock className="h-4 w-4 text-[#6B7280]" />
-        <h4 className="text-xs font-bold text-[#111827] uppercase tracking-wider">Recent Activity</h4>
-      </div>
+    <Card className="h-full flex flex-col">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
+            <span>Recent Activity</span>
+          </CardTitle>
+          {isAdmin && (
+            <Link
+              to="/activity-logs"
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            >
+              <span>Audit log</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          )}
+        </div>
+      </CardHeader>
 
-      <div className="divide-y divide-gray-100 text-xs">
-        {activities.length === 0 ? (
-          <div className="p-4 text-center text-[#6B7280]">No recent activities recorded.</div>
+      <CardContent className="flex-1">
+        {!Array.isArray(activities) || activities.length === 0 ? (
+          <EmptyState
+            title="No recent activity"
+            description="Recent inventory, sales, and system events will appear here."
+          />
         ) : (
-          activities.map((log) => (
-            <div key={log._id} className="py-2.5 space-y-0.5">
-              <p className="text-[#111827] font-medium">{log.description}</p>
-              <p className="text-[10px] text-[#6B7280]">
-                {log.user?.fullName || 'System'} • {formatDateTime(log.createdAt, timeZone)}
-              </p>
-            </div>
-          ))
+          <div className="divide-y divide-border text-xs">
+            {activities.map((log) => (
+              <div key={log._id} className="py-2.5 space-y-0.5">
+                <p className="text-foreground font-medium">{log.description}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {log.user?.fullName || 'System'} · {formatDateTime(log.createdAt, timeZone)}
+                </p>
+              </div>
+            ))}
+          </div>
         )}
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }

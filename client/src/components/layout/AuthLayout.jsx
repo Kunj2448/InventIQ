@@ -4,57 +4,56 @@ import { Boxes } from 'lucide-react';
 
 export function AuthLayout() {
   return (
-    <div className="min-h-screen w-full flex bg-slate-950 text-slate-100">
-      {/* Left Decorative Branding Section */}
-      <div className="hidden lg:flex lg:w-1/2 relative bg-gradient-to-br from-slate-900 via-blue-950 to-slate-950 p-12 flex-col justify-between overflow-hidden border-r border-slate-800">
-        <div className="absolute -top-24 -left-24 w-96 h-96 bg-blue-600/20 rounded-full blur-3xl" />
-        <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl" />
-
-        {/* Brand Header */}
-        <div className="relative z-10 flex items-center space-x-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white font-bold shadow-lg shadow-blue-600/30">
-            <Boxes className="h-7 w-7" />
+    <div className="min-h-screen w-full flex bg-background text-foreground">
+      {/* Left Quiet Industrial Branding Column */}
+      <div className="hidden lg:flex lg:w-[44%] bg-[var(--iq-sidebar)] border-r border-border p-12 flex-col justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-[6px] bg-primary text-primary-foreground">
+            <Boxes className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">InventIQ</h1>
-            <p className="text-xs text-blue-400 font-medium tracking-wider uppercase">Smart Inventory Engine</p>
+            <h1 className="text-lg font-semibold tracking-tight text-foreground leading-none">
+              InventIQ
+            </h1>
+            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider mt-1">
+              Retail Operations &amp; Inventory
+            </p>
           </div>
         </div>
 
-        {/* Hero Visual Description */}
-        <div className="relative z-10 space-y-6 max-w-lg">
-          <h2 className="text-4xl font-extrabold text-white leading-tight">
-            Streamline Stock, Sales, & Financial Analytics
+        <div className="space-y-4 max-w-md">
+          <h2 className="text-3xl font-semibold text-foreground tracking-tight leading-snug">
+            Precision billing, stock control, and store financials.
           </h2>
-          <p className="text-slate-400 text-base leading-relaxed">
-            Internal operations control panel designed for small businesses to record sales, track stock levels in real-time, and analyze profit trends effortlessly.
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Built for electronics stores, mobile accessory shops, and independent retailers to
+            manage point-of-sale billing, procurement, and real-time inventory ledgers.
           </p>
 
-          <div className="grid grid-cols-3 gap-4 pt-4">
-            <div className="bg-slate-900/60 backdrop-blur border border-slate-800 p-4 rounded-xl">
-              <span className="text-2xl font-bold text-white">Real-Time</span>
-              <p className="text-xs text-slate-400 mt-1">Stock Updates</p>
+          <dl className="grid grid-cols-3 gap-4 pt-6 border-t border-border text-xs">
+            <div>
+              <dt className="text-muted-foreground">Point of Sale</dt>
+              <dd className="font-semibold text-foreground mt-1">Barcode &amp; Cart</dd>
             </div>
-            <div className="bg-slate-900/60 backdrop-blur border border-slate-800 p-4 rounded-xl">
-              <span className="text-2xl font-bold text-emerald-400">Staff POS</span>
-              <p className="text-xs text-slate-400 mt-1">Sales Recording</p>
+            <div>
+              <dt className="text-muted-foreground">Inventory</dt>
+              <dd className="font-semibold text-foreground mt-1">ACID Ledger</dd>
             </div>
-            <div className="bg-slate-900/60 backdrop-blur border border-slate-800 p-4 rounded-xl">
-              <span className="text-2xl font-bold text-blue-400">Analytics</span>
-              <p className="text-xs text-slate-400 mt-1">Executive Dashboard</p>
+            <div>
+              <dt className="text-muted-foreground">Financials</dt>
+              <dd className="font-semibold text-foreground mt-1">Historical Cost</dd>
             </div>
-          </div>
+          </dl>
         </div>
 
-        {/* Footer */}
-        <div className="relative z-10 text-xs text-slate-500">
-          © 2026 InventIQ Inc. All rights reserved. Secure internal access only.
-        </div>
+        <p className="text-xs text-muted-foreground">
+          © 2026 InventIQ. Authorized internal access only.
+        </p>
       </div>
 
-      {/* Right Form Container */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 bg-slate-900/50 backdrop-blur-md">
-        <div className="w-full max-w-md">
+      {/* Right Sign-In Container */}
+      <div className="w-full lg:w-[56%] flex items-center justify-center p-6 bg-background">
+        <div className="w-full max-w-sm">
           <Outlet />
         </div>
       </div>

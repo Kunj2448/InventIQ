@@ -93,14 +93,24 @@ async function setup() {
 
   return async function teardown() {
     if (mongodProc) {
-      mongodProc.kill('SIGTERM');
-      await new Promise((r) => setTimeout(r, 500));
-      if (!mongodProc.killed) {
-        mongodProc.kill('SIGKILL');
-      }
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (!mongodProc.killed) mongodProc.kill('SIGKILL');
+          resolve();
+        }, 3000);
+        mongodProc.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        mongodProc.kill('SIGTERM');
+      });
     }
     if (tempDbPath && fs.existsSync(tempDbPath)) {
-      fs.rmSync(tempDbPath, { recursive: true, force: true });
+      try {
+        fs.rmSync(tempDbPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch {
+        // Ignore Windows temp file lock on cleanup
+      }
     }
   };
 }

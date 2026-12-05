@@ -9,33 +9,35 @@ export function Badge({
   ...props
 }) {
   const variants = {
-    default: 'bg-slate-100 text-slate-700 border-slate-200',
-    primary: 'bg-blue-50 text-blue-700 border-blue-200',
-    secondary: 'bg-slate-100 text-slate-600 border-slate-200',
-    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    warning: 'bg-amber-50 text-amber-700 border-amber-200',
-    danger: 'bg-rose-50 text-rose-700 border-rose-200',
-    info: 'bg-sky-50 text-sky-700 border-sky-200',
-    purple: 'bg-purple-50 text-purple-700 border-purple-200',
-    outline: 'bg-white text-slate-700 border-slate-300',
+    default: 'bg-muted text-foreground border-border',
+    primary: 'bg-accent text-accent-foreground border-primary/20',
+    secondary: 'bg-secondary text-muted-foreground border-border',
+    success: 'bg-[var(--iq-success-bg)] text-[var(--iq-success)] border-[var(--iq-success-border)]',
+    warning: 'bg-[var(--iq-warning-bg)] text-[var(--iq-warning)] border-[var(--iq-warning-border)]',
+    danger: 'bg-[var(--iq-destructive-bg)] text-[var(--iq-destructive)] border-[var(--iq-destructive-border)]',
+    destructive: 'bg-[var(--iq-destructive-bg)] text-[var(--iq-destructive)] border-[var(--iq-destructive-border)]',
+    info: 'bg-[var(--iq-info-bg)] text-[var(--iq-info)] border-[var(--iq-info-border)]',
+    purple: 'bg-accent text-accent-foreground border-primary/25',
+    outline: 'bg-surface text-foreground border-border',
   };
 
   const dotColors = {
-    default: 'bg-slate-400',
-    primary: 'bg-blue-500',
-    secondary: 'bg-slate-400',
-    success: 'bg-emerald-500',
-    warning: 'bg-amber-500',
-    danger: 'bg-rose-500',
-    info: 'bg-sky-500',
-    purple: 'bg-purple-500',
-    outline: 'bg-slate-400',
+    default: 'bg-muted-foreground',
+    primary: 'bg-primary',
+    secondary: 'bg-muted-foreground',
+    success: 'bg-[var(--iq-success)]',
+    warning: 'bg-[var(--iq-warning)]',
+    danger: 'bg-[var(--iq-destructive)]',
+    destructive: 'bg-[var(--iq-destructive)]',
+    info: 'bg-[var(--iq-info)]',
+    purple: 'bg-primary',
+    outline: 'bg-muted-foreground',
   };
 
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold border transition-colors',
+        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm text-xs font-medium border transition-colors whitespace-nowrap',
         variants[variant] || variants.default,
         className
       )}
@@ -43,10 +45,8 @@ export function Badge({
     >
       {showDot && (
         <span
-          className={cn(
-            'h-1.5 w-1.5 rounded-full shrink-0',
-            dotColors[variant] || dotColors.default
-          )}
+          aria-hidden="true"
+          className={cn('h-1.5 w-1.5 rounded-full shrink-0', dotColors[variant] || dotColors.default)}
         />
       )}
       <span>{children}</span>

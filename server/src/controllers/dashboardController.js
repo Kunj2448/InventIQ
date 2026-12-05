@@ -187,10 +187,31 @@ const getDashboardSummary = async (req, res, next) => {
             periodDiscounts: { $sum: { $ifNull: ['$discountAmount', 0] } },
             periodTaxCollected: { $sum: { $ifNull: ['$taxAmount', 0] } },
             periodCollectedAmount: {
-              $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+              $sum: {
+                $cond: [
+                  { $ne: ['$paidAmount', null] },
+                  { $ifNull: ['$paidAmount', { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] }] },
+                  { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+                ],
+              },
             },
             periodOutstandingAmount: {
-              $sum: { $cond: [{ $ne: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+              $sum: {
+                $max: [
+                  0,
+                  {
+                    $subtract: [
+                      '$totalAmount',
+                      {
+                        $ifNull: [
+                          '$paidAmount',
+                          { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
             },
             periodUnitsSold: { $sum: { $sum: '$items.quantity' } },
             periodVerifiedCogs: {
@@ -202,6 +223,12 @@ const getDashboardSummary = async (req, res, next) => {
               },
             },
             unverifiedSalesCount: { $sum: { $cond: ['$hasUnverifiedCost', 1, 0] } },
+            paidCount: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, 1, 0] } },
+            partialCount: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'partial'] }, 1, 0] } },
+            pendingCount: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'pending'] }, 1, 0] } },
+            legacyWithoutPaidAmountCount: {
+              $sum: { $cond: [{ $eq: [{ $ifNull: ['$paidAmount', null] }, null] }, 1, 0] },
+            },
           },
         },
       ]),
@@ -240,6 +267,19 @@ const getDashboardSummary = async (req, res, next) => {
           $group: {
             _id: { $dateToString: { format: dateFmt, date: '$saleDate', timezone: timeZone } },
             revenue: { $sum: '$totalAmount' },
+            netSalesExclTax: {
+              $sum: {
+                $max: [
+                  0,
+                  {
+                    $subtract: [
+                      { $ifNull: ['$grossAmount', '$totalAmount'] },
+                      { $ifNull: ['$discountAmount', 0] },
+                    ],
+                  },
+                ],
+              },
+            },
             orders: { $sum: 1 },
             verifiedProfit: {
               $sum: {
@@ -298,6 +338,20 @@ const getDashboardSummary = async (req, res, next) => {
         },
         { $sort: { unitsSold: -1 } },
         { $limit: 5 },
+        {
+          $lookup: {
+            from: 'products',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'productDoc',
+          },
+        },
+        {
+          $addFields: {
+            unit: { $ifNull: [{ $arrayElemAt: ['$productDoc.unit', 0] }, 'pcs'] },
+          },
+        },
+        { $project: { productDoc: 0 } },
       ]),
       Sale.aggregate([
         { $match: periodSaleMatch },
@@ -317,6 +371,20 @@ const getDashboardSummary = async (req, res, next) => {
         },
         { $sort: { revenue: -1 } },
         { $limit: 5 },
+        {
+          $lookup: {
+            from: 'products',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'productDoc',
+          },
+        },
+        {
+          $addFields: {
+            unit: { $ifNull: [{ $arrayElemAt: ['$productDoc.unit', 0] }, 'pcs'] },
+          },
+        },
+        { $project: { productDoc: 0 } },
       ]),
       ActivityLog.find(
         isAdmin ? {} : { user: req.user._id, module: { $in: ['sales', 'products'] } }
@@ -349,6 +417,10 @@ const getDashboardSummary = async (req, res, next) => {
       periodVerifiedCogs: 0,
       periodVerifiedProfit: 0,
       unverifiedSalesCount: 0,
+      paidCount: 0,
+      partialCount: 0,
+      pendingCount: 0,
+      legacyWithoutPaidAmountCount: 0,
     };
     const sPrev = prevSalesAgg[0] || {
       prevSalesRevenue: 0,
@@ -370,6 +442,7 @@ const getDashboardSummary = async (req, res, next) => {
         _id: p._id,
         productName: p.productName || 'Catalog Product',
         sku: p.sku || '',
+        unit: p.unit || 'pcs',
         unitsSold: p.unitsSold,
         revenue: roundMoney(p.revenue),
         ...(isAdmin
@@ -389,9 +462,9 @@ const getDashboardSummary = async (req, res, next) => {
         generatedAt: new Date().toISOString(),
         ...(isAdmin
           ? {
-              hasUnverifiedCost,
-              unverifiedSalesCount: sPeriod.unverifiedSalesCount,
-            }
+            hasUnverifiedCost,
+            unverifiedSalesCount: sPeriod.unverifiedSalesCount,
+          }
           : {}),
       },
       operational: {
@@ -414,6 +487,7 @@ const getDashboardSummary = async (req, res, next) => {
             date: b.date,
             label: b.label,
             salesRevenue: roundMoney(s?.revenue || 0),
+            netSalesExclTax: roundMoney(s?.netSalesExclTax || 0),
             orders: s?.orders || 0,
           };
         }),
@@ -443,6 +517,7 @@ const getDashboardSummary = async (req, res, next) => {
         activeSuppliers,
         activeStaff,
         recentPurchases,
+        categorySalesAgg,
       ] = await Promise.all([
         Purchase.aggregate([
           { $match: { status: { $ne: 'cancelled' }, purchaseDate: { $gte: todayStart } } },
@@ -494,6 +569,25 @@ const getDashboardSummary = async (req, res, next) => {
           .sort({ purchaseDate: -1, _id: -1 })
           .limit(5)
           .lean(),
+        Sale.aggregate([
+          { $match: periodSaleMatch },
+          { $unwind: '$items' },
+          {
+            $lookup: {
+              from: 'products',
+              localField: 'items.product',
+              foreignField: '_id',
+              as: 'productDoc',
+            },
+          },
+          {
+            $group: {
+              _id: { $arrayElemAt: ['$productDoc.category', 0] },
+              salesRevenue: { $sum: '$items.subtotal' },
+              unitsSold: { $sum: '$items.quantity' },
+            },
+          },
+        ]),
       ]);
 
       const purToday = todayPurchaseAgg[0] || { todayPurchasesCount: 0, todayPurchasesAmount: 0 };
@@ -537,7 +631,27 @@ const getDashboardSummary = async (req, res, next) => {
         inventoryRetailValue: roundMoney(pStats.inventoryRetailValue),
         hasUnverifiedCost,
         unverifiedSalesCount: sPeriod.unverifiedSalesCount,
+        paymentBreakdown: {
+          paidCount: sPeriod.paidCount,
+          partialCount: sPeriod.partialCount,
+          pendingCount: sPeriod.pendingCount,
+          legacyWithoutPaidAmountCount: sPeriod.legacyWithoutPaidAmountCount,
+        },
       };
+
+      const categorySalesMap = new Map(
+        categorySalesAgg.map((cs) => [cs._id ? String(cs._id) : 'uncategorized', cs])
+      );
+
+      payload.charts.categoryBreakdown = payload.charts.categoryBreakdown.map((c) => {
+        const key = c._id ? String(c._id) : 'uncategorized';
+        const cs = categorySalesMap.get(key);
+        return {
+          ...c,
+          salesRevenue: roundMoney(cs?.salesRevenue || 0),
+          unitsSold: cs?.unitsSold || 0,
+        };
+      });
 
       payload.business = {
         activeCategories,
@@ -553,6 +667,7 @@ const getDashboardSummary = async (req, res, next) => {
           date: b.date,
           label: b.label,
           salesRevenue: roundMoney(s?.revenue || 0),
+          netSalesExclTax: roundMoney(s?.netSalesExclTax || 0),
           purchaseExpenditure: roundMoney(p?.expenditure || 0),
           grossProfit:
             s && s.unverifiedCount > 0 ? null : roundMoney(s?.verifiedProfit || 0),

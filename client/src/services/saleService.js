@@ -1,31 +1,16 @@
 import API from './api';
 
-/**
- * Sales Transaction API Service
- */
 export const saleService = {
-  /**
-   * Get paginated sales transactions with search & filter params
-   * @param {Object} params - { page, limit, search, paymentMethod, paymentStatus, sortBy, sortOrder }
-   */
-  async getSales(params = {}) {
-    const response = await API.get('/sales', { params });
+  async getSales(params = {}, signal) {
+    const response = await API.get('/sales', { params, signal });
     return response.data;
   },
 
-  /**
-   * Get detailed sale invoice by ID
-   * @param {string} id
-   */
-  async getSaleById(id) {
-    const response = await API.get(`/sales/${id}`);
+  async getSaleById(id, signal) {
+    const response = await API.get(`/sales/${id}`, { signal });
     return response.data;
   },
 
-  /**
-   * Create new sale transaction (Automatically reduces product stock)
-   * @param {Object} saleData - { invoiceNumber, saleDate, items, paymentMethod, paymentStatus, notes }
-   */
   async createSale(saleData) {
     const idempotencyKey =
       saleData?.idempotencyKey ||
@@ -39,20 +24,26 @@ export const saleService = {
     return response.data;
   },
 
-  /**
-   * Update existing sale invoice
-   * @param {string} id
-   * @param {Object} saleData
-   */
   async updateSale(id, saleData) {
     const response = await API.put(`/sales/${id}`, saleData);
     return response.data;
   },
 
-  /**
-   * Delete sale invoice by ID (Restores product stock)
-   * @param {string} id
-   */
+  async recordPayment(id, paymentData) {
+    const response = await API.post(`/sales/${id}/payments`, paymentData);
+    return response.data;
+  },
+
+  async cancelSale(id, reason) {
+    const response = await API.post(`/sales/${id}/cancel`, { reason });
+    return response.data;
+  },
+
+  async exportCsv(params = {}) {
+    const response = await API.get('/sales/export', { params, responseType: 'blob' });
+    return response.data;
+  },
+
   async deleteSale(id) {
     const response = await API.delete(`/sales/${id}`);
     return response.data;

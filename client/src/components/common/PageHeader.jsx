@@ -3,29 +3,50 @@ import { Breadcrumb } from './Breadcrumb';
 
 /**
  * PageHeader Component
- * Standardized page header with breadcrumbs, title, description, and primary action buttons.
+ * Consistent enterprise SaaS page header using Phase 6 typography and spacing tokens.
  */
-export function PageHeader({ title, description, breadcrumbs, action, children }) {
+export function PageHeader({
+  title,
+  description,
+  eyebrow,
+  breadcrumbs,
+  status,
+  action,
+  secondaryAction,
+  tabs,
+  children,
+}) {
   return (
-    <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200/80 pb-5">
-      <div>
-        <Breadcrumb items={breadcrumbs} />
-        <h1 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900">
-          {title}
-        </h1>
-        {description && (
-          <p className="mt-1 text-sm text-slate-500 max-w-3xl">
-            {description}
-          </p>
+    <div className="mb-6 border-b border-border pb-5">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="min-w-0">
+          {Array.isArray(breadcrumbs) && <Breadcrumb items={breadcrumbs} />}
+          {eyebrow && (
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+              {eyebrow}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground leading-tight">
+              {title}
+            </h1>
+            {status && <div className="shrink-0">{status}</div>}
+          </div>
+          {description && (
+            <p className="mt-1 text-sm text-muted-foreground max-w-3xl">{description}</p>
+          )}
+        </div>
+
+        {(action || secondaryAction || children) && (
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {secondaryAction}
+            {action}
+            {children}
+          </div>
         )}
       </div>
 
-      {(action || children) && (
-        <div className="flex items-center space-x-3 shrink-0">
-          {action}
-          {children}
-        </div>
-      )}
+      {tabs && <div className="mt-4">{tabs}</div>}
     </div>
   );
 }

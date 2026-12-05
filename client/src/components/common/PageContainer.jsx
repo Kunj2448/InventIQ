@@ -3,13 +3,14 @@ import { cn } from '@/utils/cn';
 
 /**
  * PageContainer Component
- * Provides smooth fade-in entry transitions, padding, and max-width layout bounds for admin views.
+ * Predictable padding, width bounds (or fullWidth for data-intensive tables/POS), and clean overflow.
  */
-export function PageContainer({ children, className }) {
+export function PageContainer({ children, fullWidth = false, className }) {
   return (
     <div
       className={cn(
-        'w-full max-w-7xl mx-auto space-y-6 animate-fadeIn transition-all duration-300',
+        'w-full min-w-0 mx-auto space-y-6 animate-fadeIn',
+        fullWidth ? 'max-w-none' : 'max-w-7xl',
         className
       )}
     >

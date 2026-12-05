@@ -144,9 +144,15 @@ describe('InventIQ Phase 3: Transactions, Inventory Ledger & Financial Integrity
       expect(res.status).toBe(201);
       const sale = res.body.data.sale;
       expect(sale.totalAmount).toBe(3000); // Authoritative 2 * 1500
-      expect(sale.totalCogs).toBe(1600); // 2 * 800
-      expect(sale.totalGrossProfit).toBe(1400);
-      expect(sale.items[0].costPrice).toBe(800);
+      // Staff API response must exclude cost/profit snapshots
+      expect(sale.totalCogs).toBeUndefined();
+      expect(sale.totalGrossProfit).toBeUndefined();
+      expect(sale.items[0].costPrice).toBeUndefined();
+
+      const storedSale = await Sale.findById(sale._id).lean();
+      expect(storedSale.totalCogs).toBe(1600); // 2 * 800
+      expect(storedSale.totalGrossProfit).toBe(1400);
+      expect(storedSale.items[0].costPrice).toBe(800);
 
       const updatedProd = await Product.findById(productA._id).lean();
       expect(updatedProd.stockQuantity).toBe(8);

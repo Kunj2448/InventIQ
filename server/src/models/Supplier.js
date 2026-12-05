@@ -80,5 +80,8 @@ const supplierSchema = new mongoose.Schema(
   }
 );
 
+supplierSchema.index({ email: 1 });
+supplierSchema.index({ isActive: 1, supplierName: 1 });
+
 const Supplier = mongoose.models.Supplier || mongoose.model('Supplier', supplierSchema);
 module.exports = Supplier;

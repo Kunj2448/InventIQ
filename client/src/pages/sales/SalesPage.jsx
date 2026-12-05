@@ -1,336 +1,636 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { CreditCard, Plus, CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Plus,
+  Download,
+  RefreshCw,
+  Search,
+  X,
+  MoreVertical,
+  Eye,
+  Printer,
+  Wallet,
+  XCircle,
+} from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
-import { PageContainer } from '@/components/common/PageContainer';
-import { SkeletonTable } from '@/components/ui/Skeleton';
-import { ErrorCard } from '@/components/common/ErrorCard';
-import { EmptyState } from '@/components/common/EmptyState';
-import { ConfirmDialog } from '@/components/common/ConfirmDialog';
-import { Pagination } from '@/components/common/Pagination';
-import { SalesFilterBar } from '@/components/sales/SalesFilterBar';
-import { SalesTable } from '@/components/sales/SalesTable';
-import { SalesFormModal } from '@/components/sales/SalesFormModal';
-import { SalesDetailsModal } from '@/components/sales/SalesDetailsModal';
+import { SummaryStrip } from '@/components/common/SummaryStrip';
+import { DataTable } from '@/components/common/DataTable';
+import { RecordPaymentModal } from '@/components/common/RecordPaymentModal';
+import { SaleDetailsDrawer } from '@/components/sales/SaleDetailsDrawer';
+import { ReceiptModal } from '@/components/sales/ReceiptModal';
 import { Button } from '@/components/ui/Button';
-
-import saleService from '@/services/saleService';
-import productService from '@/services/productService';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Dialog, DropdownMenu } from '@/components/ui/Dialog';
+import { Input } from '@/components/ui/Input';
+import { SkeletonCard } from '@/components/ui/Skeleton';
+import { useDebounce } from '@/hooks/useDebounce';
 import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
+import saleService from '@/services/saleService';
+import { formatCurrency, formatDate } from '@/utils/formatters';
 
 export function SalesPage() {
   const { isAdmin } = useAuth();
-  // Data States
-  const [sales, setSales] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0, limit: 10 });
+  const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // Filter & Search States
-  const [search, setSearch] = useState('');
-  const [paymentMethodFilter, setPaymentMethodFilter] = useState('all');
-  const [paymentStatusFilter, setPaymentStatusFilter] = useState('all');
-  const [sortBy, setSortBy] = useState('saleDate');
-  const [sortOrder, setSortOrder] = useState('desc');
-  const [page, setPage] = useState(1);
+  const urlSearch = searchParams.get('search') || '';
+  const paymentMethod = searchParams.get('paymentMethod') || 'all';
+  const paymentStatus = searchParams.get('paymentStatus') || 'all';
+  const status = searchParams.get('status') || 'all';
+  const startDate = searchParams.get('startDate') || '';
+  const endDate = searchParams.get('endDate') || '';
+  const sortBy = searchParams.get('sortBy') || 'saleDate';
+  const sortOrder = searchParams.get('sortOrder') || 'desc';
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const limit = Math.min(100, Math.max(10, Number(searchParams.get('limit')) || 10));
 
-  // Status & Loading States
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  // Toast Notification State
-  const [toast, setToast] = useState(null);
-
-  // Modal States
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingSale, setEditingSale] = useState(null);
-
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [viewingSale, setViewingSale] = useState(null);
-
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [deletingSale, setDeletingSale] = useState(null);
-
-  const showToast = (type, message) => {
-    setToast({ type, message });
-    setTimeout(() => setToast(null), 4500);
-  };
-
-  // Load Catalog Products for POS Form
-  const loadProducts = useCallback(async () => {
-    try {
-      const res = await productService.getProducts({ limit: 100 });
-      if (res.success && res.data?.products) {
-        setProducts(res.data.products);
-      }
-    } catch (err) {
-      console.error('Failed to load products for POS billing:', err);
-    }
-  }, []);
-
-  // Fetch Sales from Backend API
-  const fetchSales = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = {
-        page,
-        limit: 10,
-        search: search.trim(),
-        paymentMethod: paymentMethodFilter,
-        paymentStatus: paymentStatusFilter,
-        sortBy,
-        sortOrder,
-      };
-
-      const res = await saleService.getSales(params);
-      if (res.success && res.data) {
-        setSales(res.data.sales || []);
-        setPagination(res.data.pagination || { page: 1, pages: 1, total: 0, limit: 10 });
-      } else {
-        throw new Error(res.message || 'Failed to load sales transactions');
-      }
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Error fetching sales transactions';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search, paymentMethodFilter, paymentStatusFilter, sortBy, sortOrder]);
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const debouncedSearch = useDebounce(searchInput, 300);
 
   useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
+    setSearchInput(urlSearch);
+  }, [urlSearch]);
+
+  const updateParams = useCallback(
+    (updates, resetPage = true) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        Object.entries(updates).forEach(([k, v]) => {
+          if (v === undefined || v === null || v === '' || v === 'all') {
+            next.delete(k);
+          } else {
+            next.set(k, String(v));
+          }
+        });
+        if (resetPage && !('page' in updates)) {
+          next.set('page', '1');
+        }
+        return next;
+      });
+    },
+    [setSearchParams]
+  );
+
+  useEffect(() => {
+    if (debouncedSearch.trim() !== urlSearch.trim()) {
+      updateParams({ search: debouncedSearch.trim() }, true);
+    }
+  }, [debouncedSearch, urlSearch, updateParams]);
+
+  const [sales, setSales] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0, limit: 10 });
+  const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+  const hasLoadedRef = useRef(false);
+  const abortRef = useRef(null);
+
+  const [drawerSaleId, setDrawerSaleId] = useState(null);
+  const [receiptSale, setReceiptSale] = useState(null);
+  const [paymentSale, setPaymentSale] = useState(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelLoading, setCancelLoading] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
+
+  const fetchSales = useCallback(async () => {
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    if (hasLoadedRef.current) setIsRefreshing(true);
+    else setLoading(true);
+    setError(null);
+
+    try {
+      const params = { page, limit, sortBy, sortOrder };
+      if (urlSearch.trim()) params.search = urlSearch.trim();
+      if (paymentMethod !== 'all') params.paymentMethod = paymentMethod;
+      if (paymentStatus !== 'all') params.paymentStatus = paymentStatus;
+      if (status !== 'all') params.status = status;
+      if (startDate) params.startDate = startDate;
+      if (endDate) params.endDate = endDate;
+
+      const res = await saleService.getSales(params, controller.signal);
+      if (res?.success && res.data) {
+        hasLoadedRef.current = true;
+        setSales(res.data.sales || []);
+        setSummary(res.data.summary || null);
+        setPagination(res.data.pagination || { page, pages: 1, total: 0, limit });
+      } else {
+        setError(res?.message || 'Failed to load sales');
+      }
+    } catch (err) {
+      if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+        return;
+      }
+      setError(err?.response?.data?.message || err?.message || 'Error fetching sales');
+    } finally {
+      if (abortRef.current === controller) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, [page, limit, sortBy, sortOrder, urlSearch, paymentMethod, paymentStatus, status, startDate, endDate]);
 
   useEffect(() => {
     fetchSales();
+    return () => abortRef.current?.abort();
   }, [fetchSales]);
 
-  // Open Form Modal for Create
-  const handleOpenCreateModal = () => {
-    setEditingSale(null);
-    setIsFormOpen(true);
+  const handleSortChange = (field) => {
+    const nextOrder = sortBy === field && sortOrder === 'asc' ? 'desc' : 'asc';
+    updateParams({ sortBy: field, sortOrder: nextOrder }, false);
   };
 
-  // Open Form Modal for Edit
-  const handleOpenEditModal = (sale) => {
-    setEditingSale(sale);
-    setIsFormOpen(true);
-  };
-
-  // Open View Details Modal
-  const handleOpenDetailsModal = async (sale) => {
+  const handleExportCsv = async () => {
+    setExportLoading(true);
     try {
-      const res = await saleService.getSaleById(sale._id);
-      if (res.success && res.data?.sale) {
-        setViewingSale(res.data.sale);
-      } else {
-        setViewingSale(sale);
-      }
-    } catch {
-      setViewingSale(sale);
-    }
-    setIsDetailsOpen(true);
-  };
-
-  // Open Delete Confirmation Dialog
-  const handleOpenDeleteModal = (sale) => {
-    setDeletingSale(sale);
-    setIsDeleteOpen(true);
-  };
-
-  // Submit Handler for Create & Update (Checks stock & reduces product stock)
-  const handleFormSubmit = async (formData) => {
-    setActionLoading(true);
-    try {
-      let res;
-      if (editingSale) {
-        res = await saleService.updateSale(editingSale._id, formData);
-        showToast('success', `Sales Invoice '${formData.invoiceNumber}' updated and stock levels adjusted!`);
-      } else {
-        res = await saleService.createSale(formData);
-        showToast('success', `Sale Invoice '${formData.invoiceNumber}' completed! Product stock reduced automatically.`);
-      }
-
-      if (res.success) {
-        setIsFormOpen(false);
-        setEditingSale(null);
-        fetchSales();
-        loadProducts();
-      } else {
-        throw new Error(res.message || 'Failed to complete sale transaction');
-      }
+      const params = {
+        sortBy,
+        sortOrder,
+        ...(urlSearch.trim() ? { search: urlSearch.trim() } : {}),
+        ...(paymentMethod !== 'all' ? { paymentMethod } : {}),
+        ...(paymentStatus !== 'all' ? { paymentStatus } : {}),
+        ...(status !== 'all' ? { status } : {}),
+        ...(startDate ? { startDate } : {}),
+        ...(endDate ? { endDate } : {}),
+      };
+      const blob = await saleService.exportCsv(params);
+      const url = window.URL.createObjectURL(new Blob([blob], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'inventiq-sales.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      showToast('success', 'Sales CSV exported.');
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'An error occurred while saving sale transaction';
-      showToast('error', msg);
+      showToast('error', err?.response?.data?.message || 'Failed to export sales CSV.');
     } finally {
-      setActionLoading(false);
+      setExportLoading(false);
     }
   };
 
-  // Confirm Delete Handler (Restores Product Stock)
-  const handleConfirmDelete = async () => {
-    if (!deletingSale) return;
-    setActionLoading(true);
+  const handleRecordPayment = async (payload) => {
+    if (!paymentSale) return;
+    setPaymentLoading(true);
+    setPaymentError('');
     try {
-      const res = await saleService.deleteSale(deletingSale._id);
-      if (res.success) {
-        showToast('success', `Sales Invoice '${deletingSale.invoiceNumber}' deleted. Product stock restored automatically.`);
-        setIsDeleteOpen(false);
-        setDeletingSale(null);
-        fetchSales();
-        loadProducts();
-      } else {
-        throw new Error(res.message || 'Failed to delete sale transaction');
-      }
+      await saleService.recordPayment(paymentSale._id, payload);
+      showToast('success', 'Customer payment recorded.');
+      setPaymentSale(null);
+      setDrawerSaleId(null);
+      fetchSales();
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Error deleting sale transaction';
-      showToast('error', msg);
+      setPaymentError(err?.response?.data?.message || err?.message || 'Failed to record payment.');
     } finally {
-      setActionLoading(false);
+      setPaymentLoading(false);
     }
   };
+
+  const handleCancelSale = async (e) => {
+    e.preventDefault();
+    if (!cancelTarget || cancelLoading) return;
+    setCancelLoading(true);
+    try {
+      await saleService.cancelSale(
+        cancelTarget._id,
+        cancelReason.trim() || 'Sale cancelled by administrator'
+      );
+      showToast('success', `Sale ${cancelTarget.invoiceNumber} cancelled and stock restored.`);
+      setCancelTarget(null);
+      setCancelReason('');
+      setDrawerSaleId(null);
+      fetchSales();
+    } catch (err) {
+      showToast('error', err?.response?.data?.message || 'Failed to cancel sale.');
+    } finally {
+      setCancelLoading(false);
+    }
+  };
+
+  const columns = [
+    {
+      key: 'invoiceNumber',
+      label: 'Invoice',
+      sortable: true,
+      hideable: false,
+      render: (row) => (
+        <span className="font-mono text-xs font-semibold text-foreground whitespace-nowrap">
+          {row.invoiceNumber}
+        </span>
+      ),
+    },
+    {
+      key: 'customer',
+      label: 'Customer',
+      render: (row) => (
+        <div>
+          <p className="text-xs font-medium text-foreground">
+            {row.customerName || 'Walk-in'}
+          </p>
+          {row.customerPhone && (
+            <p className="text-[11px] text-muted-foreground tabular-nums">{row.customerPhone}</p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'saleDate',
+      label: 'Date',
+      sortable: true,
+      render: (row) => (
+        <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+          {formatDate(row.saleDate)}
+        </span>
+      ),
+    },
+    ...(isAdmin
+      ? [
+          {
+            key: 'soldBy',
+            label: 'Staff',
+            render: (row) => (
+              <span className="text-xs text-muted-foreground">
+                {row.soldBy?.fullName || '—'}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    {
+      key: 'items',
+      label: 'Items',
+      numeric: true,
+      align: 'right',
+      render: (row) => Array.isArray(row.items) ? row.items.length : 0,
+    },
+    {
+      key: 'totalAmount',
+      label: 'Total Payable',
+      sortable: true,
+      numeric: true,
+      align: 'right',
+      render: (row) => (
+        <span className="font-semibold">{formatCurrency(row.totalAmount, true)}</span>
+      ),
+    },
+    {
+      key: 'paymentMethod',
+      label: 'Method',
+      render: (row) => (
+        <span className="text-xs uppercase text-muted-foreground whitespace-nowrap">
+          {String(row.paymentMethod || 'cash').replace(/_/g, ' ')}
+        </span>
+      ),
+    },
+    {
+      key: 'paymentStatus',
+      label: 'Payment',
+      render: (row) => <StatusBadge status={row.paymentStatus} />,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (row) => <StatusBadge status={row.status} />,
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      hideable: false,
+      render: (row) => {
+        const items = [
+          {
+            label: 'View Details',
+            icon: Eye,
+            onClick: () => setDrawerSaleId(row._id),
+          },
+          {
+            label: 'View Receipt',
+            icon: Printer,
+            onClick: () => setReceiptSale(row),
+          },
+        ];
+        if (isAdmin && row.status === 'completed') {
+          if (row.paymentStatus !== 'paid') {
+            items.push({
+              label: 'Record Payment',
+              icon: Wallet,
+              onClick: () => {
+                setPaymentError('');
+                setPaymentSale(row);
+              },
+            });
+          }
+          items.push({
+            label: 'Cancel Sale',
+            icon: XCircle,
+            danger: true,
+            onClick: () => {
+              setCancelReason('');
+              setCancelTarget(row);
+            },
+          });
+        }
+        return (
+          <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu
+              trigger={
+                <button
+                  type="button"
+                  aria-label={`Actions for ${row.invoiceNumber}`}
+                  className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
+                >
+                  <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                </button>
+              }
+              items={items}
+            />
+          </div>
+        );
+      },
+    },
+  ];
 
   return (
-    <PageContainer>
-      {/* Toast Notification Banner */}
-      {toast && (
-        <div
-          className={`p-3.5 rounded-lg border flex items-center justify-between transition-all text-xs font-semibold shadow-xs ${
-            toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}
-        >
-          <div className="flex items-center space-x-2">
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-            )}
-            <span>{toast.message}</span>
-          </div>
-          <button onClick={() => setToast(null)} className="text-slate-400 hover:text-slate-600 ml-4 cursor-pointer">
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Page Header */}
+    <div className="space-y-5">
       <PageHeader
-        title="Sales Management & Point-of-Sale (POS)"
-        description="Record customer sales transactions. Completing sales will automatically verify stock availability and reduce inventory levels."
+        title={isAdmin ? 'Sales Management' : 'My Sales'}
+        description={
+          isAdmin
+            ? 'Monitor retail invoices, collections, receivables, and cancellations.'
+            : 'Review your completed customer invoices and print receipts.'
+        }
+        secondaryAction={
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={fetchSales}
+              disabled={loading || isRefreshing}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleExportCsv}
+              isLoading={exportLoading}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Export CSV</span>
+            </Button>
+          </div>
+        }
         action={
-          <Button variant="primary" onClick={handleOpenCreateModal}>
-            <Plus className="h-4 w-4" />
-            <span>New Customer Sale</span>
+          <Link to="/pos">
+            <Button type="button" size="sm">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>New Sale (POS)</span>
+            </Button>
+          </Link>
+        }
+      />
+
+      {!summary && loading ? (
+        <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-5' : 'grid-cols-2 lg:grid-cols-3'}`}>
+          {Array.from({ length: isAdmin ? 5 : 3 }).map((_, i) => (
+            <SkeletonCard key={i} />
+          ))}
+        </div>
+      ) : summary ? (
+        <SummaryStrip
+          ariaLabel="Sales summary metrics"
+          items={[
+            {
+              label: "Today's Sales",
+              value: formatCurrency(summary.todaySalesAmount, false),
+              subtitle: `${summary.todaySalesCount} orders`,
+            },
+            {
+              label: 'Period Net Sales',
+              value: formatCurrency(summary.periodNetSales, false),
+            },
+            {
+              label: 'Completed Sales',
+              value: summary.completedCount,
+            },
+            ...(isAdmin
+              ? [
+                  {
+                    label: 'Collected Payments',
+                    value: formatCurrency(summary.collectedAmount, false),
+                    tone: 'success',
+                  },
+                  {
+                    label: 'Outstanding Receivables',
+                    value: formatCurrency(summary.outstandingAmount, false),
+                    tone: 'warning',
+                  },
+                ]
+              : []),
+          ]}
+        />
+      ) : null}
+
+      {/* Responsive Unclipped Filters */}
+      <div className="rounded-lg border border-border bg-surface p-3.5 flex flex-wrap items-center gap-2.5 shadow-[var(--iq-shadow-xs)]">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search sales"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search invoice #, customer name, or phone..."
+            className="w-full h-9 pl-9 pr-8 rounded-md border border-input bg-surface text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearchInput('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        <select
+          aria-label="Payment method filter"
+          value={paymentMethod}
+          onChange={(e) => updateParams({ paymentMethod: e.target.value }, true)}
+          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
+        >
+          <option value="all">All Methods</option>
+          <option value="cash">Cash</option>
+          <option value="upi">UPI</option>
+          <option value="card">Card</option>
+          <option value="bank_transfer">Bank Transfer</option>
+          <option value="other">Other</option>
+        </select>
+
+        <select
+          aria-label="Payment status filter"
+          value={paymentStatus}
+          onChange={(e) => updateParams({ paymentStatus: e.target.value }, true)}
+          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
+        >
+          <option value="all">All Payments</option>
+          <option value="paid">Paid</option>
+          <option value="partial">Partial</option>
+          <option value="pending">Pending</option>
+        </select>
+
+        <select
+          aria-label="Transaction status filter"
+          value={status}
+          onChange={(e) => updateParams({ status: e.target.value }, true)}
+          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
+        >
+          <option value="all">All Statuses</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            aria-label="Start date"
+            value={startDate}
+            onChange={(e) => updateParams({ startDate: e.target.value }, true)}
+            className="h-9 w-[136px] rounded-md border border-input bg-surface px-2.5 text-xs text-foreground"
+          />
+          <span className="text-xs text-muted-foreground">–</span>
+          <input
+            type="date"
+            aria-label="End date"
+            value={endDate}
+            onChange={(e) => updateParams({ endDate: e.target.value }, true)}
+            className="h-9 w-[136px] rounded-md border border-input bg-surface px-2.5 text-xs text-foreground"
+          />
+        </div>
+      </div>
+
+      <DataTable
+        ariaLabel="Sales transactions table"
+        columns={columns}
+        data={sales}
+        loading={loading}
+        isRefreshing={isRefreshing}
+        error={error}
+        onRetry={fetchSales}
+        sortBy={sortBy}
+        sortOrder={sortOrder}
+        onSortChange={handleSortChange}
+        pagination={pagination}
+        onPageChange={(p) => updateParams({ page: p }, false)}
+        onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
+        onRowClick={(row) => setDrawerSaleId(row._id)}
+        emptyTitle="No sales transactions found"
+        emptyDescription="Create a sale in the POS workspace or adjust your filters."
+        emptyAction={
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setSearchInput('');
+              setSearchParams(new URLSearchParams());
+            }}
+          >
+            Clear filters
           </Button>
         }
       />
 
-      {/* Filter & Search Bar */}
-      <SalesFilterBar
-        search={search}
-        onSearchChange={(val) => {
-          setSearch(val);
-          setPage(1);
+      <SaleDetailsDrawer
+        saleId={drawerSaleId}
+        isOpen={Boolean(drawerSaleId)}
+        onClose={() => setDrawerSaleId(null)}
+        isAdmin={isAdmin}
+        onViewReceipt={(s) => setReceiptSale(s)}
+        onRecordPayment={(s) => {
+          setPaymentError('');
+          setPaymentSale(s);
         }}
-        paymentMethod={paymentMethodFilter}
-        onPaymentMethodChange={(val) => {
-          setPaymentMethodFilter(val);
-          setPage(1);
+        onCancelSale={(s) => {
+          setCancelReason('');
+          setCancelTarget(s);
         }}
-        paymentStatus={paymentStatusFilter}
-        onPaymentStatusChange={(val) => {
-          setPaymentStatusFilter(val);
-          setPage(1);
-        }}
-        sortBy={sortBy}
-        onSortByChange={(val) => setSortBy(val)}
-        sortOrder={sortOrder}
-        onSortOrderChange={(val) => setSortOrder(val)}
       />
 
-      {/* Main Content Area */}
-      {loading ? (
-        <SkeletonTable rows={5} columns={8} />
-      ) : error ? (
-        <ErrorCard title="Unable to load sales transactions" message={error} onRetry={fetchSales} />
-      ) : sales.length === 0 ? (
-        <EmptyState
-          icon={CreditCard}
-          title="No Sales Transactions Found"
-          description={
-            search || paymentMethodFilter !== 'all' || paymentStatusFilter !== 'all'
-              ? 'No sales invoices match your search query or filter criteria.'
-              : 'No customer sales recorded yet. Click "New Customer Sale" to perform your first POS billing.'
-          }
-          actionLabel={search || paymentMethodFilter !== 'all' || paymentStatusFilter !== 'all' ? 'Reset Filters' : 'New Customer Sale'}
-          onAction={() => {
-            if (search || paymentMethodFilter !== 'all' || paymentStatusFilter !== 'all') {
-              setSearch('');
-              setPaymentMethodFilter('all');
-              setPaymentStatusFilter('all');
-              setPage(1);
-            } else {
-              handleOpenCreateModal();
-            }
-          }}
-        />
-      ) : (
-        <>
-          {/* Sales Data Table */}
-          <SalesTable
-            sales={sales}
-            isAdmin={isAdmin}
-            onViewDetails={handleOpenDetailsModal}
-            onEdit={handleOpenEditModal}
-            onDelete={handleOpenDeleteModal}
+      <ReceiptModal
+        isOpen={Boolean(receiptSale)}
+        onClose={() => setReceiptSale(null)}
+        sale={receiptSale}
+      />
+
+      <RecordPaymentModal
+        isOpen={Boolean(paymentSale)}
+        onClose={() => setPaymentSale(null)}
+        onSubmit={handleRecordPayment}
+        title="Record Customer Payment"
+        invoiceNumber={paymentSale?.invoiceNumber}
+        totalAmount={paymentSale?.totalAmount || 0}
+        paidAmount={paymentSale?.paidAmount ?? (paymentSale?.paymentStatus === 'paid' ? paymentSale?.totalAmount : 0)}
+        defaultMethod={paymentSale?.paymentMethod || 'cash'}
+        loading={paymentLoading}
+        serverError={paymentError}
+      />
+
+      <Dialog
+        isOpen={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        size="sm"
+        title={`Cancel Sale ${cancelTarget?.invoiceNumber}?`}
+        description="Cancelling preserves the transaction record and restores item stock atomically."
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCancelTarget(null)}
+              disabled={cancelLoading}
+            >
+              Keep Sale
+            </Button>
+            <Button
+              type="submit"
+              form="cancel-sale-form"
+              variant="danger"
+              isLoading={cancelLoading}
+              disabled={cancelLoading}
+            >
+              Confirm Cancellation
+            </Button>
+          </>
+        }
+      >
+        <form id="cancel-sale-form" onSubmit={handleCancelSale} className="space-y-3">
+          <Input
+            label="Cancellation Reason"
+            required
+            placeholder="e.g., Customer changed mind before dispatch"
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
           />
-
-          {/* Pagination Controls */}
-          <Pagination pagination={pagination} onPageChange={(newPage) => setPage(newPage)} />
-        </>
-      )}
-
-      {/* Form Modal (Create / Edit) */}
-      <SalesFormModal
-        isOpen={isFormOpen}
-        onClose={() => {
-          setIsFormOpen(false);
-          setEditingSale(null);
-        }}
-        onSubmit={handleFormSubmit}
-        initialData={editingSale}
-        products={products}
-        isLoading={actionLoading}
-      />
-
-      {/* Read-only Details Modal */}
-      <SalesDetailsModal
-        isOpen={isDetailsOpen}
-        onClose={() => {
-          setIsDetailsOpen(false);
-          setViewingSale(null);
-        }}
-        sale={viewingSale}
-        onEdit={handleOpenEditModal}
-      />
-
-      {/* Delete Confirmation Dialog */}
-      <ConfirmDialog
-        isOpen={isDeleteOpen}
-        onClose={() => {
-          setIsDeleteOpen(false);
-          setDeletingSale(null);
-        }}
-        onConfirm={handleConfirmDelete}
-        title="Delete Sales Invoice & Restore Stock?"
-        message={`Are you sure you want to delete Sales Invoice '${deletingSale?.invoiceNumber}'? Warning: Deleting this transaction will automatically RESTORE and ADD the sold product stock quantities back to inventory balance!`}
-        confirmText="Delete Invoice & Restore Stock"
-        cancelText="Cancel"
-        variant="danger"
-        isLoading={actionLoading}
-      />
-    </PageContainer>
+        </form>
+      </Dialog>
+    </div>
   );
 }
+
+export default SalesPage;

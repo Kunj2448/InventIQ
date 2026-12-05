@@ -3,7 +3,7 @@ const Sale = require('../models/Sale');
 const Product = require('../models/Product');
 const AppError = require('../utils/appError');
 const { runInTransaction } = require('../utils/transaction');
-const { calculateSaleFinancials } = require('../utils/money');
+const { calculateSaleFinancials, roundMoney } = require('../utils/money');
 const {
   validateQuantityForUnit,
   adjustProductStock,
@@ -82,6 +82,7 @@ async function createSaleTransaction({
         product: prod._id,
         productNameSnapshot: prod.productName,
         skuSnapshot: prod.sku,
+        unitSnapshot: prod.unit || 'pcs',
         quantity: item.quantity,
         sellingPrice: authoritativeSellingPrice,
         costPrice: prod.purchasePrice,
@@ -97,6 +98,56 @@ async function createSaleTransaction({
     if (financials.discountAmount > financials.grossAmount) {
       throw new AppError('Discount amount cannot exceed gross sale amount.', 400);
     }
+
+    const paymentStatus = payload.paymentStatus || 'paid';
+    const paymentMethod = payload.paymentMethod || 'cash';
+    let paidAmount = financials.totalAmount;
+
+    if (paymentStatus === 'pending') {
+      if (payload.paidAmount !== undefined && roundMoney(payload.paidAmount) !== 0) {
+        throw new AppError('Pending payment must have a paid amount of 0.', 400);
+      }
+      paidAmount = 0;
+    } else if (paymentStatus === 'partial') {
+      paidAmount = payload.paidAmount !== undefined ? roundMoney(payload.paidAmount) : 0;
+      if (paidAmount <= 0 || paidAmount >= financials.totalAmount) {
+        throw new AppError(
+          'Partial payment amount must be greater than 0 and less than total payable.',
+          400
+        );
+      }
+    } else if (paymentStatus === 'paid') {
+      if (
+        payload.paidAmount !== undefined &&
+        roundMoney(payload.paidAmount) !== financials.totalAmount
+      ) {
+        throw new AppError('Paid status requires paid amount to equal total payable.', 400);
+      }
+      paidAmount = financials.totalAmount;
+    }
+
+    let cashTendered = null;
+    let changeDue = 0;
+    if (paymentMethod === 'cash' && payload.cashTendered !== undefined && payload.cashTendered !== null) {
+      cashTendered = roundMoney(payload.cashTendered);
+      if (cashTendered < paidAmount) {
+        throw new AppError('Cash tendered cannot be less than the paid amount.', 400);
+      }
+      changeDue = roundMoney(cashTendered - paidAmount);
+    }
+
+    const paymentHistory =
+      paidAmount > 0
+        ? [
+            {
+              amount: paidAmount,
+              paymentMethod,
+              paidAt: payload.saleDate || new Date(),
+              recordedBy: actor._id,
+              note: 'Initial checkout payment',
+            },
+          ]
+        : [];
 
     const invoiceNumber = generateSaleInvoiceNumber();
 
@@ -116,8 +167,12 @@ async function createSaleTransaction({
           totalCogs: financials.totalCogs,
           totalGrossProfit: financials.totalGrossProfit,
           hasUnverifiedCost: financials.hasUnverifiedCost,
-          paymentMethod: payload.paymentMethod || 'cash',
-          paymentStatus: payload.paymentStatus || 'paid',
+          paymentMethod,
+          paymentStatus,
+          paidAmount,
+          cashTendered,
+          changeDue,
+          paymentHistory,
           status: 'completed',
           notes: payload.notes || '',
         },
@@ -281,6 +336,25 @@ async function updateSaleTransaction({ saleId, payload, actor, ipAddress = '' })
 
     if (payload.paymentMethod) existingSale.paymentMethod = payload.paymentMethod;
     if (payload.paymentStatus) existingSale.paymentStatus = payload.paymentStatus;
+
+    const effectiveStatus = existingSale.paymentStatus;
+    if (effectiveStatus === 'paid') {
+      existingSale.paidAmount = existingSale.totalAmount;
+    } else if (effectiveStatus === 'pending') {
+      existingSale.paidAmount = 0;
+    } else if (effectiveStatus === 'partial') {
+      const nextPaid =
+        payload.paidAmount !== undefined
+          ? Number(payload.paidAmount)
+          : existingSale.paidAmount !== undefined && existingSale.paidAmount !== null
+          ? Number(existingSale.paidAmount)
+          : 0;
+      if (nextPaid < 0 || nextPaid > existingSale.totalAmount) {
+        throw new AppError('Paid amount cannot be negative or exceed total sale amount.', 400);
+      }
+      existingSale.paidAmount = nextPaid;
+    }
+
     if (payload.saleDate) existingSale.saleDate = payload.saleDate;
     if (payload.customerName !== undefined) existingSale.customerName = payload.customerName;
     if (payload.customerPhone !== undefined) existingSale.customerPhone = payload.customerPhone;
@@ -354,8 +428,84 @@ async function cancelSaleTransaction({ saleId, reason = '', actor, ipAddress = '
     .populate('items.product', 'productName sku unit stockQuantity image');
 }
 
+/**
+ * Record an additional customer payment against a Sale inside an ACID transaction.
+ */
+async function recordSalePaymentTransaction({ saleId, payload, actor, ipAddress = '' }) {
+  await runInTransaction(async (session) => {
+    const sale = await Sale.findById(saleId).session(session);
+    if (!sale) {
+      throw new AppError('Sale transaction not found', 404);
+    }
+    if (sale.status === 'cancelled') {
+      throw new AppError('Cannot record payment for a cancelled sale.', 400);
+    }
+    if (sale.paymentStatus === 'partial' && (sale.paidAmount === undefined || sale.paidAmount === null)) {
+      throw new AppError(
+        'Cannot append payment: legacy partial sale lacks a recorded baseline paidAmount.',
+        409
+      );
+    }
+
+    const currentPaid =
+      sale.paidAmount !== undefined && sale.paidAmount !== null
+        ? roundMoney(sale.paidAmount)
+        : sale.paymentStatus === 'paid'
+        ? roundMoney(sale.totalAmount)
+        : 0;
+
+    const addAmount = roundMoney(payload.amount);
+    if (addAmount <= 0) {
+      throw new AppError('Payment amount must be greater than 0.', 400);
+    }
+
+    const nextPaid = roundMoney(currentPaid + addAmount);
+    if (nextPaid > roundMoney(sale.totalAmount)) {
+      throw new AppError(
+        `Payment exceeds remaining balance (${roundMoney(sale.totalAmount - currentPaid)}).`,
+        400
+      );
+    }
+
+    const method = payload.paymentMethod || sale.paymentMethod || 'cash';
+    if (method === 'cash' && payload.cashTendered !== undefined && payload.cashTendered !== null) {
+      const tendered = roundMoney(payload.cashTendered);
+      if (tendered < addAmount) {
+        throw new AppError('Cash tendered cannot be less than payment amount.', 400);
+      }
+    }
+
+    sale.paidAmount = nextPaid;
+    sale.paymentMethod = method;
+    sale.paymentStatus = nextPaid >= roundMoney(sale.totalAmount) ? 'paid' : 'partial';
+    sale.paymentHistory.push({
+      amount: addAmount,
+      paymentMethod: method,
+      paidAt: new Date(),
+      recordedBy: actor._id,
+      note: payload.note || 'Subsequent payment recorded',
+    });
+
+    await sale.save({ session });
+
+    await recordActivity({
+      userId: actor._id,
+      action: 'sale_payment_recorded',
+      module: 'sales',
+      description: `Recorded payment of ${addAmount} on sale ${sale.invoiceNumber} (status: ${sale.paymentStatus})`,
+      ipAddress,
+      session,
+    });
+  });
+
+  return Sale.findById(saleId)
+    .populate('soldBy', 'fullName email role')
+    .populate('items.product', 'productName sku unit stockQuantity image');
+}
+
 module.exports = {
   createSaleTransaction,
   updateSaleTransaction,
   cancelSaleTransaction,
+  recordSalePaymentTransaction,
 };

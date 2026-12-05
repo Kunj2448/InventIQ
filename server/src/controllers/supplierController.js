@@ -3,6 +3,8 @@ const Product = require('../models/Product');
 const Purchase = require('../models/Purchase');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
+const { buildSort } = require('../utils/queryHelpers');
+const { roundMoney } = require('../utils/money');
 
 // Seed default suppliers if collection is empty
 const seedDefaultSuppliers = async () => {
@@ -162,62 +164,116 @@ const getSuppliers = async (req, res, next) => {
       matchStage.isActive = false;
     }
 
-    const order = sortOrder === 'asc' ? 1 : -1;
-    let sortStage = { supplierName: 1, _id: 1 };
-    if (sortBy === 'productsSuppliedCount') {
-      sortStage = { productsSuppliedCount: order, supplierName: 1, _id: 1 };
-    } else if (sortBy === 'supplierName') {
-      sortStage = { supplierName: order, _id: order };
-    } else if (sortBy === 'createdAt') {
-      sortStage = { createdAt: order, _id: order };
-    }
+    const allowedSortFields = [
+      'supplierName',
+      'productsSuppliedCount',
+      'totalPurchasesCount',
+      'totalPurchasesAmount',
+      'createdAt',
+      'updatedAt',
+    ];
+    const sortStage = buildSort(sortBy, sortOrder, allowedSortFields, { supplierName: 1, _id: 1 });
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-    const [agg] = await Supplier.aggregate([
-      { $match: matchStage },
-      {
-        $lookup: {
-          from: 'products',
-          localField: '_id',
-          foreignField: 'supplier',
-          pipeline: [{ $count: 'count' }],
-          as: 'productStats',
+    const [agg, supSummaryAgg, recentPurchaseAgg] = await Promise.all([
+      Supplier.aggregate([
+        { $match: matchStage },
+        {
+          $lookup: {
+            from: 'products',
+            localField: '_id',
+            foreignField: 'supplier',
+            pipeline: [{ $count: 'count' }],
+            as: 'productStats',
+          },
         },
-      },
-      {
-        $lookup: {
-          from: 'purchases',
-          localField: '_id',
-          foreignField: 'supplier',
-          pipeline: [
-            { $match: { status: { $ne: 'cancelled' } } },
-            { $group: { _id: null, count: { $sum: 1 }, totalSpent: { $sum: '$totalAmount' } } },
-          ],
-          as: 'purchaseStats',
+        {
+          $lookup: {
+            from: 'purchases',
+            localField: '_id',
+            foreignField: 'supplier',
+            pipeline: [
+              { $match: { status: { $ne: 'cancelled' } } },
+              {
+                $group: {
+                  _id: null,
+                  count: { $sum: 1 },
+                  totalSpent: { $sum: '$totalAmount' },
+                  lastPurchaseDate: { $max: '$purchaseDate' },
+                },
+              },
+            ],
+            as: 'purchaseStats',
+          },
         },
-      },
-      {
-        $addFields: {
-          productsSuppliedCount: { $ifNull: [{ $arrayElemAt: ['$productStats.count', 0] }, 0] },
-          totalPurchasesCount: { $ifNull: [{ $arrayElemAt: ['$purchaseStats.count', 0] }, 0] },
-          totalPurchasesAmount: { $ifNull: [{ $arrayElemAt: ['$purchaseStats.totalSpent', 0] }, 0] },
+        {
+          $addFields: {
+            productsSuppliedCount: { $ifNull: [{ $arrayElemAt: ['$productStats.count', 0] }, 0] },
+            totalPurchasesCount: { $ifNull: [{ $arrayElemAt: ['$purchaseStats.count', 0] }, 0] },
+            totalPurchasesAmount: { $ifNull: [{ $arrayElemAt: ['$purchaseStats.totalSpent', 0] }, 0] },
+            lastPurchaseDate: { $ifNull: [{ $arrayElemAt: ['$purchaseStats.lastPurchaseDate', 0] }, null] },
+          },
         },
-      },
-      { $project: { productStats: 0, purchaseStats: 0 } },
-      { $sort: sortStage },
-      {
-        $facet: {
-          data: [{ $skip: skip }, { $limit: limit }],
-          totalCount: [{ $count: 'total' }],
+        { $project: { productStats: 0, purchaseStats: 0 } },
+        { $sort: sortStage },
+        {
+          $facet: {
+            data: [{ $skip: skip }, { $limit: limit }],
+            totalCount: [{ $count: 'total' }],
+          },
         },
-      },
+      ]),
+      Supplier.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalSuppliers: { $sum: 1 },
+            activeSuppliers: { $sum: { $cond: ['$isActive', 1, 0] } },
+            inactiveSuppliers: { $sum: { $cond: ['$isActive', 0, 1] } },
+          },
+        },
+      ]),
+      Purchase.aggregate([
+        {
+          $match: {
+            status: { $ne: 'cancelled' },
+            purchaseDate: { $gte: thirtyDaysAgo },
+          },
+        },
+        {
+          $group: {
+            _id: '$supplier',
+            spent: { $sum: '$totalAmount' },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            suppliersWithRecentPurchases: { $sum: 1 },
+            periodExpenditure30d: { $sum: '$spent' },
+          },
+        },
+      ]),
     ]);
 
-    const paginatedSuppliers = agg?.data || [];
-    const total = agg?.totalCount?.[0]?.total || 0;
+    const paginatedSuppliers = (agg?.[0]?.data || []).map((s) => ({
+      ...s,
+      totalPurchasesAmount: roundMoney(s.totalPurchasesAmount || 0),
+    }));
+    const total = agg?.[0]?.totalCount?.[0]?.total || 0;
     const totalPages = Math.ceil(total / limit) || 1;
+    const ss = supSummaryAgg[0] || { totalSuppliers: 0, activeSuppliers: 0, inactiveSuppliers: 0 };
+    const rp = recentPurchaseAgg[0] || { suppliersWithRecentPurchases: 0, periodExpenditure30d: 0 };
 
     return sendSuccess(res, 'Suppliers fetched successfully', {
       suppliers: paginatedSuppliers,
+      summary: {
+        totalSuppliers: ss.totalSuppliers,
+        activeSuppliers: ss.activeSuppliers,
+        inactiveSuppliers: ss.inactiveSuppliers,
+        suppliersWithRecentPurchases: rp.suppliersWithRecentPurchases,
+        periodExpenditure30d: roundMoney(rp.periodExpenditure30d),
+      },
       pagination: {
         total,
         page,
@@ -275,15 +331,22 @@ const getSupplierById = async (req, res, next) => {
       return sendError(res, 'Supplier not found', 404);
     }
 
+    const { page: purchasePage, limit: purchaseLimit, skip: purchaseSkip } = parsePagination(
+      { page: req.query.purchasePage || req.query.page, limit: req.query.purchaseLimit || req.query.limit },
+      8
+    );
+
     const [productsSupplied, purchasesHistory, lifetimeStats] = await Promise.all([
       Product.find({ supplier: id })
         .select('productName sku stockQuantity purchasePrice sellingPrice unit isActive status')
         .populate('category', 'categoryName')
+        .sort({ productName: 1 })
         .lean(),
       Purchase.find({ supplier: id, status: { $ne: 'cancelled' } })
         .select('invoiceNumber purchaseDate totalAmount paymentStatus status items')
-        .sort({ purchaseDate: -1 })
-        .limit(10)
+        .sort({ purchaseDate: -1, _id: -1 })
+        .skip(purchaseSkip)
+        .limit(purchaseLimit)
         .lean(),
       Purchase.aggregate([
         { $match: { supplier: supplier._id, status: { $ne: 'cancelled' } } },
@@ -292,21 +355,36 @@ const getSupplierById = async (req, res, next) => {
             _id: null,
             totalPurchasesCount: { $sum: 1 },
             totalPurchasesAmount: { $sum: '$totalAmount' },
+            lastPurchaseDate: { $max: '$purchaseDate' },
           },
         },
       ]),
     ]);
 
-    const lifetime = lifetimeStats[0] || { totalPurchasesCount: 0, totalPurchasesAmount: 0 };
+    const lifetime = lifetimeStats[0] || {
+      totalPurchasesCount: 0,
+      totalPurchasesAmount: 0,
+      lastPurchaseDate: null,
+    };
+    const purchaseTotalPages = Math.ceil(lifetime.totalPurchasesCount / purchaseLimit) || 1;
 
     return sendSuccess(res, 'Supplier details fetched successfully', {
       supplier: {
         ...supplier,
         productsSuppliedCount: productsSupplied.length,
         totalPurchasesCount: lifetime.totalPurchasesCount,
-        totalPurchasesAmount: lifetime.totalPurchasesAmount,
+        totalPurchasesAmount: roundMoney(lifetime.totalPurchasesAmount),
+        lastPurchaseDate: lifetime.lastPurchaseDate,
         productsSupplied,
         purchasesHistory,
+        purchasesPagination: {
+          total: lifetime.totalPurchasesCount,
+          page: purchasePage,
+          pages: purchaseTotalPages,
+          limit: purchaseLimit,
+          hasNextPage: purchasePage < purchaseTotalPages,
+          hasPrevPage: purchasePage > 1,
+        },
       },
     });
   } catch (error) {

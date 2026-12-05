@@ -25,6 +25,8 @@ const createSaleSchema = z.object({
     .max(200, 'Too many line items in a single sale'),
   paymentMethod: z.enum(['cash', 'card', 'upi', 'bank_transfer', 'other']).optional().default('cash'),
   paymentStatus: z.enum(['paid', 'pending', 'partial']).optional().default('paid'),
+  paidAmount: z.number().finite().min(0).optional(),
+  cashTendered: z.number().finite().min(0).optional(),
   saleDate: z.coerce.date().optional(),
   customerName: z.string().trim().max(120).optional().default(''),
   customerPhone: z.string().trim().max(30).optional().default(''),
@@ -38,6 +40,7 @@ const updateSaleSchema = z.object({
   items: z.array(saleItemInputSchema).min(1).max(200).optional(),
   paymentMethod: z.enum(['cash', 'card', 'upi', 'bank_transfer', 'other']).optional(),
   paymentStatus: z.enum(['paid', 'pending', 'partial']).optional(),
+  paidAmount: z.number().finite().min(0).optional(),
   saleDate: z.coerce.date().optional(),
   customerName: z.string().trim().max(120).optional(),
   customerPhone: z.string().trim().max(30).optional(),
@@ -47,11 +50,19 @@ const updateSaleSchema = z.object({
 });
 
 const cancelSaleSchema = z.object({
-  reason: z.string().trim().max(300).optional().default('Sale cancelled by administrator'),
+  reason: z.string().trim().min(2, 'Cancellation reason is required').max(300).optional().default('Sale cancelled by administrator'),
+});
+
+const recordSalePaymentSchema = z.object({
+  amount: z.number({ required_error: 'Payment amount is required' }).finite().positive('Payment amount must be greater than 0'),
+  paymentMethod: z.enum(['cash', 'card', 'upi', 'bank_transfer', 'other']).optional().default('cash'),
+  cashTendered: z.number().finite().min(0).optional(),
+  note: z.string().trim().max(300).optional().default(''),
 });
 
 module.exports = {
   createSaleSchema,
   updateSaleSchema,
   cancelSaleSchema,
+  recordSalePaymentSchema,
 };

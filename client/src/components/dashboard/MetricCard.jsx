@@ -1,31 +1,42 @@
 import React from 'react';
+import { SkeletonCard } from '@/components/ui/Skeleton';
 
-export function MetricCard({ title, value, subtitle, growthPct, icon: Icon }) {
+export function MetricCard({ title, value, subtitle, growthPct, icon: Icon, loading = false }) {
+  if (loading) {
+    return <SkeletonCard />;
+  }
+
   const isUnavailable = value === null || value === undefined || value === 'Unavailable';
 
   return (
-    <div className="bg-white p-5 rounded-[12px] border border-[#E5E7EB] shadow-xs flex flex-col justify-between space-y-2">
+    <div className="bg-surface p-5 rounded-lg border border-border shadow-[var(--iq-shadow-xs)] flex flex-col justify-between space-y-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-[#6B7280]">{title}</span>
+        <span className="text-xs font-medium text-muted-foreground">{title}</span>
         {Icon && (
-          <div className="p-2 rounded-lg bg-slate-100 text-slate-700">
-            <Icon className="h-4 w-4" />
+          <div className="p-2 rounded-md bg-muted text-foreground">
+            <Icon className="h-4 w-4" aria-hidden="true" />
           </div>
         )}
       </div>
 
       <div className="flex items-baseline justify-between gap-2">
-        <p className={`text-2xl font-bold tracking-tight ${isUnavailable ? 'text-amber-700 text-base' : 'text-[#111827]'}`}>
+        <p
+          className={`tabular-nums tracking-tight ${
+            isUnavailable
+              ? 'text-[var(--iq-warning)] text-base font-semibold'
+              : 'text-2xl font-bold text-foreground'
+          }`}
+        >
           {isUnavailable ? 'Unavailable' : value}
         </p>
         {growthPct !== null && growthPct !== undefined && (
           <span
-            className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${
+            className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-sm tabular-nums ${
               growthPct > 0
-                ? 'bg-emerald-50 text-emerald-700'
+                ? 'bg-[var(--iq-success-bg)] text-[var(--iq-success)]'
                 : growthPct < 0
-                ? 'bg-rose-50 text-rose-700'
-                : 'bg-slate-100 text-slate-600'
+                ? 'bg-[var(--iq-destructive-bg)] text-destructive'
+                : 'bg-muted text-muted-foreground'
             }`}
           >
             {growthPct > 0 ? `+${growthPct}%` : `${growthPct}%`}
@@ -33,7 +44,7 @@ export function MetricCard({ title, value, subtitle, growthPct, icon: Icon }) {
         )}
       </div>
 
-      {subtitle && <p className="text-[11px] text-[#6B7280]">{subtitle}</p>}
+      {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
     </div>
   );
 }

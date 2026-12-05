@@ -1,30 +1,74 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
+import { RouteLoader } from '@/components/common/RouteLoader';
 
-// Pages
-import { LoginPage } from '@/pages/auth/LoginPage';
-import { DashboardPage } from '@/pages/dashboard/DashboardPage';
-import { ProductsPage } from '@/pages/products/ProductsPage';
-import { CategoriesPage } from '@/pages/categories/CategoriesPage';
-import { SuppliersPage } from '@/pages/suppliers/SuppliersPage';
-import { PurchasesPage } from '@/pages/purchases/PurchasesPage';
-import { SalesPage } from '@/pages/sales/SalesPage';
-import { ReportsPage } from '@/pages/reports/ReportsPage';
-import { StaffPage } from '@/pages/staff/StaffPage';
-import { SettingsPage } from '@/pages/settings/SettingsPage';
-import { NotificationsPage } from '@/pages/notifications/NotificationsPage';
-import { ActivityLogsPage } from '@/pages/activity-logs/ActivityLogsPage';
+// Lazily loaded page modules for route-level code splitting
+const LoginPage = lazy(() =>
+  import('@/pages/auth/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const DashboardPage = lazy(() =>
+  import('@/pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const ProductsPage = lazy(() =>
+  import('@/pages/products/ProductsPage').then((m) => ({ default: m.ProductsPage }))
+);
+const CategoriesPage = lazy(() =>
+  import('@/pages/categories/CategoriesPage').then((m) => ({ default: m.CategoriesPage }))
+);
+const SuppliersPage = lazy(() =>
+  import('@/pages/suppliers/SuppliersPage').then((m) => ({ default: m.SuppliersPage }))
+);
+const PurchasesPage = lazy(() =>
+  import('@/pages/purchases/PurchasesPage').then((m) => ({ default: m.PurchasesPage }))
+);
+const SalesPage = lazy(() =>
+  import('@/pages/sales/SalesPage').then((m) => ({ default: m.SalesPage }))
+);
+const POSPage = lazy(() =>
+  import('@/pages/pos/POSPage').then((m) => ({ default: m.POSPage }))
+);
+const ReportsPage = lazy(() =>
+  import('@/pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage }))
+);
+const StaffPage = lazy(() =>
+  import('@/pages/staff/StaffPage').then((m) => ({ default: m.StaffPage }))
+);
+const SettingsPage = lazy(() =>
+  import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+const NotificationsPage = lazy(() =>
+  import('@/pages/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
+const ActivityLogsPage = lazy(() =>
+  import('@/pages/activity-logs/ActivityLogsPage').then((m) => ({ default: m.ActivityLogsPage }))
+);
+
+const SHOW_DESIGN_SHOWCASE =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_DESIGN_SHOWCASE === 'true';
+
+const DesignSystemPage = SHOW_DESIGN_SHOWCASE
+  ? lazy(() =>
+      import('@/pages/dev/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage }))
+    )
+  : null;
 
 export function AppRoutes() {
   return (
     <Routes>
       {/* Public Auth Routes */}
       <Route element={<AuthLayout />}>
-        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/login"
+          element={
+            <Suspense fallback={<RouteLoader />}>
+              <LoginPage />
+            </Suspense>
+          }
+        />
       </Route>
 
       {/* Protected Application Routes */}
@@ -33,6 +77,7 @@ export function AppRoutes() {
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/products" element={<ProductsPage />} />
+          <Route path="/pos" element={<POSPage />} />
           <Route path="/sales" element={<SalesPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
 
@@ -48,6 +93,18 @@ export function AppRoutes() {
           </Route>
         </Route>
       </Route>
+
+      {/* Development-only Design System Showcase */}
+      {SHOW_DESIGN_SHOWCASE && DesignSystemPage && (
+        <Route
+          path="/dev/design-system"
+          element={
+            <Suspense fallback={<RouteLoader />}>
+              <DesignSystemPage />
+            </Suspense>
+          }
+        />
+      )}
 
       {/* 404 Fallback */}
       <Route path="*" element={<NotFoundPage />} />

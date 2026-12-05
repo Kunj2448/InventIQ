@@ -1,32 +1,39 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import dashboardService from '@/services/dashboardService';
+import { dashboardService } from '@/services/dashboardService';
 
 export function useDashboard(initialPreset = '7days') {
-  const [datePreset, setDatePreset] = useState(initialPreset);
-  const [customRange, setCustomRange] = useState({ startDate: '', endDate: '' });
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [datePreset, setDatePreset] = useState(initialPreset);
+  const [customRange, setCustomRange] = useState({ startDate: '', endDate: '' });
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
+  const abortControllerRef = useRef(null);
+  const hasDataRef = useRef(false);
 
-  const abortRef = useRef(null);
-
-  const fetchSummary = useCallback(async () => {
+  const fetchDashboard = useCallback(async () => {
     if (datePreset === 'custom') {
-      if (!customRange.startDate || !customRange.endDate) return;
-      if (new Date(customRange.startDate) > new Date(customRange.endDate)) {
-        setError('Start date cannot be after end date.');
+      if (!customRange.startDate || !customRange.endDate) {
+        return;
+      }
+      if (customRange.startDate > customRange.endDate) {
+        setError('Start date must be on or before end date.');
         return;
       }
     }
 
-    if (abortRef.current) {
-      abortRef.current.abort();
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
     }
     const controller = new AbortController();
-    abortRef.current = controller;
+    abortControllerRef.current = controller;
 
-    setLoading(true);
+    if (hasDataRef.current) {
+      setIsRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
 
     try {
@@ -37,44 +44,45 @@ export function useDashboard(initialPreset = '7days') {
       }
 
       const res = await dashboardService.getSummary(params, controller.signal);
-      if (controller.signal.aborted) return;
-
-      if (res?.success && res?.data) {
+      if (res?.success) {
+        hasDataRef.current = true;
         setData(res.data);
-        setLastUpdatedAt(res.data.metadata?.generatedAt || new Date().toISOString());
+        setLastUpdatedAt(new Date());
       } else {
-        throw new Error(res?.message || 'Failed to load dashboard data');
+        setError(res?.message || 'Failed to load dashboard data');
       }
     } catch (err) {
-      if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') {
+      if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
         return;
       }
-      const message =
-        err?.response?.data?.message || err?.message || 'Unable to load dashboard analytics.';
-      setError(message);
+      setError(err?.response?.data?.message || err?.message || 'Failed to fetch dashboard summary');
     } finally {
-      if (!controller.signal.aborted) {
+      if (abortControllerRef.current === controller) {
         setLoading(false);
+        setIsRefreshing(false);
       }
     }
   }, [datePreset, customRange.startDate, customRange.endDate]);
 
   useEffect(() => {
-    fetchSummary();
+    fetchDashboard();
     return () => {
-      if (abortRef.current) abortRef.current.abort();
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
     };
-  }, [fetchSummary]);
+  }, [fetchDashboard]);
 
   return {
     data,
     loading,
+    isRefreshing,
     error,
     datePreset,
     setDatePreset,
     customRange,
     setCustomRange,
     lastUpdatedAt,
-    refresh: fetchSummary,
+    refresh: fetchDashboard,
   };
 }

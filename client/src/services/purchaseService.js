@@ -1,31 +1,16 @@
 import API from './api';
 
-/**
- * Purchase Order API Service
- */
 export const purchaseService = {
-  /**
-   * Get paginated purchase orders with search & filter params
-   * @param {Object} params - { page, limit, search, supplier, paymentStatus, sortBy, sortOrder }
-   */
-  async getPurchases(params = {}) {
-    const response = await API.get('/purchases', { params });
+  async getPurchases(params = {}, signal) {
+    const response = await API.get('/purchases', { params, signal });
     return response.data;
   },
 
-  /**
-   * Get detailed purchase invoice by ID
-   * @param {string} id
-   */
-  async getPurchaseById(id) {
-    const response = await API.get(`/purchases/${id}`);
+  async getPurchaseById(id, signal) {
+    const response = await API.get(`/purchases/${id}`, { signal });
     return response.data;
   },
 
-  /**
-   * Create new purchase order (Increases product stock automatically)
-   * @param {Object} purchaseData - { invoiceNumber, supplier, purchaseDate, items, paymentStatus, notes }
-   */
   async createPurchase(purchaseData) {
     const idempotencyKey =
       purchaseData?.idempotencyKey ||
@@ -39,20 +24,26 @@ export const purchaseService = {
     return response.data;
   },
 
-  /**
-   * Update existing purchase order
-   * @param {string} id
-   * @param {Object} purchaseData
-   */
   async updatePurchase(id, purchaseData) {
     const response = await API.put(`/purchases/${id}`, purchaseData);
     return response.data;
   },
 
-  /**
-   * Delete purchase order by ID (Reverses product stock addition)
-   * @param {string} id
-   */
+  async recordPayment(id, paymentData) {
+    const response = await API.post(`/purchases/${id}/payments`, paymentData);
+    return response.data;
+  },
+
+  async cancelPurchase(id, reason) {
+    const response = await API.post(`/purchases/${id}/cancel`, { reason });
+    return response.data;
+  },
+
+  async exportCsv(params = {}) {
+    const response = await API.get('/purchases/export', { params, responseType: 'blob' });
+    return response.data;
+  },
+
   async deletePurchase(id) {
     const response = await API.delete(`/purchases/${id}`);
     return response.data;

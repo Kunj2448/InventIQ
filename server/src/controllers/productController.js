@@ -15,6 +15,120 @@ const {
   syncLowStockNotification,
   recordActivity,
 } = require('../services/inventoryService');
+const { roundMoney } = require('../utils/money');
+
+const ALLOWED_UNITS = new Set(['pcs', 'kg', 'g', 'ltr', 'ml', 'box', 'pack', 'unit', 'meter', 'other']);
+
+function escapeCsvCell(value) {
+  const str = value === null || value === undefined ? '' : String(value);
+  const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+
+function buildProductQuery(queryParams = {}, isAdmin = false) {
+  const {
+    search,
+    category,
+    supplier,
+    status,
+    forSale,
+    includeArchived,
+    unit,
+    minPrice,
+    maxPrice,
+    minStock,
+    maxStock,
+  } = queryParams;
+
+  const query = {};
+  const andClauses = [];
+
+  if (search && String(search).trim() !== '') {
+    const searchRegex = new RegExp(escapeRegex(search), 'i');
+    andClauses.push({
+      $or: [
+        { productName: searchRegex },
+        { sku: searchRegex },
+        { barcode: searchRegex },
+        { description: searchRegex },
+      ],
+    });
+  }
+
+  if (category && category !== 'all' && String(category).match(/^[0-9a-fA-F]{24}$/)) {
+    query.category = category;
+  }
+
+  if (isAdmin && supplier && supplier !== 'all' && String(supplier).match(/^[0-9a-fA-F]{24}$/)) {
+    query.supplier = supplier;
+  }
+
+  if (unit && unit !== 'all' && ALLOWED_UNITS.has(String(unit).toLowerCase())) {
+    query.unit = String(unit).toLowerCase();
+  }
+
+  const parsedMinPrice = minPrice !== undefined && minPrice !== '' ? Number(minPrice) : null;
+  const parsedMaxPrice = maxPrice !== undefined && maxPrice !== '' ? Number(maxPrice) : null;
+  if (
+    (parsedMinPrice !== null && Number.isFinite(parsedMinPrice) && parsedMinPrice >= 0) ||
+    (parsedMaxPrice !== null && Number.isFinite(parsedMaxPrice) && parsedMaxPrice >= 0)
+  ) {
+    query.sellingPrice = {};
+    if (parsedMinPrice !== null && Number.isFinite(parsedMinPrice) && parsedMinPrice >= 0) {
+      query.sellingPrice.$gte = parsedMinPrice;
+    }
+    if (parsedMaxPrice !== null && Number.isFinite(parsedMaxPrice) && parsedMaxPrice >= 0) {
+      query.sellingPrice.$lte = parsedMaxPrice;
+    }
+  }
+
+  const parsedMinStock = minStock !== undefined && minStock !== '' ? Number(minStock) : null;
+  const parsedMaxStock = maxStock !== undefined && maxStock !== '' ? Number(maxStock) : null;
+  if (
+    (parsedMinStock !== null && Number.isFinite(parsedMinStock) && parsedMinStock >= 0) ||
+    (parsedMaxStock !== null && Number.isFinite(parsedMaxStock) && parsedMaxStock >= 0)
+  ) {
+    query.stockQuantity = {};
+    if (parsedMinStock !== null && Number.isFinite(parsedMinStock) && parsedMinStock >= 0) {
+      query.stockQuantity.$gte = parsedMinStock;
+    }
+    if (parsedMaxStock !== null && Number.isFinite(parsedMaxStock) && parsedMaxStock >= 0) {
+      query.stockQuantity.$lte = parsedMaxStock;
+    }
+  }
+
+  if (forSale === 'true' || status === 'active' || (!isAdmin && (status === 'inactive' || status === 'archived'))) {
+    query.isActive = true;
+    query.status = { $ne: 'archived' };
+  } else if (status === 'inactive' || status === 'archived') {
+    andClauses.push({ $or: [{ isActive: false }, { status: 'archived' }] });
+  } else if (status === 'in_stock') {
+    query.isActive = true;
+    query.status = { $ne: 'archived' };
+    query.$expr = { $gt: ['$stockQuantity', '$minimumStock'] };
+  } else if (status === 'low_stock') {
+    query.isActive = true;
+    query.status = { $ne: 'archived' };
+    query.$expr = {
+      $and: [{ $gt: ['$stockQuantity', 0] }, { $lte: ['$stockQuantity', '$minimumStock'] }],
+    };
+  } else if (status === 'out_of_stock') {
+    query.isActive = true;
+    query.status = { $ne: 'archived' };
+    query.stockQuantity = 0;
+  } else if (includeArchived === 'false') {
+    query.status = { $ne: 'archived' };
+  }
+
+  if (andClauses.length > 0) {
+    query.$and = andClauses;
+  }
+
+  return query;
+}
 
 /**
  * @desc    Create a new product (with opening-stock InventoryLog inside transaction)
@@ -161,74 +275,128 @@ const createProduct = async (req, res, next) => {
 const getProducts = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 10);
-    const { search, category, supplier, status, forSale, includeArchived, sortBy, sortOrder } = req.query;
-
-    const query = {};
-
-    if (search && String(search).trim() !== '') {
-      const searchRegex = new RegExp(escapeRegex(search), 'i');
-      query.$or = [
-        { productName: searchRegex },
-        { sku: searchRegex },
-        { barcode: searchRegex },
-        { description: searchRegex },
-      ];
-    }
-
-    if (category && category !== 'all' && category.match(/^[0-9a-fA-F]{24}$/)) {
-      query.category = category;
-    }
-
-    if (supplier && supplier !== 'all' && supplier.match(/^[0-9a-fA-F]{24}$/)) {
-      query.supplier = supplier;
-    }
-
-    if (forSale === 'true' || status === 'active') {
-      query.isActive = true;
-      query.status = { $ne: 'archived' };
-    } else if (status === 'inactive' || status === 'archived') {
-      query.$or = [{ isActive: false }, { status: 'archived' }];
-    } else if (status === 'in_stock') {
-      query.isActive = true;
-      query.status = { $ne: 'archived' };
-      query.$expr = { $gt: ['$stockQuantity', '$minimumStock'] };
-    } else if (status === 'low_stock') {
-      query.isActive = true;
-      query.status = { $ne: 'archived' };
-      query.$expr = {
-        $and: [{ $gt: ['$stockQuantity', 0] }, { $lte: ['$stockQuantity', '$minimumStock'] }],
-      };
-    } else if (status === 'out_of_stock') {
-      query.isActive = true;
-      query.status = { $ne: 'archived' };
-      query.stockQuantity = 0;
-    } else if (includeArchived === 'false') {
-      query.status = { $ne: 'archived' };
-    }
+    const { sortBy, sortOrder } = req.query;
 
     const isAdmin = req.user?.role === 'admin';
+    const query = buildProductQuery(req.query, isAdmin);
     const allowedSortFields = isAdmin
       ? ['productName', 'sku', 'stockQuantity', 'sellingPrice', 'purchasePrice', 'createdAt', 'updatedAt']
       : ['productName', 'sku', 'stockQuantity', 'sellingPrice', 'createdAt', 'updatedAt'];
     const sort = buildSort(sortBy, sortOrder, allowedSortFields, { createdAt: -1, _id: -1 });
     const projection = isAdmin ? '' : '-purchasePrice';
 
-    const [products, total] = await Promise.all([
+    const [products, total, summaryAgg] = await Promise.all([
       Product.find(query)
         .select(projection)
         .populate('category', 'categoryName description')
-        .populate('supplier', 'supplierName contactPerson phone email')
+        .populate('supplier', isAdmin ? 'supplierName contactPerson phone email' : 'supplierName')
         .sort(sort)
         .skip(skip)
         .limit(limit)
         .lean(),
       Product.countDocuments(query),
+      Product.aggregate([
+        {
+          $group: {
+            _id: null,
+            activeCount: {
+              $sum: {
+                $cond: [{ $and: [{ $eq: ['$isActive', true] }, { $ne: ['$status', 'archived'] }] }, 1, 0],
+              },
+            },
+            inStockCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$isActive', true] },
+                      { $ne: ['$status', 'archived'] },
+                      { $gt: ['$stockQuantity', '$minimumStock'] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            lowStockCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$isActive', true] },
+                      { $ne: ['$status', 'archived'] },
+                      { $gt: ['$stockQuantity', 0] },
+                      { $lte: ['$stockQuantity', '$minimumStock'] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            outOfStockCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$isActive', true] },
+                      { $ne: ['$status', 'archived'] },
+                      { $eq: ['$stockQuantity', 0] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            archivedCount: {
+              $sum: {
+                $cond: [{ $or: [{ $eq: ['$isActive', false] }, { $eq: ['$status', 'archived'] }] }, 1, 0],
+              },
+            },
+            inventoryCostValue: {
+              $sum: {
+                $cond: [
+                  {
+                    $or: [
+                      { $and: [{ $eq: ['$isActive', true] }, { $ne: ['$status', 'archived'] }] },
+                      { $gt: ['$stockQuantity', 0] },
+                    ],
+                  },
+                  { $multiply: ['$stockQuantity', '$purchasePrice'] },
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ]),
     ]);
+
+    const s = summaryAgg[0] || {
+      activeCount: 0,
+      inStockCount: 0,
+      lowStockCount: 0,
+      outOfStockCount: 0,
+      archivedCount: 0,
+      inventoryCostValue: 0,
+    };
+
+    const summary = {
+      activeCount: s.activeCount,
+      inStockCount: s.inStockCount,
+      lowStockCount: s.lowStockCount,
+      outOfStockCount: s.outOfStockCount,
+      archivedCount: s.archivedCount,
+      ...(isAdmin ? { inventoryCostValue: roundMoney(s.inventoryCostValue) } : {}),
+    };
 
     const totalPages = Math.ceil(total / limit) || 1;
 
     return sendSuccess(res, 'Products fetched successfully', {
       products,
+      summary,
       pagination: {
         total,
         page,
@@ -256,17 +424,30 @@ const getProductById = async (req, res, next) => {
     }
 
     const isAdmin = req.user?.role === 'admin';
-    const product = await Product.findById(id)
-      .select(isAdmin ? '' : '-purchasePrice')
-      .populate('category', 'categoryName description')
-      .populate('supplier', 'supplierName contactPerson phone email address')
-      .lean();
+    const [product, recentMovements] = await Promise.all([
+      Product.findById(id)
+        .select(isAdmin ? '' : '-purchasePrice')
+        .populate('category', 'categoryName description')
+        .populate('supplier', isAdmin ? 'supplierName contactPerson phone email address' : 'supplierName')
+        .lean(),
+      isAdmin
+        ? InventoryLog.find({ product: id })
+          .select('type quantityChange previousStock newStock referenceType referenceId reason createdAt performedBy')
+          .populate('performedBy', 'fullName')
+          .sort({ createdAt: -1, _id: -1 })
+          .limit(8)
+          .lean()
+        : Promise.resolve(undefined),
+    ]);
 
     if (!product) {
       return sendError(res, 'Product not found', 404);
     }
 
-    return sendSuccess(res, 'Product details fetched successfully', { product });
+    return sendSuccess(res, 'Product details fetched successfully', {
+      product,
+      ...(isAdmin ? { recentMovements } : {}),
+    });
   } catch (error) {
     next(error);
   }
@@ -585,6 +766,299 @@ const deleteProduct = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Restore an archived product back to active status
+ * @route   PATCH /api/products/:id/restore
+ * @access  Protected (Admin)
+ */
+const restoreProduct = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!id.match(/^[0-9a-fA-F]{24}$/)) {
+      return sendError(res, 'Invalid product ID format', 400);
+    }
+
+    const restored = await runInTransaction(async (session) => {
+      const product = await Product.findById(id).session(session);
+      if (!product) {
+        const err = new Error('Product not found');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (product.status !== 'archived' && product.isActive) {
+        const err = new Error('Product is already active.');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const skuConflict = await Product.findOne({
+        sku: product.sku,
+        _id: { $ne: product._id },
+      })
+        .session(session)
+        .lean();
+      if (skuConflict) {
+        const err = new Error(`Cannot restore: SKU '${product.sku}' conflicts with another product.`);
+        err.statusCode = 409;
+        throw err;
+      }
+
+      if (product.barcode) {
+        const barcodeConflict = await Product.findOne({
+          barcode: product.barcode,
+          _id: { $ne: product._id },
+        })
+          .session(session)
+          .lean();
+        if (barcodeConflict) {
+          const err = new Error(
+            `Cannot restore: barcode '${product.barcode}' conflicts with another product.`
+          );
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
+      product.status = 'active';
+      product.isActive = true;
+      product.archivedAt = null;
+      product.archivedBy = null;
+      await product.save({ session });
+
+      await syncLowStockNotification({
+        product,
+        performedBy: req.user._id,
+        session,
+      });
+
+      await recordActivity({
+        userId: req.user._id,
+        action: 'PRODUCT_RESTORED',
+        module: 'products',
+        description: `Restored product '${product.productName}' (SKU: ${product.sku})`,
+        ipAddress: req.ip || '',
+        session,
+      });
+
+      return product;
+    });
+
+    return sendSuccess(res, 'Product restored successfully', { product: restored });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Bounded bulk action on products (archive, restore, assign_category)
+ * @route   POST /api/products/bulk
+ * @access  Protected (Admin)
+ */
+const bulkProductAction = async (req, res, next) => {
+  try {
+    const { action, productIds, categoryId, forceArchiveWithStock = false } = req.body;
+
+    if (action === 'assign_category') {
+      if (!categoryId) {
+        return sendError(res, 'categoryId is required for assign_category action', 400);
+      }
+      const cat = await Category.findById(categoryId).lean();
+      if (!cat) {
+        return sendError(res, 'Target category does not exist', 404);
+      }
+    }
+
+    const succeededIds = [];
+    const failures = [];
+
+    for (const productId of productIds) {
+      try {
+        await runInTransaction(async (session) => {
+          const product = await Product.findById(productId).session(session);
+          if (!product) {
+            throw new Error('Product not found');
+          }
+
+          if (action === 'archive') {
+            if (product.status === 'archived') {
+              throw new Error('Already archived');
+            }
+            if (product.stockQuantity > 0 && !forceArchiveWithStock) {
+              throw new Error(`Has ${product.stockQuantity} ${product.unit} remaining in stock`);
+            }
+            product.status = 'archived';
+            product.isActive = false;
+            product.archivedAt = new Date();
+            product.archivedBy = req.user._id;
+            await product.save({ session });
+            await recordActivity({
+              userId: req.user._id,
+              action: 'PRODUCT_ARCHIVED',
+              module: 'products',
+              description: `Bulk archived '${product.productName}' (SKU: ${product.sku})`,
+              ipAddress: req.ip || '',
+              session,
+            });
+          } else if (action === 'restore') {
+            if (product.status !== 'archived' && product.isActive) {
+              throw new Error('Already active');
+            }
+            product.status = 'active';
+            product.isActive = true;
+            product.archivedAt = null;
+            product.archivedBy = null;
+            await product.save({ session });
+            await syncLowStockNotification({
+              product,
+              performedBy: req.user._id,
+              session,
+            });
+            await recordActivity({
+              userId: req.user._id,
+              action: 'PRODUCT_RESTORED',
+              module: 'products',
+              description: `Bulk restored '${product.productName}' (SKU: ${product.sku})`,
+              ipAddress: req.ip || '',
+              session,
+            });
+          } else if (action === 'assign_category') {
+            product.category = categoryId;
+            await product.save({ session });
+            await recordActivity({
+              userId: req.user._id,
+              action: 'PRODUCT_UPDATED',
+              module: 'products',
+              description: `Bulk reassigned category for '${product.productName}' (SKU: ${product.sku})`,
+              ipAddress: req.ip || '',
+              session,
+            });
+          }
+        });
+        succeededIds.push(productId);
+      } catch (err) {
+        failures.push({
+          productId,
+          reason: err.message || 'Operation failed',
+        });
+      }
+    }
+
+    return sendSuccess(res, 'Bulk action completed', {
+      action,
+      succeededCount: succeededIds.length,
+      failedCount: failures.length,
+      succeededIds,
+      failures,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Export authorized products as CSV with formula-injection protection
+ * @route   GET /api/products/export
+ * @access  Protected
+ */
+const exportProductsCsv = async (req, res, next) => {
+  try {
+    const isAdmin = req.user?.role === 'admin';
+    const { ids, sortBy, sortOrder } = req.query;
+
+    let query = buildProductQuery(req.query, isAdmin);
+    if (ids && String(ids).trim() !== '') {
+      const validIds = String(ids)
+        .split(',')
+        .map((v) => v.trim())
+        .filter((v) => /^[0-9a-fA-F]{24}$/.test(v))
+        .slice(0, 500);
+      if (validIds.length > 0) {
+        query = { _id: { $in: validIds } };
+      }
+    }
+
+    const allowedSortFields = isAdmin
+      ? ['productName', 'sku', 'stockQuantity', 'sellingPrice', 'purchasePrice', 'createdAt', 'updatedAt']
+      : ['productName', 'sku', 'stockQuantity', 'sellingPrice', 'createdAt', 'updatedAt'];
+    const sort = buildSort(sortBy, sortOrder, allowedSortFields, { createdAt: -1, _id: -1 });
+
+    const products = await Product.find(query)
+      .select(isAdmin ? '' : '-purchasePrice')
+      .populate('category', 'categoryName')
+      .populate('supplier', isAdmin ? 'supplierName' : '')
+      .sort(sort)
+      .limit(1000)
+      .lean();
+
+    const headers = isAdmin
+      ? [
+        'Product Name',
+        'SKU',
+        'Barcode',
+        'Category',
+        'Supplier',
+        'Purchase Price (INR)',
+        'Selling Price (INR)',
+        'Stock Quantity',
+        'Minimum Stock',
+        'Unit',
+        'Status',
+        'Updated At',
+      ]
+      : [
+        'Product Name',
+        'SKU',
+        'Barcode',
+        'Category',
+        'Selling Price (INR)',
+        'Stock Quantity',
+        'Minimum Stock',
+        'Unit',
+        'Status',
+        'Updated At',
+      ];
+
+    const rows = products.map((p) => {
+      const stockStatus =
+        p.status === 'archived' || !p.isActive
+          ? 'Archived'
+          : p.stockQuantity === 0
+            ? 'Out of Stock'
+            : p.stockQuantity <= p.minimumStock
+              ? 'Low Stock'
+              : 'In Stock';
+
+      const base = [
+        p.productName,
+        p.sku,
+        p.barcode || '',
+        p.category?.categoryName || 'Uncategorized',
+      ];
+      if (isAdmin) {
+        base.push(p.supplier?.supplierName || '');
+        base.push(roundMoney(p.purchasePrice).toFixed(2));
+      }
+      base.push(
+        roundMoney(p.sellingPrice).toFixed(2),
+        p.stockQuantity,
+        p.minimumStock,
+        p.unit || 'pcs',
+        stockStatus,
+        p.updatedAt ? new Date(p.updatedAt).toISOString() : ''
+      );
+      return base.map(escapeCsvCell).join(',');
+    });
+
+    const csv = [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="inventiq-products.csv"');
+    return res.status(200).send(csv);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createProduct,
   getProducts,
@@ -592,5 +1066,8 @@ module.exports = {
   updateProduct,
   adjustProductStockEndpoint,
   archiveProduct,
+  restoreProduct,
+  bulkProductAction,
+  exportProductsCsv,
   deleteProduct,
 };

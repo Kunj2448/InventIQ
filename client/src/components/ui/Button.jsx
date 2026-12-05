@@ -13,29 +13,34 @@ export function Button({
   ...props
 }) {
   const baseStyles =
-    'inline-flex items-center justify-center font-medium rounded-[10px] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none';
+    'inline-flex items-center justify-center font-medium rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none';
 
   const variants = {
     primary:
-      'bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white border border-blue-600 shadow-xs hover:shadow-sm',
+      'bg-primary hover:bg-primary-hover text-primary-foreground border border-transparent shadow-xs',
     secondary:
-      'bg-white hover:bg-gray-50 active:bg-gray-100 text-gray-700 border border-gray-300 shadow-xs hover:shadow-sm',
+      'bg-secondary hover:bg-surface-hover text-secondary-foreground border border-border shadow-xs',
     outline:
-      'bg-white hover:bg-gray-50 active:bg-gray-100 text-gray-700 border border-gray-300 shadow-xs',
-    danger:
-      'bg-red-600 hover:bg-red-700 active:bg-red-800 text-white border border-red-600 shadow-xs hover:shadow-sm',
-    warning:
-      'bg-amber-500 hover:bg-amber-600 text-white border border-amber-500 shadow-xs',
-    success:
-      'bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-600 shadow-xs',
+      'bg-surface hover:bg-surface-hover text-foreground border border-border shadow-xs',
     ghost:
-      'bg-transparent text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-transparent',
+      'bg-transparent text-muted-foreground hover:bg-surface-hover hover:text-foreground border border-transparent',
+    destructive:
+      'bg-destructive hover:opacity-90 text-white border border-transparent shadow-xs',
+    danger:
+      'bg-destructive hover:opacity-90 text-white border border-transparent shadow-xs',
+    warning:
+      'bg-[var(--iq-warning)] hover:opacity-90 text-white border border-transparent shadow-xs',
+    success:
+      'bg-[var(--iq-success)] hover:opacity-90 text-white border border-transparent shadow-xs',
+    link:
+      'bg-transparent text-primary hover:underline border border-transparent px-0 h-auto',
   };
 
   const sizes = {
     sm: 'px-3 py-1.5 text-xs gap-1.5 h-8',
-    md: 'px-4 py-2.5 text-sm gap-2 h-[44px]',
-    lg: 'px-5 py-3 text-sm gap-2 h-12 font-semibold',
+    md: 'px-4 py-2 text-sm gap-2 h-10',
+    default: 'px-4 py-2 text-sm gap-2 h-10',
+    lg: 'px-5 py-2.5 text-sm gap-2 h-11 font-semibold',
     icon: 'p-2 w-9 h-9 shrink-0 justify-center',
   };
 
@@ -43,12 +48,13 @@ export function Button({
     <button
       type={type}
       disabled={disabled || isLoading}
-      className={cn(baseStyles, variants[variant], sizes[size], className)}
+      aria-busy={isLoading || undefined}
+      className={cn(baseStyles, variants[variant] || variants.primary, sizes[size] || sizes.md, className)}
       {...props}
     >
       {isLoading ? (
         <>
-          <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+          <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
           <span>{typeof children === 'string' ? children : 'Loading...'}</span>
         </>
       ) : (

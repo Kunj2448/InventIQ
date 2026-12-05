@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Lock, Mail, ArrowRight, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
+import { Lock, Mail, ArrowRight, Eye, EyeOff, AlertCircle, Boxes } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -34,19 +34,27 @@ export function LoginPage() {
   };
 
   return (
-    <Card className="border-slate-800 bg-slate-900/95 text-white shadow-xl">
-      <CardHeader className="space-y-1.5 pb-3 text-center">
-        <CardTitle className="text-xl font-bold text-white">Welcome to InventIQ</CardTitle>
-        <CardDescription className="text-slate-400 text-xs">
-          Sign in to access your smart inventory management portal
+    <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
+      <CardHeader className="space-y-1.5 pb-4">
+        <div className="flex lg:hidden items-center gap-2 mb-2">
+          <span className="h-7 w-7 rounded-[6px] bg-primary text-primary-foreground flex items-center justify-center">
+            <Boxes className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="text-sm font-semibold text-foreground">InventIQ</span>
+        </div>
+        <CardTitle className="text-xl font-semibold text-foreground">Sign in to InventIQ</CardTitle>
+        <CardDescription className="text-xs text-muted-foreground">
+          Enter your store credentials to access the operations workspace.
         </CardDescription>
       </CardHeader>
 
       <CardContent>
-        {/* Error Alert */}
         {error && (
-          <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg flex items-center space-x-2.5 text-rose-400 text-xs">
-            <AlertCircle className="h-4 w-4 shrink-0" />
+          <div
+            role="alert"
+            className="mb-4 p-3 bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] rounded-md flex items-center gap-2 text-[var(--iq-destructive)] text-xs"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>
         )}
@@ -61,7 +69,6 @@ export function LoginPage() {
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
             required
-            className="bg-slate-800 border-slate-700 text-white placeholder-slate-500 focus:ring-blue-500"
           />
 
           <div className="relative">
@@ -74,44 +81,32 @@ export function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
               required
-              className="bg-slate-800 border-slate-700 text-white placeholder-slate-500 focus:ring-blue-500 pr-9"
+              className="pr-9"
             />
             <button
               type="button"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-8 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+              className="absolute right-3 top-9 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
 
-          <p className="text-[11px] text-slate-400 text-right">
+          <p className="text-[11px] text-muted-foreground text-right">
             Need a password reset? Contact your store administrator.
           </p>
 
           <Button
             type="submit"
             disabled={isSubmitting}
+            isLoading={isSubmitting}
             variant="primary"
-            className="w-full h-10 text-sm font-bold shadow-xs flex items-center justify-center space-x-2"
+            className="w-full h-10 text-sm font-medium"
           >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Authenticating...</span>
-              </>
-            ) : (
-              <>
-                <span>Sign In</span>
-                <ArrowRight className="h-4 w-4" />
-              </>
-            )}
+            <span>Sign In</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Button>
-
-          <p className="text-center text-[11px] text-slate-500 pt-1">
-            InventIQ Auth • Secured with JWT & bcrypt
-          </p>
         </form>
       </CardContent>
     </Card>

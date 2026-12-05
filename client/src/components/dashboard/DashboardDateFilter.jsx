@@ -21,13 +21,13 @@ export function DashboardDateFilter({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center space-x-1.5 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
-        <Calendar className="h-3.5 w-3.5 text-slate-500" />
+      <div className="flex items-center space-x-1.5 bg-surface border border-border rounded-lg px-2.5 py-1.5 shadow-[var(--iq-shadow-xs)]">
+        <Calendar className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
         <select
           aria-label="Dashboard Date Range"
           value={datePreset}
           onChange={(e) => onPresetChange(e.target.value)}
-          className="text-xs font-medium text-slate-700 bg-transparent focus:outline-none cursor-pointer"
+          className="text-xs font-medium text-foreground bg-surface focus:outline-none cursor-pointer"
         >
           {PRESETS.map((p) => (
             <option key={p.value} value={p.value}>
@@ -44,15 +44,15 @@ export function DashboardDateFilter({
             aria-label="Start Date"
             value={customRange.startDate}
             onChange={(e) => onCustomRangeChange({ ...customRange, startDate: e.target.value })}
-            className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700"
+            className="text-xs border border-border rounded-lg px-2 py-1.5 bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
-          <span className="text-xs text-slate-400">to</span>
+          <span className="text-xs text-muted-foreground">to</span>
           <input
             type="date"
             aria-label="End Date"
             value={customRange.endDate}
             onChange={(e) => onCustomRangeChange({ ...customRange, endDate: e.target.value })}
-            className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700"
+            className="text-xs border border-border rounded-lg px-2 py-1.5 bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
       )}
@@ -62,9 +62,9 @@ export function DashboardDateFilter({
         onClick={onRefresh}
         disabled={loading}
         aria-label="Refresh dashboard"
-        className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+        className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium bg-surface border border-border rounded-lg text-foreground hover:bg-muted/50 disabled:opacity-50 cursor-pointer shadow-[var(--iq-shadow-xs)] transition-colors"
       >
-        <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
         <span>Refresh</span>
       </button>
     </div>

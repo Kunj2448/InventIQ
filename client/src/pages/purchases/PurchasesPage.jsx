@@ -1,342 +1,642 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { ShoppingCart, Plus, CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  Plus,
+  Download,
+  RefreshCw,
+  Search,
+  X,
+  MoreVertical,
+  Eye,
+  Wallet,
+  XCircle,
+} from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
-import { PageContainer } from '@/components/common/PageContainer';
-import { SkeletonTable } from '@/components/ui/Skeleton';
-import { ErrorCard } from '@/components/common/ErrorCard';
-import { EmptyState } from '@/components/common/EmptyState';
-import { ConfirmDialog } from '@/components/common/ConfirmDialog';
-import { Pagination } from '@/components/common/Pagination';
-import { PurchaseFilterBar } from '@/components/purchases/PurchaseFilterBar';
-import { PurchaseTable } from '@/components/purchases/PurchaseTable';
-import { PurchaseFormModal } from '@/components/purchases/PurchaseFormModal';
-import { PurchaseDetailsModal } from '@/components/purchases/PurchaseDetailsModal';
+import { SummaryStrip } from '@/components/common/SummaryStrip';
+import { DataTable } from '@/components/common/DataTable';
+import { SearchableSelect } from '@/components/common/SearchableSelect';
+import { RecordPaymentModal } from '@/components/common/RecordPaymentModal';
+import { PurchaseDetailsDrawer } from '@/components/purchases/PurchaseDetailsDrawer';
+import { PurchaseEntryModal } from '@/components/purchases/PurchaseEntryModal';
 import { Button } from '@/components/ui/Button';
-
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Dialog, DropdownMenu } from '@/components/ui/Dialog';
+import { Input } from '@/components/ui/Input';
+import { SkeletonCard } from '@/components/ui/Skeleton';
+import { useDebounce } from '@/hooks/useDebounce';
+import { useToast } from '@/context/ToastContext';
 import purchaseService from '@/services/purchaseService';
 import supplierService from '@/services/supplierService';
-import productService from '@/services/productService';
+import { formatCurrency, formatDate } from '@/utils/formatters';
 
 export function PurchasesPage() {
-  // Data States
-  const [purchases, setPurchases] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0, limit: 10 });
+  const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // Filter & Search States
-  const [search, setSearch] = useState('');
-  const [supplierFilter, setSupplierFilter] = useState('all');
-  const [paymentStatusFilter, setPaymentStatusFilter] = useState('all');
-  const [sortBy, setSortBy] = useState('purchaseDate');
-  const [sortOrder, setSortOrder] = useState('desc');
-  const [page, setPage] = useState(1);
+  const urlSearch = searchParams.get('search') || '';
+  const supplier = searchParams.get('supplier') || 'all';
+  const paymentStatus = searchParams.get('paymentStatus') || 'all';
+  const status = searchParams.get('status') || 'all';
+  const startDate = searchParams.get('startDate') || '';
+  const endDate = searchParams.get('endDate') || '';
+  const sortBy = searchParams.get('sortBy') || 'purchaseDate';
+  const sortOrder = searchParams.get('sortOrder') || 'desc';
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const limit = Math.min(100, Math.max(10, Number(searchParams.get('limit')) || 10));
 
-  // Status & Loading States
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  // Toast Notification State
-  const [toast, setToast] = useState(null);
-
-  // Modal States
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingPurchase, setEditingPurchase] = useState(null);
-
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [viewingPurchase, setViewingPurchase] = useState(null);
-
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [deletingPurchase, setDeletingPurchase] = useState(null);
-
-  const showToast = (type, message) => {
-    setToast({ type, message });
-    setTimeout(() => setToast(null), 4500);
-  };
-
-  // Load Dependencies (Suppliers & Products) for Purchase Form
-  const loadDependencies = useCallback(async () => {
-    try {
-      const [supRes, prodRes] = await Promise.all([
-        supplierService.getSuppliers({ limit: 100 }),
-        productService.getProducts({ limit: 100 }),
-      ]);
-
-      if (supRes.success && supRes.data?.suppliers) {
-        setSuppliers(supRes.data.suppliers);
-      }
-      if (prodRes.success && prodRes.data?.products) {
-        setProducts(prodRes.data.products);
-      }
-    } catch (err) {
-      console.error('Failed to load purchase form dependencies:', err);
-    }
-  }, []);
-
-  // Fetch Purchases from Backend API
-  const fetchPurchases = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = {
-        page,
-        limit: 10,
-        search: search.trim(),
-        supplier: supplierFilter,
-        paymentStatus: paymentStatusFilter,
-        sortBy,
-        sortOrder,
-      };
-
-      const res = await purchaseService.getPurchases(params);
-      if (res.success && res.data) {
-        setPurchases(res.data.purchases || []);
-        setPagination(res.data.pagination || { page: 1, pages: 1, total: 0, limit: 10 });
-      } else {
-        throw new Error(res.message || 'Failed to load purchase orders');
-      }
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Error fetching purchase orders';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search, supplierFilter, paymentStatusFilter, sortBy, sortOrder]);
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const debouncedSearch = useDebounce(searchInput, 300);
+  const [selectedSupplierObj, setSelectedSupplierObj] = useState(null);
 
   useEffect(() => {
-    loadDependencies();
-  }, [loadDependencies]);
+    setSearchInput(urlSearch);
+  }, [urlSearch]);
+
+  const updateParams = useCallback(
+    (updates, resetPage = true) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        Object.entries(updates).forEach(([k, v]) => {
+          if (v === undefined || v === null || v === '' || v === 'all') {
+            next.delete(k);
+          } else {
+            next.set(k, String(v));
+          }
+        });
+        if (resetPage && !('page' in updates)) {
+          next.set('page', '1');
+        }
+        return next;
+      });
+    },
+    [setSearchParams]
+  );
+
+  useEffect(() => {
+    if (debouncedSearch.trim() !== urlSearch.trim()) {
+      updateParams({ search: debouncedSearch.trim() }, true);
+    }
+  }, [debouncedSearch, urlSearch, updateParams]);
+
+  const [purchases, setPurchases] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0, limit: 10 });
+  const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+  const hasLoadedRef = useRef(false);
+  const abortRef = useRef(null);
+
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [entryLoading, setEntryLoading] = useState(false);
+  const [entryError, setEntryError] = useState('');
+
+  const [drawerPurchaseId, setDrawerPurchaseId] = useState(null);
+  const [paymentPurchase, setPaymentPurchase] = useState(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelLoading, setCancelLoading] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
+
+  const fetchSuppliers = useCallback(async (q, signal) => {
+    const res = await supplierService.getSupplierOptions({ search: q, limit: 25 }, signal);
+    return (res?.data?.suppliers || []).map((s) => ({ _id: s._id, label: s.supplierName }));
+  }, []);
+
+  const fetchPurchases = useCallback(async () => {
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    if (hasLoadedRef.current) setIsRefreshing(true);
+    else setLoading(true);
+    setError(null);
+
+    try {
+      const params = { page, limit, sortBy, sortOrder };
+      if (urlSearch.trim()) params.search = urlSearch.trim();
+      if (supplier !== 'all') params.supplier = supplier;
+      if (paymentStatus !== 'all') params.paymentStatus = paymentStatus;
+      if (status !== 'all') params.status = status;
+      if (startDate) params.startDate = startDate;
+      if (endDate) params.endDate = endDate;
+
+      const res = await purchaseService.getPurchases(params, controller.signal);
+      if (res?.success && res.data) {
+        hasLoadedRef.current = true;
+        setPurchases(res.data.purchases || []);
+        setSummary(res.data.summary || null);
+        setPagination(res.data.pagination || { page, pages: 1, total: 0, limit });
+      } else {
+        setError(res?.message || 'Failed to load purchases');
+      }
+    } catch (err) {
+      if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+        return;
+      }
+      setError(err?.response?.data?.message || err?.message || 'Error fetching purchases');
+    } finally {
+      if (abortRef.current === controller) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, [page, limit, sortBy, sortOrder, urlSearch, supplier, paymentStatus, status, startDate, endDate]);
 
   useEffect(() => {
     fetchPurchases();
+    return () => abortRef.current?.abort();
   }, [fetchPurchases]);
 
-  // Open Form Modal for Create
-  const handleOpenCreateModal = () => {
-    setEditingPurchase(null);
-    setIsFormOpen(true);
+  const handleSortChange = (field) => {
+    const nextOrder = sortBy === field && sortOrder === 'asc' ? 'desc' : 'asc';
+    updateParams({ sortBy: field, sortOrder: nextOrder }, false);
   };
 
-  // Open Form Modal for Edit
-  const handleOpenEditModal = (purchase) => {
-    setEditingPurchase(purchase);
-    setIsFormOpen(true);
-  };
-
-  // Open View Details Modal
-  const handleOpenDetailsModal = async (purchase) => {
+  const handleCreatePurchase = async (payload) => {
+    setEntryLoading(true);
+    setEntryError('');
     try {
-      const res = await purchaseService.getPurchaseById(purchase._id);
-      if (res.success && res.data?.purchase) {
-        setViewingPurchase(res.data.purchase);
-      } else {
-        setViewingPurchase(purchase);
-      }
-    } catch {
-      setViewingPurchase(purchase);
-    }
-    setIsDetailsOpen(true);
-  };
-
-  // Open Delete Confirmation Dialog
-  const handleOpenDeleteModal = (purchase) => {
-    setDeletingPurchase(purchase);
-    setIsDeleteOpen(true);
-  };
-
-  // Submit Handler for Create & Update (Automatically updates product stock)
-  const handleFormSubmit = async (formData) => {
-    setActionLoading(true);
-    try {
-      let res;
-      if (editingPurchase) {
-        res = await purchaseService.updatePurchase(editingPurchase._id, formData);
-        showToast('success', `Purchase Order '${formData.invoiceNumber}' updated and stock levels adjusted!`);
-      } else {
-        res = await purchaseService.createPurchase(formData);
-        showToast('success', `Purchase Order '${formData.invoiceNumber}' saved! Product stock increased automatically.`);
-      }
-
-      if (res.success) {
-        setIsFormOpen(false);
-        setEditingPurchase(null);
-        fetchPurchases();
-      } else {
-        throw new Error(res.message || 'Failed to save purchase order');
-      }
+      const res = await purchaseService.createPurchase(payload);
+      showToast(
+        'success',
+        `Purchase ${res?.data?.purchase?.invoiceNumber || ''} recorded and stock increased.`
+      );
+      setEntryOpen(false);
+      fetchPurchases();
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'An error occurred while saving purchase order';
-      showToast('error', msg);
+      setEntryError(err?.response?.data?.message || err?.message || 'Failed to record purchase.');
     } finally {
-      setActionLoading(false);
+      setEntryLoading(false);
     }
   };
 
-  // Confirm Delete Handler (Reverses Product Stock Additions)
-  const handleConfirmDelete = async () => {
-    if (!deletingPurchase) return;
-    setActionLoading(true);
+  const handleRecordPayment = async (payload) => {
+    if (!paymentPurchase) return;
+    setPaymentLoading(true);
+    setPaymentError('');
     try {
-      const res = await purchaseService.deletePurchase(deletingPurchase._id);
-      if (res.success) {
-        showToast('success', `Purchase Order '${deletingPurchase.invoiceNumber}' deleted. Stock levels reverted automatically.`);
-        setIsDeleteOpen(false);
-        setDeletingPurchase(null);
-        fetchPurchases();
-      } else {
-        throw new Error(res.message || 'Failed to delete purchase order');
-      }
+      await purchaseService.recordPayment(paymentPurchase._id, payload);
+      showToast('success', 'Supplier payment recorded.');
+      setPaymentPurchase(null);
+      setDrawerPurchaseId(null);
+      fetchPurchases();
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Error deleting purchase order';
-      showToast('error', msg);
+      setPaymentError(err?.response?.data?.message || err?.message || 'Failed to record payment.');
     } finally {
-      setActionLoading(false);
+      setPaymentLoading(false);
     }
   };
+
+  const handleCancelPurchase = async (e) => {
+    e.preventDefault();
+    if (!cancelTarget || cancelLoading) return;
+    setCancelLoading(true);
+    try {
+      await purchaseService.cancelPurchase(
+        cancelTarget._id,
+        cancelReason.trim() || 'Purchase cancelled by administrator'
+      );
+      showToast('success', `Purchase ${cancelTarget.invoiceNumber} cancelled and stock reversed.`);
+      setCancelTarget(null);
+      setCancelReason('');
+      setDrawerPurchaseId(null);
+      fetchPurchases();
+    } catch (err) {
+      showToast('error', err?.response?.data?.message || 'Cannot cancel purchase.');
+    } finally {
+      setCancelLoading(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setExportLoading(true);
+    try {
+      const params = {
+        sortBy,
+        sortOrder,
+        ...(urlSearch.trim() ? { search: urlSearch.trim() } : {}),
+        ...(supplier !== 'all' ? { supplier } : {}),
+        ...(paymentStatus !== 'all' ? { paymentStatus } : {}),
+        ...(status !== 'all' ? { status } : {}),
+        ...(startDate ? { startDate } : {}),
+        ...(endDate ? { endDate } : {}),
+      };
+      const blob = await purchaseService.exportCsv(params);
+      const url = window.URL.createObjectURL(new Blob([blob], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'inventiq-purchases.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      showToast('success', 'Purchases CSV exported.');
+    } catch (err) {
+      showToast('error', err?.response?.data?.message || 'Failed to export purchases CSV.');
+    } finally {
+      setExportLoading(false);
+    }
+  };
+
+  const columns = [
+    {
+      key: 'invoiceNumber',
+      label: 'Purchase Ref',
+      sortable: true,
+      hideable: false,
+      render: (row) => (
+        <div>
+          <p className="font-mono text-xs font-semibold text-foreground whitespace-nowrap">
+            {row.invoiceNumber}
+          </p>
+          {row.supplierInvoiceNumber && (
+            <p className="text-[11px] text-muted-foreground font-mono">
+              Ref: {row.supplierInvoiceNumber}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'supplier',
+      label: 'Supplier',
+      render: (row) => (
+        <span className="text-xs font-medium text-foreground">
+          {row.supplier?.supplierName || 'Unknown'}
+        </span>
+      ),
+    },
+    {
+      key: 'purchaseDate',
+      label: 'Date',
+      sortable: true,
+      render: (row) => (
+        <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+          {formatDate(row.purchaseDate)}
+        </span>
+      ),
+    },
+    {
+      key: 'items',
+      label: 'Items',
+      numeric: true,
+      align: 'right',
+      render: (row) => Array.isArray(row.items) ? row.items.length : 0,
+    },
+    {
+      key: 'totalAmount',
+      label: 'Order Value',
+      sortable: true,
+      numeric: true,
+      align: 'right',
+      render: (row) => (
+        <span className="font-semibold">{formatCurrency(row.totalAmount, true)}</span>
+      ),
+    },
+    {
+      key: 'paymentStatus',
+      label: 'Payment',
+      render: (row) => <StatusBadge status={row.paymentStatus} />,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (row) => <StatusBadge status={row.status} />,
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      hideable: false,
+      render: (row) => {
+        const items = [
+          {
+            label: 'View Details',
+            icon: Eye,
+            onClick: () => setDrawerPurchaseId(row._id),
+          },
+        ];
+        if (row.status === 'completed') {
+          if (row.paymentStatus !== 'paid') {
+            items.push({
+              label: 'Record Payment',
+              icon: Wallet,
+              onClick: () => {
+                setPaymentError('');
+                setPaymentPurchase(row);
+              },
+            });
+          }
+          items.push({
+            label: 'Cancel Purchase',
+            icon: XCircle,
+            danger: true,
+            onClick: () => {
+              setCancelReason('');
+              setCancelTarget(row);
+            },
+          });
+        }
+        return (
+          <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu
+              trigger={
+                <button
+                  type="button"
+                  aria-label={`Actions for ${row.invoiceNumber}`}
+                  className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
+                >
+                  <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                </button>
+              }
+              items={items}
+            />
+          </div>
+        );
+      },
+    },
+  ];
 
   return (
-    <PageContainer>
-      {/* Toast Notification Banner */}
-      {toast && (
-        <div
-          className={`p-3.5 rounded-lg border flex items-center justify-between transition-all text-xs font-semibold shadow-xs ${
-            toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}
-        >
-          <div className="flex items-center space-x-2">
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-            )}
-            <span>{toast.message}</span>
-          </div>
-          <button onClick={() => setToast(null)} className="text-slate-400 hover:text-slate-600 ml-4 cursor-pointer">
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Page Header */}
+    <div className="space-y-5">
       <PageHeader
-        title="Purchase Orders & Inventory Procurement"
-        description="Record incoming stock orders from suppliers. Saving orders will automatically increase inventory stock levels."
+        title="Purchases"
+        description="Manage supplier purchase orders, stock replenishment, and vendor payments."
+        secondaryAction={
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={fetchPurchases}
+              disabled={loading || isRefreshing}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleExportCsv}
+              isLoading={exportLoading}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Export CSV</span>
+            </Button>
+          </div>
+        }
         action={
-          <Button variant="primary" onClick={handleOpenCreateModal}>
-            <Plus className="h-4 w-4" />
-            <span>New Purchase Order</span>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setEntryError('');
+              setEntryOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Record Purchase</span>
           </Button>
         }
       />
 
-      {/* Filter & Search Bar */}
-      <PurchaseFilterBar
-        search={search}
-        onSearchChange={(val) => {
-          setSearch(val);
-          setPage(1);
-        }}
-        supplier={supplierFilter}
-        onSupplierChange={(val) => {
-          setSupplierFilter(val);
-          setPage(1);
-        }}
-        paymentStatus={paymentStatusFilter}
-        onPaymentStatusChange={(val) => {
-          setPaymentStatusFilter(val);
-          setPage(1);
-        }}
-        sortBy={sortBy}
-        onSortByChange={(val) => setSortBy(val)}
-        sortOrder={sortOrder}
-        onSortOrderChange={(val) => setSortOrder(val)}
-        suppliers={suppliers}
-      />
-
-      {/* Main Content Area */}
-      {loading ? (
-        <SkeletonTable rows={5} columns={8} />
-      ) : error ? (
-        <ErrorCard title="Unable to load purchase orders" message={error} onRetry={fetchPurchases} />
-      ) : purchases.length === 0 ? (
-        <EmptyState
-          icon={ShoppingCart}
-          title="No Purchase Orders Found"
-          description={
-            search || supplierFilter !== 'all' || paymentStatusFilter !== 'all'
-              ? 'No purchase orders match your search query or filter criteria.'
-              : 'No purchase orders recorded yet. Click "New Purchase Order" to record stock procurement.'
-          }
-          actionLabel={search || supplierFilter !== 'all' || paymentStatusFilter !== 'all' ? 'Reset Filters' : 'New Purchase Order'}
-          onAction={() => {
-            if (search || supplierFilter !== 'all' || paymentStatusFilter !== 'all') {
-              setSearch('');
-              setSupplierFilter('all');
-              setPaymentStatusFilter('all');
-              setPage(1);
-            } else {
-              handleOpenCreateModal();
-            }
-          }}
+      {!summary && loading ? (
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <SkeletonCard key={i} />
+          ))}
+        </div>
+      ) : summary ? (
+        <SummaryStrip
+          ariaLabel="Procurement summary metrics"
+          items={[
+            {
+              label: "Today's Purchases",
+              value: formatCurrency(summary.todayPurchasesAmount, false),
+            },
+            {
+              label: 'Period Order Value',
+              value: formatCurrency(summary.periodPurchasesAmount, false),
+            },
+            {
+              label: 'Completed Orders',
+              value: summary.completedCount,
+            },
+            {
+              label: 'Verified Paid',
+              value: formatCurrency(summary.verifiedPaidAmount, false),
+              tone: 'success',
+              subtitle:
+                summary.unverifiedPaymentCount > 0
+                  ? `${summary.unverifiedPaymentCount} legacy partial unverified`
+                  : undefined,
+            },
+            {
+              label: 'Verified Outstanding',
+              value: formatCurrency(summary.verifiedOutstandingAmount, false),
+              tone: 'warning',
+            },
+          ]}
         />
-      ) : (
-        <>
-          {/* Purchase Data Table */}
-          <PurchaseTable
-            purchases={purchases}
-            onViewDetails={handleOpenDetailsModal}
-            onEdit={handleOpenEditModal}
-            onDelete={handleOpenDeleteModal}
+      ) : null}
+
+      <div className="rounded-lg border border-border bg-surface p-3.5 flex flex-wrap items-center gap-2.5 shadow-[var(--iq-shadow-xs)]">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search purchases"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search PO ref, supplier invoice, or notes..."
+            className="w-full h-9 pl-9 pr-8 rounded-md border border-input bg-surface text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
+          {searchInput && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearchInput('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
 
-          {/* Pagination Controls */}
-          <Pagination pagination={pagination} onPageChange={(newPage) => setPage(newPage)} />
-        </>
-      )}
+        <div className="w-48">
+          <SearchableSelect
+            value={supplier}
+            selectedOption={selectedSupplierObj}
+            onChange={(val, opt) => {
+              setSelectedSupplierObj(opt);
+              updateParams({ supplier: val }, true);
+            }}
+            fetchOptions={fetchSuppliers}
+            allowAll
+            allLabel="All Suppliers"
+            placeholder="All Suppliers"
+            searchPlaceholder="Filter suppliers..."
+          />
+        </div>
 
-      {/* Form Modal (Create / Edit) */}
-      <PurchaseFormModal
-        isOpen={isFormOpen}
-        onClose={() => {
-          setIsFormOpen(false);
-          setEditingPurchase(null);
-        }}
-        onSubmit={handleFormSubmit}
-        initialData={editingPurchase}
-        suppliers={suppliers}
-        products={products}
-        isLoading={actionLoading}
+        <select
+          aria-label="Payment status filter"
+          value={paymentStatus}
+          onChange={(e) => updateParams({ paymentStatus: e.target.value }, true)}
+          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
+        >
+          <option value="all">All Payments</option>
+          <option value="paid">Paid</option>
+          <option value="partial">Partial</option>
+          <option value="pending">Pending</option>
+        </select>
+
+        <select
+          aria-label="Purchase status filter"
+          value={status}
+          onChange={(e) => updateParams({ status: e.target.value }, true)}
+          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
+        >
+          <option value="all">All Statuses</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            aria-label="Start date"
+            value={startDate}
+            onChange={(e) => updateParams({ startDate: e.target.value }, true)}
+            className="h-9 w-[136px] rounded-md border border-input bg-surface px-2.5 text-xs text-foreground"
+          />
+          <span className="text-xs text-muted-foreground">–</span>
+          <input
+            type="date"
+            aria-label="End date"
+            value={endDate}
+            onChange={(e) => updateParams({ endDate: e.target.value }, true)}
+            className="h-9 w-[136px] rounded-md border border-input bg-surface px-2.5 text-xs text-foreground"
+          />
+        </div>
+      </div>
+
+      <DataTable
+        ariaLabel="Purchases table"
+        columns={columns}
+        data={purchases}
+        loading={loading}
+        isRefreshing={isRefreshing}
+        error={error}
+        onRetry={fetchPurchases}
+        sortBy={sortBy}
+        sortOrder={sortOrder}
+        onSortChange={handleSortChange}
+        pagination={pagination}
+        onPageChange={(p) => updateParams({ page: p }, false)}
+        onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
+        onRowClick={(row) => setDrawerPurchaseId(row._id)}
+        emptyTitle="No purchase orders found"
+        emptyDescription="Record a new purchase order or adjust your filters."
+        emptyAction={
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setSearchInput('');
+              setSelectedSupplierObj(null);
+              setSearchParams(new URLSearchParams());
+            }}
+          >
+            Clear filters
+          </Button>
+        }
       />
 
-      {/* Read-only Details Modal */}
-      <PurchaseDetailsModal
-        isOpen={isDetailsOpen}
-        onClose={() => {
-          setIsDetailsOpen(false);
-          setViewingPurchase(null);
+      <PurchaseDetailsDrawer
+        purchaseId={drawerPurchaseId}
+        isOpen={Boolean(drawerPurchaseId)}
+        onClose={() => setDrawerPurchaseId(null)}
+        onRecordPayment={(p) => {
+          setPaymentError('');
+          setPaymentPurchase(p);
         }}
-        purchase={viewingPurchase}
-        onEdit={handleOpenEditModal}
+        onCancelPurchase={(p) => {
+          setCancelReason('');
+          setCancelTarget(p);
+        }}
       />
 
-      {/* Delete Confirmation Dialog */}
-      <ConfirmDialog
-        isOpen={isDeleteOpen}
-        onClose={() => {
-          setIsDeleteOpen(false);
-          setDeletingPurchase(null);
-        }}
-        onConfirm={handleConfirmDelete}
-        title="Delete Purchase Order & Revert Stock?"
-        message={`Are you sure you want to delete Purchase Order '${deletingPurchase?.invoiceNumber}'? Warning: Deleting this order will automatically REVERSE and SUBTRACT the added product stock quantities from inventory!`}
-        confirmText="Delete Order & Revert Stock"
-        cancelText="Cancel"
-        variant="danger"
-        isLoading={actionLoading}
+      <PurchaseEntryModal
+        isOpen={entryOpen}
+        onClose={() => setEntryOpen(false)}
+        onSubmit={handleCreatePurchase}
+        loading={entryLoading}
+        serverError={entryError}
       />
-    </PageContainer>
+
+      <RecordPaymentModal
+        isOpen={Boolean(paymentPurchase)}
+        onClose={() => setPaymentPurchase(null)}
+        onSubmit={handleRecordPayment}
+        title="Record Supplier Payment"
+        invoiceNumber={paymentPurchase?.invoiceNumber}
+        totalAmount={paymentPurchase?.totalAmount || 0}
+        paidAmount={
+          paymentPurchase?.paidAmount ??
+          (paymentPurchase?.paymentStatus === 'paid' ? paymentPurchase?.totalAmount : 0)
+        }
+        defaultMethod={paymentPurchase?.paymentMethod || 'bank_transfer'}
+        loading={paymentLoading}
+        serverError={paymentError}
+      />
+
+      <Dialog
+        isOpen={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        size="sm"
+        title={`Cancel Purchase ${cancelTarget?.invoiceNumber}?`}
+        description="Cancelling reverses incoming stock atomically. It is blocked if received stock has already been sold."
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCancelTarget(null)}
+              disabled={cancelLoading}
+            >
+              Keep Purchase
+            </Button>
+            <Button
+              type="submit"
+              form="cancel-purchase-form"
+              variant="danger"
+              isLoading={cancelLoading}
+              disabled={cancelLoading}
+            >
+              Confirm Cancellation
+            </Button>
+          </>
+        }
+      >
+        <form id="cancel-purchase-form" onSubmit={handleCancelPurchase} className="space-y-3">
+          <Input
+            label="Cancellation Reason"
+            required
+            placeholder="e.g., Duplicate supplier entry"
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+          />
+        </form>
+      </Dialog>
+    </div>
   );
 }
+
+export default PurchasesPage;

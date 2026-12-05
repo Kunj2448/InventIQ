@@ -34,6 +34,13 @@ const productCreateSchema = z.object({
 
 const productUpdateSchema = productCreateSchema.partial();
 
+const productBulkActionSchema = z.object({
+  action: z.enum(['archive', 'restore', 'assign_category']),
+  productIds: z.array(objectIdSchema).min(1, 'Select at least 1 product').max(50, 'Maximum 50 products per bulk request'),
+  categoryId: objectIdSchema.optional(),
+  forceArchiveWithStock: z.boolean().optional().default(false),
+});
+
 const categorySchema = z.object({
   categoryName: z.string({ required_error: 'Category name is required' }).trim().min(2).max(50),
   description: z.string().trim().max(250).optional().default(''),
@@ -49,6 +56,8 @@ const supplierSchema = z.object({
   email: emailSchema,
   address: z.string({ required_error: 'Supplier address is required' }).trim().min(3).max(300),
   city: z.string().trim().max(80).optional().default(''),
+  state: z.string().trim().max(80).optional().default(''),
+  pincode: z.string().trim().max(20).optional().default(''),
   gstNumber: z.string().trim().max(30).optional().default(''),
   notes: z.string().trim().max(500).optional().default(''),
   isActive: z.boolean().optional(),
@@ -98,6 +107,7 @@ const securityPoliciesSchema = z.object({
 module.exports = {
   productCreateSchema,
   productUpdateSchema,
+  productBulkActionSchema,
   categorySchema,
   categoryUpdateSchema,
   supplierSchema,

@@ -2,11 +2,68 @@ const Purchase = require('../models/Purchase');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 const { executeIdempotent, completeIdempotencyRecord } = require('../utils/idempotency');
+const { buildSort, getStartOfDayInTimeZone } = require('../utils/queryHelpers');
+const { roundMoney } = require('../utils/money');
+const Setting = require('../models/Setting');
 const {
   createPurchaseTransaction,
   updatePurchaseTransaction,
   cancelPurchaseTransaction,
+  recordPurchasePaymentTransaction,
 } = require('../services/purchaseService');
+
+function escapeCsvCell(value) {
+  const str = value === null || value === undefined ? '' : String(value);
+  const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+
+function buildPurchaseQuery(reqQuery = {}) {
+  const { search, supplier, paymentStatus, status, startDate, endDate } = reqQuery;
+  const query = {};
+
+  if (search && String(search).trim() !== '') {
+    const searchRegex = new RegExp(escapeRegex(search), 'i');
+    query.$or = [
+      { invoiceNumber: searchRegex },
+      { supplierInvoiceNumber: searchRegex },
+      { notes: searchRegex },
+    ];
+  }
+
+  if (supplier && supplier !== 'all' && String(supplier).match(/^[0-9a-fA-F]{24}$/)) {
+    query.supplier = supplier;
+  }
+
+  if (paymentStatus && ['paid', 'pending', 'partial'].includes(paymentStatus)) {
+    query.paymentStatus = paymentStatus;
+  }
+
+  if (status && ['completed', 'cancelled'].includes(status)) {
+    query.status = status;
+  }
+
+  if (startDate || endDate) {
+    query.purchaseDate = {};
+    if (startDate) {
+      const sd = new Date(startDate);
+      if (!Number.isNaN(sd.getTime())) query.purchaseDate.$gte = sd;
+    }
+    if (endDate) {
+      const ed = new Date(endDate);
+      if (!Number.isNaN(ed.getTime())) {
+        ed.setUTCHours(23, 59, 59, 999);
+        query.purchaseDate.$lte = ed;
+      }
+    }
+    if (Object.keys(query.purchaseDate).length === 0) delete query.purchaseDate;
+  }
+
+  return query;
+}
 
 /**
  * @desc    Create a new Purchase Order (ACID transaction + stock-in + ledger)
@@ -58,36 +115,21 @@ const createPurchase = async (req, res, next) => {
 const getPurchases = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 10);
-    const { search, supplier, paymentStatus, status, sortBy, sortOrder } = req.query;
+    const { sortBy, sortOrder } = req.query;
+    const query = buildPurchaseQuery(req.query);
 
-    const query = {};
+    const sort = buildSort(
+      sortBy,
+      sortOrder,
+      ['purchaseDate', 'totalAmount', 'invoiceNumber', 'createdAt'],
+      { purchaseDate: -1, _id: -1 }
+    );
 
-    if (search && String(search).trim() !== '') {
-      const searchRegex = new RegExp(escapeRegex(search), 'i');
-      query.$or = [{ invoiceNumber: searchRegex }, { notes: searchRegex }];
-    }
+    const settings = await Setting.findOne().select('timeZone').lean();
+    const todayStart = getStartOfDayInTimeZone(new Date(), settings?.timeZone || 'Asia/Kolkata');
+    const summaryMatch = { ...query, status: { $ne: 'cancelled' } };
 
-    if (supplier && supplier !== 'all' && supplier.match(/^[0-9a-fA-F]{24}$/)) {
-      query.supplier = supplier;
-    }
-
-    if (paymentStatus && ['paid', 'pending', 'partial'].includes(paymentStatus)) {
-      query.paymentStatus = paymentStatus;
-    }
-
-    if (status && ['completed', 'cancelled'].includes(status)) {
-      query.status = status;
-    }
-
-    let sort = { purchaseDate: -1 };
-    if (sortBy) {
-      const order = sortOrder === 'asc' ? 1 : -1;
-      if (['purchaseDate', 'totalAmount', 'invoiceNumber', 'createdAt'].includes(sortBy)) {
-        sort = { [sortBy]: order };
-      }
-    }
-
-    const [purchases, total] = await Promise.all([
+    const [purchases, total, periodAgg, todayAgg] = await Promise.all([
       Purchase.find(query)
         .populate('supplier', 'supplierName contactPerson phone')
         .populate('purchasedBy', 'fullName email role')
@@ -97,12 +139,81 @@ const getPurchases = async (req, res, next) => {
         .limit(limit)
         .lean(),
       Purchase.countDocuments(query),
+      Purchase.aggregate([
+        { $match: summaryMatch },
+        {
+          $group: {
+            _id: null,
+            completedCount: { $sum: 1 },
+            periodPurchasesAmount: { $sum: '$totalAmount' },
+            verifiedPaidAmount: {
+              $sum: {
+                $cond: [
+                  { $ne: [{ $ifNull: ['$paidAmount', null] }, null] },
+                  '$paidAmount',
+                  { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+                ],
+              },
+            },
+            verifiedOutstandingAmount: {
+              $sum: {
+                $cond: [
+                  { $ne: [{ $ifNull: ['$paidAmount', null] }, null] },
+                  { $max: [0, { $subtract: ['$totalAmount', '$paidAmount'] }] },
+                  { $cond: [{ $eq: ['$paymentStatus', 'pending'] }, '$totalAmount', 0] },
+                ],
+              },
+            },
+            unverifiedPaymentCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: [{ $ifNull: ['$paidAmount', null] }, null] },
+                      { $eq: ['$paymentStatus', 'partial'] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ]),
+      Purchase.aggregate([
+        { $match: { status: { $ne: 'cancelled' }, purchaseDate: { $gte: todayStart } } },
+        {
+          $group: {
+            _id: null,
+            todayPurchasesAmount: { $sum: '$totalAmount' },
+            todayPurchasesCount: { $sum: 1 },
+          },
+        },
+      ]),
     ]);
 
     const totalPages = Math.ceil(total / limit) || 1;
+    const p = periodAgg[0] || {
+      completedCount: 0,
+      periodPurchasesAmount: 0,
+      verifiedPaidAmount: 0,
+      verifiedOutstandingAmount: 0,
+      unverifiedPaymentCount: 0,
+    };
+    const t = todayAgg[0] || { todayPurchasesAmount: 0, todayPurchasesCount: 0 };
 
     return sendSuccess(res, 'Purchase orders fetched successfully', {
       purchases,
+      summary: {
+        todayPurchasesCount: t.todayPurchasesCount,
+        todayPurchasesAmount: roundMoney(t.todayPurchasesAmount),
+        completedCount: p.completedCount,
+        periodPurchasesAmount: roundMoney(p.periodPurchasesAmount),
+        verifiedPaidAmount: roundMoney(p.verifiedPaidAmount),
+        verifiedOutstandingAmount: roundMoney(p.verifiedOutstandingAmount),
+        unverifiedPaymentCount: p.unverifiedPaymentCount,
+      },
       pagination: {
         total,
         page,
@@ -201,10 +312,105 @@ const deletePurchase = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Record subsequent supplier payment against a Purchase (Admin)
+ * @route   POST /api/purchases/:id/payments
+ * @access  Protected (Admin)
+ */
+const recordPurchasePayment = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const updatedPurchase = await recordPurchasePaymentTransaction({
+      purchaseId: id,
+      payload: req.body,
+      actor: req.user,
+      ipAddress: req.ip || '',
+    });
+
+    return sendSuccess(res, 'Supplier payment recorded successfully', { purchase: updatedPurchase });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Export purchases as CSV (Admin)
+ * @route   GET /api/purchases/export
+ * @access  Protected (Admin)
+ */
+const exportPurchasesCsv = async (req, res, next) => {
+  try {
+    const query = buildPurchaseQuery(req.query);
+    const sort = buildSort(
+      req.query.sortBy,
+      req.query.sortOrder,
+      ['purchaseDate', 'totalAmount', 'invoiceNumber', 'createdAt'],
+      { purchaseDate: -1, _id: -1 }
+    );
+
+    const purchases = await Purchase.find(query)
+      .populate('supplier', 'supplierName')
+      .populate('purchasedBy', 'fullName')
+      .sort(sort)
+      .limit(1000)
+      .lean();
+
+    const headers = [
+      'Purchase Ref',
+      'Supplier Invoice Ref',
+      'Purchase Date',
+      'Supplier',
+      'Recorded By',
+      'Items',
+      'Total Value (INR)',
+      'Paid Amount (INR)',
+      'Payment Method',
+      'Payment Status',
+      'Status',
+    ];
+
+    const rows = purchases.map((p) => {
+      const paid =
+        p.paidAmount !== undefined && p.paidAmount !== null
+          ? roundMoney(p.paidAmount).toFixed(2)
+          : p.paymentStatus === 'paid'
+          ? roundMoney(p.totalAmount).toFixed(2)
+          : p.paymentStatus === 'pending'
+          ? '0.00'
+          : 'Unavailable';
+
+      return [
+        p.invoiceNumber,
+        p.supplierInvoiceNumber || '',
+        p.purchaseDate ? new Date(p.purchaseDate).toISOString() : '',
+        p.supplier?.supplierName || '',
+        p.purchasedBy?.fullName || '',
+        Array.isArray(p.items) ? p.items.length : 0,
+        roundMoney(p.totalAmount).toFixed(2),
+        paid,
+        p.paymentMethod || 'bank_transfer',
+        p.paymentStatus || 'paid',
+        p.status || 'completed',
+      ]
+        .map(escapeCsvCell)
+        .join(',');
+    });
+
+    const csv = [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="inventiq-purchases.csv"');
+    return res.status(200).send(csv);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createPurchase,
   getPurchases,
+  exportPurchasesCsv,
   getPurchaseById,
   updatePurchase,
+  recordPurchasePayment,
   deletePurchase,
 };

@@ -2,11 +2,100 @@ const Sale = require('../models/Sale');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 const { executeIdempotent, completeIdempotencyRecord } = require('../utils/idempotency');
+const { buildSort, getStartOfDayInTimeZone } = require('../utils/queryHelpers');
+const { roundMoney } = require('../utils/money');
+const Setting = require('../models/Setting');
 const {
   createSaleTransaction,
   updateSaleTransaction,
   cancelSaleTransaction,
+  recordSalePaymentTransaction,
 } = require('../services/saleService');
+
+function escapeCsvCell(value) {
+  const str = value === null || value === undefined ? '' : String(value);
+  const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+
+function sanitizeSaleForRole(saleObj, isAdmin) {
+  if (!saleObj || isAdmin) return saleObj;
+  const plain = typeof saleObj.toObject === 'function' ? saleObj.toObject() : { ...saleObj };
+  delete plain.totalCogs;
+  delete plain.totalGrossProfit;
+  delete plain.hasUnverifiedCost;
+  if (Array.isArray(plain.items)) {
+    plain.items = plain.items.map((item) => {
+      const next = { ...item };
+      delete next.costPrice;
+      delete next.cogs;
+      delete next.grossProfit;
+      delete next.costStatus;
+      if (next.product && typeof next.product === 'object') {
+        const p = { ...next.product };
+        delete p.purchasePrice;
+        next.product = p;
+      }
+      return next;
+    });
+  }
+  return plain;
+}
+
+function buildSaleQuery(reqQuery = {}, user = null) {
+  const { search, paymentMethod, paymentStatus, status, startDate, endDate, soldBy } = reqQuery;
+  const query = {};
+  const isAdmin = user?.role === 'admin';
+
+  if (user && !isAdmin) {
+    query.soldBy = user._id;
+  } else if (isAdmin && soldBy && soldBy !== 'all' && String(soldBy).match(/^[0-9a-fA-F]{24}$/)) {
+    query.soldBy = soldBy;
+  }
+
+  if (search && String(search).trim() !== '') {
+    const searchRegex = new RegExp(escapeRegex(search), 'i');
+    query.$or = [
+      { invoiceNumber: searchRegex },
+      { customerName: searchRegex },
+      { customerPhone: searchRegex },
+      { notes: searchRegex },
+    ];
+  }
+
+  if (paymentMethod && ['cash', 'card', 'upi', 'bank_transfer', 'other'].includes(paymentMethod)) {
+    query.paymentMethod = paymentMethod;
+  }
+
+  if (paymentStatus && ['paid', 'pending', 'partial'].includes(paymentStatus)) {
+    query.paymentStatus = paymentStatus;
+  }
+
+  if (status && ['completed', 'cancelled'].includes(status)) {
+    query.status = status;
+  }
+
+  if (startDate || endDate) {
+    query.saleDate = {};
+    if (startDate) {
+      const sd = new Date(startDate);
+      if (!Number.isNaN(sd.getTime())) query.saleDate.$gte = sd;
+    }
+    if (endDate) {
+      const ed = new Date(endDate);
+      if (!Number.isNaN(ed.getTime())) {
+        ed.setUTCHours(23, 59, 59, 999);
+        query.saleDate.$lte = ed;
+      }
+    }
+    if (Object.keys(query.saleDate).length === 0) delete query.saleDate;
+  }
+
+  return query;
+}
 
 /**
  * @desc    Create a new Customer Sale (ACID transaction + atomic stock deduction)
@@ -29,7 +118,8 @@ const createSale = async (req, res, next) => {
           actor: req.user,
           ipAddress: req.ip || '',
         });
-        return { sale };
+        const isAdmin = req.user?.role === 'admin';
+        return { sale: sanitizeSaleForRole(sale, isAdmin) };
       },
     });
 
@@ -58,45 +148,29 @@ const createSale = async (req, res, next) => {
 const getSales = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 10);
-    const { search, paymentMethod, paymentStatus, status, sortBy, sortOrder } = req.query;
+    const { sortBy, sortOrder } = req.query;
+    const isAdmin = req.user?.role === 'admin';
+    const query = buildSaleQuery(req.query, req.user);
 
-    const query = {};
+    const sort = buildSort(
+      sortBy,
+      sortOrder,
+      ['saleDate', 'totalAmount', 'invoiceNumber', 'createdAt'],
+      { saleDate: -1, _id: -1 }
+    );
 
-    if (req.user && req.user.role !== 'admin') {
-      query.soldBy = req.user._id;
-    }
+    const settings = await Setting.findOne().select('timeZone').lean();
+    const todayStart = getStartOfDayInTimeZone(new Date(), settings?.timeZone || 'Asia/Kolkata');
+    const summaryMatch = { ...query, status: { $ne: 'cancelled' } };
+    const todayMatch = {
+      ...(isAdmin ? {} : { soldBy: req.user._id }),
+      status: { $ne: 'cancelled' },
+      saleDate: { $gte: todayStart },
+    };
 
-    if (search && String(search).trim() !== '') {
-      const searchRegex = new RegExp(escapeRegex(search), 'i');
-      query.$or = [
-        { invoiceNumber: searchRegex },
-        { notes: searchRegex },
-        { customerName: searchRegex },
-      ];
-    }
-
-    if (paymentMethod && ['cash', 'card', 'upi', 'bank_transfer', 'other'].includes(paymentMethod)) {
-      query.paymentMethod = paymentMethod;
-    }
-
-    if (paymentStatus && ['paid', 'pending', 'partial'].includes(paymentStatus)) {
-      query.paymentStatus = paymentStatus;
-    }
-
-    if (status && ['completed', 'cancelled'].includes(status)) {
-      query.status = status;
-    }
-
-    let sort = { saleDate: -1 };
-    if (sortBy) {
-      const order = sortOrder === 'asc' ? 1 : -1;
-      if (['saleDate', 'totalAmount', 'invoiceNumber', 'createdAt'].includes(sortBy)) {
-        sort = { [sortBy]: order };
-      }
-    }
-
-    const [sales, total] = await Promise.all([
+    const [salesRaw, total, periodAgg, todayAgg] = await Promise.all([
       Sale.find(query)
+        .select(isAdmin ? '' : '-totalCogs -totalGrossProfit -hasUnverifiedCost')
         .populate('soldBy', 'fullName email role')
         .populate('items.product', 'productName sku unit sellingPrice status')
         .sort(sort)
@@ -104,12 +178,80 @@ const getSales = async (req, res, next) => {
         .limit(limit)
         .lean(),
       Sale.countDocuments(query),
+      Sale.aggregate([
+        { $match: summaryMatch },
+        {
+          $group: {
+            _id: null,
+            completedCount: { $sum: 1 },
+            periodTotalPayable: { $sum: '$totalAmount' },
+            periodGrossSales: { $sum: { $ifNull: ['$grossAmount', '$totalAmount'] } },
+            periodDiscounts: { $sum: { $ifNull: ['$discountAmount', 0] } },
+            collectedAmount: {
+              $sum: {
+                $cond: [
+                  { $ne: [{ $ifNull: ['$paidAmount', null] }, null] },
+                  '$paidAmount',
+                  { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+                ],
+              },
+            },
+            outstandingAmount: {
+              $sum: {
+                $max: [
+                  0,
+                  {
+                    $subtract: [
+                      '$totalAmount',
+                      {
+                        $ifNull: [
+                          '$paidAmount',
+                          { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      ]),
+      Sale.aggregate([
+        { $match: todayMatch },
+        {
+          $group: {
+            _id: null,
+            todaySalesCount: { $sum: 1 },
+            todaySalesAmount: { $sum: '$totalAmount' },
+          },
+        },
+      ]),
     ]);
 
+    const sales = salesRaw.map((s) => sanitizeSaleForRole(s, isAdmin));
     const totalPages = Math.ceil(total / limit) || 1;
+    const p = periodAgg[0] || {
+      completedCount: 0,
+      periodTotalPayable: 0,
+      periodGrossSales: 0,
+      periodDiscounts: 0,
+      collectedAmount: 0,
+      outstandingAmount: 0,
+    };
+    const t = todayAgg[0] || { todaySalesCount: 0, todaySalesAmount: 0 };
 
     return sendSuccess(res, 'Sales transactions fetched successfully', {
       sales,
+      summary: {
+        todaySalesCount: t.todaySalesCount,
+        todaySalesAmount: roundMoney(t.todaySalesAmount),
+        completedCount: p.completedCount,
+        periodNetSales: Math.max(0, roundMoney(p.periodGrossSales - p.periodDiscounts)),
+        periodTotalPayable: roundMoney(p.periodTotalPayable),
+        collectedAmount: roundMoney(p.collectedAmount),
+        outstandingAmount: roundMoney(p.outstandingAmount),
+      },
       pagination: {
         total,
         page,
@@ -136,9 +278,18 @@ const getSaleById = async (req, res, next) => {
       return sendError(res, 'Invalid sale ID format', 400);
     }
 
+    const isAdmin = req.user?.role === 'admin';
     const sale = await Sale.findById(id)
+      .select(isAdmin ? '' : '-totalCogs -totalGrossProfit -hasUnverifiedCost')
       .populate('soldBy', 'fullName email role')
-      .populate('items.product', 'productName sku unit sellingPrice purchasePrice stockQuantity image status')
+      .populate('cancelledBy', 'fullName')
+      .populate('paymentHistory.recordedBy', 'fullName')
+      .populate(
+        'items.product',
+        isAdmin
+          ? 'productName sku unit sellingPrice purchasePrice stockQuantity image status'
+          : 'productName sku unit sellingPrice stockQuantity status'
+      )
       .lean();
 
     if (!sale) {
@@ -147,13 +298,15 @@ const getSaleById = async (req, res, next) => {
 
     if (
       req.user &&
-      req.user.role !== 'admin' &&
+      !isAdmin &&
       sale.soldBy?._id?.toString() !== req.user._id.toString()
     ) {
       return sendError(res, 'Access denied. You can only view your own sales.', 403);
     }
 
-    return sendSuccess(res, 'Sale invoice details fetched successfully', { sale });
+    return sendSuccess(res, 'Sale invoice details fetched successfully', {
+      sale: sanitizeSaleForRole(sale, isAdmin),
+    });
   } catch (error) {
     next(error);
   }
@@ -215,10 +368,133 @@ const deleteSale = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Record subsequent payment against a Sale (Admin)
+ * @route   POST /api/sales/:id/payments
+ * @access  Protected (Admin)
+ */
+const recordSalePayment = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const updatedSale = await recordSalePaymentTransaction({
+      saleId: id,
+      payload: req.body,
+      actor: req.user,
+      ipAddress: req.ip || '',
+    });
+
+    return sendSuccess(res, 'Payment recorded successfully', { sale: updatedSale });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Export authorized sales transactions as CSV
+ * @route   GET /api/sales/export
+ * @access  Protected
+ */
+const exportSalesCsv = async (req, res, next) => {
+  try {
+    const isAdmin = req.user?.role === 'admin';
+    const query = buildSaleQuery(req.query, req.user);
+    const sort = buildSort(
+      req.query.sortBy,
+      req.query.sortOrder,
+      ['saleDate', 'totalAmount', 'invoiceNumber', 'createdAt'],
+      { saleDate: -1, _id: -1 }
+    );
+
+    const sales = await Sale.find(query)
+      .select(isAdmin ? '' : '-totalCogs -totalGrossProfit -hasUnverifiedCost')
+      .populate('soldBy', 'fullName')
+      .sort(sort)
+      .limit(1000)
+      .lean();
+
+    const headers = isAdmin
+      ? [
+          'Invoice Number',
+          'Sale Date',
+          'Customer Name',
+          'Customer Phone',
+          'Staff',
+          'Items',
+          'Net Sales (INR)',
+          'Tax (INR)',
+          'Total Payable (INR)',
+          'Paid Amount (INR)',
+          'Gross Profit (INR)',
+          'Payment Method',
+          'Payment Status',
+          'Status',
+        ]
+      : [
+          'Invoice Number',
+          'Sale Date',
+          'Customer Name',
+          'Customer Phone',
+          'Items',
+          'Net Sales (INR)',
+          'Tax (INR)',
+          'Total Payable (INR)',
+          'Paid Amount (INR)',
+          'Payment Method',
+          'Payment Status',
+          'Status',
+        ];
+
+    const rows = sales.map((s) => {
+      const netSales = Math.max(0, roundMoney((s.grossAmount ?? s.totalAmount) - (s.discountAmount || 0)));
+      const paid =
+        s.paidAmount !== undefined && s.paidAmount !== null
+          ? roundMoney(s.paidAmount).toFixed(2)
+          : s.paymentStatus === 'paid'
+          ? roundMoney(s.totalAmount).toFixed(2)
+          : s.paymentStatus === 'pending'
+          ? '0.00'
+          : 'Unavailable';
+
+      const base = [
+        s.invoiceNumber,
+        s.saleDate ? new Date(s.saleDate).toISOString() : '',
+        s.customerName || 'Walk-in',
+        s.customerPhone || '',
+      ];
+      if (isAdmin) base.push(s.soldBy?.fullName || '');
+      base.push(
+        Array.isArray(s.items) ? s.items.length : 0,
+        netSales.toFixed(2),
+        roundMoney(s.taxAmount || 0).toFixed(2),
+        roundMoney(s.totalAmount).toFixed(2),
+        paid
+      );
+      if (isAdmin) {
+        base.push(
+          s.totalGrossProfit !== null && s.totalGrossProfit !== undefined
+            ? roundMoney(s.totalGrossProfit).toFixed(2)
+            : 'Unavailable'
+        );
+      }
+      base.push(s.paymentMethod || 'cash', s.paymentStatus || 'paid', s.status || 'completed');
+      return base.map(escapeCsvCell).join(',');
+    });
+
+    const csv = [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="inventiq-sales.csv"');
+    return res.status(200).send(csv);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createSale,
   getSales,
+  exportSalesCsv,
   getSaleById,
   updateSale,
+  recordSalePayment,
   deleteSale,
 };

@@ -22,6 +22,12 @@ const saleItemSchema = new mongoose.Schema(
       uppercase: true,
       default: '',
     },
+    unitSnapshot: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+    },
     quantity: {
       type: Number,
       required: [true, 'Quantity is required'],
@@ -156,6 +162,34 @@ const saleSchema = new mongoose.Schema(
       lowercase: true,
       index: true,
     },
+    paidAmount: {
+      type: Number,
+      min: [0, 'Paid amount cannot be negative'],
+      default: undefined,
+    },
+    cashTendered: {
+      type: Number,
+      min: [0, 'Cash tendered cannot be negative'],
+      default: null,
+    },
+    changeDue: {
+      type: Number,
+      min: [0, 'Change due cannot be negative'],
+      default: 0,
+    },
+    paymentHistory: [
+      {
+        amount: { type: Number, required: true, min: 0 },
+        paymentMethod: {
+          type: String,
+          enum: ['cash', 'card', 'upi', 'bank_transfer', 'other'],
+          default: 'cash',
+        },
+        paidAt: { type: Date, default: Date.now },
+        recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        note: { type: String, trim: true, default: '' },
+      },
+    ],
     status: {
       type: String,
       enum: ['completed', 'cancelled'],
@@ -189,6 +223,7 @@ const saleSchema = new mongoose.Schema(
 );
 
 saleSchema.index({ status: 1, saleDate: -1 });
+saleSchema.index({ soldBy: 1, saleDate: -1 });
 
 const Sale = mongoose.models.Sale || mongoose.model('Sale', saleSchema);
 module.exports = Sale;
