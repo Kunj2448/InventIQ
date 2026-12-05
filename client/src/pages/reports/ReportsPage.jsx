@@ -10,6 +10,7 @@ import {
   Tooltip,
 } from 'recharts';
 import { DataTable } from '@/components/common/DataTable';
+import { Pagination } from '@/components/common/Pagination';
 import { ErrorCard } from '@/components/common/ErrorCard';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/FormControls';
@@ -65,6 +66,8 @@ export function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 25, totalCount: 0, totalPages: 1 });
 
   const abortRef = useRef(null);
 
@@ -94,6 +97,8 @@ export function ReportsPage() {
         endDate: datePreset === 'custom' ? endDate : undefined,
         category: categoryFilter,
         supplier: supplierFilter,
+        page,
+        limit: 25,
       };
 
       let res;
@@ -109,6 +114,11 @@ export function ReportsPage() {
       if (res?.success && res.data) {
         setReportData(res.data.report || []);
         setSummaryData(res.data.summary || null);
+        if (res.data.pagination) {
+          setPagination(res.data.pagination);
+        } else {
+          setPagination({ page: 1, limit: 25, totalCount: (res.data.report || []).length, totalPages: 1 });
+        }
       } else {
         throw new Error(res?.message || 'Failed to generate report');
       }
@@ -120,11 +130,15 @@ export function ReportsPage() {
         setLoading(false);
       }
     }
-  }, [activeTab, datePreset, startDate, endDate, categoryFilter, supplierFilter]);
+  }, [activeTab, datePreset, startDate, endDate, categoryFilter, supplierFilter, page]);
 
   useEffect(() => {
     loadDependencies();
   }, [loadDependencies]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, datePreset, startDate, endDate, categoryFilter, supplierFilter]);
 
   useEffect(() => {
     fetchReport();
@@ -481,6 +495,16 @@ export function ReportsPage() {
             emptyTitle="No report records"
             emptyDescription="Adjust your date range or filters to generate report rows."
           />
+
+          {pagination.totalPages > 1 && (
+            <Pagination
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              totalCount={pagination.totalCount}
+              limit={pagination.limit}
+              onPageChange={setPage}
+            />
+          )}
         </div>
       </div>
     </div>

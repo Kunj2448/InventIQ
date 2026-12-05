@@ -4,7 +4,7 @@ const Product = require('../models/Product');
 const Supplier = require('../models/Supplier');
 const Category = require('../models/Category');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
-const { escapeCsvCell } = require('../middleware/securityMiddleware');
+const { escapeCsvCell, parsePagination } = require('../middleware/securityMiddleware');
 const { generateXlsxBuffer } = require('../utils/xlsxExport');
 const {
   getDatePartsInTimeZone,
@@ -81,6 +81,7 @@ const getDateRangeFilter = (preset, startDate, endDate, dateField = 'createdAt',
 const getSalesReport = async (req, res, next) => {
   try {
     const { datePreset, startDate, endDate, paymentMethod, paymentStatus } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
 
     const query = {
       ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
@@ -98,7 +99,9 @@ const getSalesReport = async (req, res, next) => {
       Sale.find(query)
         .populate('soldBy', 'fullName email role')
         .populate('items.product', 'productName sku status')
-        .sort({ saleDate: -1 })
+        .sort({ saleDate: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
         .lean(),
       Sale.aggregate([
         { $match: query },
@@ -128,10 +131,11 @@ const getSalesReport = async (req, res, next) => {
     const totalRevenue = roundMoney(agg.totalRevenue);
     const averageOrderValue =
       agg.totalSalesCount > 0 ? roundMoney(totalRevenue / agg.totalSalesCount) : 0;
+    const totalCount = agg.totalSalesCount;
 
     return sendSuccess(res, 'Sales report generated successfully', {
       summary: {
-        totalSalesCount: agg.totalSalesCount,
+        totalSalesCount: totalCount,
         totalRevenue,
         totalGrossSales: roundMoney(agg.totalGrossSales),
         totalDiscounts: roundMoney(agg.totalDiscounts),
@@ -140,6 +144,12 @@ const getSalesReport = async (req, res, next) => {
         averageOrderValue,
       },
       report: sales,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages: Math.max(1, Math.ceil(totalCount / limit)),
+      },
     });
   } catch (error) {
     next(error);
@@ -154,6 +164,8 @@ const getSalesReport = async (req, res, next) => {
 const getPurchaseReport = async (req, res, next) => {
   try {
     const { datePreset, startDate, endDate, supplier, paymentStatus } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
+    const mongoose = require('mongoose');
 
     const query = {
       ...getDateRangeFilter(datePreset, startDate, endDate, 'purchaseDate'),
@@ -161,38 +173,54 @@ const getPurchaseReport = async (req, res, next) => {
     };
 
     if (supplier && supplier !== 'all' && supplier.match(/^[0-9a-fA-F]{24}$/)) {
-      query.supplier = supplier;
+      query.supplier = new mongoose.Types.ObjectId(supplier);
     }
     if (paymentStatus && paymentStatus !== 'all') {
       query.paymentStatus = paymentStatus;
     }
 
-    const purchases = await Purchase.find(query)
-      .populate('supplier', 'supplierName contactPerson phone email')
-      .populate('purchasedBy', 'fullName email role')
-      .populate('items.product', 'productName sku status')
-      .sort({ purchaseDate: -1 })
-      .lean();
+    const [purchases, aggResult] = await Promise.all([
+      Purchase.find(query)
+        .populate('supplier', 'supplierName contactPerson phone email')
+        .populate('purchasedBy', 'fullName email role')
+        .populate('items.product', 'productName sku status')
+        .sort({ purchaseDate: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Purchase.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: null,
+            totalPurchasesCount: { $sum: 1 },
+            totalExpenditure: { $sum: { $ifNull: ['$totalAmount', 0] } },
+            totalItemsPurchased: { $sum: { $sum: '$items.quantity' } },
+          },
+        },
+      ]),
+    ]);
 
-    let totalExpenditure = 0;
-    let totalItemsPurchased = 0;
-
-    purchases.forEach((p) => {
-      totalExpenditure = sumMoney([totalExpenditure, p.totalAmount || 0]);
-      if (p.items) {
-        p.items.forEach((item) => {
-          totalItemsPurchased += item.quantity || 0;
-        });
-      }
-    });
+    const agg = aggResult[0] || {
+      totalPurchasesCount: 0,
+      totalExpenditure: 0,
+      totalItemsPurchased: 0,
+    };
+    const totalCount = agg.totalPurchasesCount;
 
     return sendSuccess(res, 'Purchase report generated successfully', {
       summary: {
-        totalPurchasesCount: purchases.length,
-        totalExpenditure,
-        totalItemsPurchased,
+        totalPurchasesCount: totalCount,
+        totalExpenditure: roundMoney(agg.totalExpenditure),
+        totalItemsPurchased: agg.totalItemsPurchased,
       },
       report: purchases,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages: Math.max(1, Math.ceil(totalCount / limit)),
+      },
     });
   } catch (error) {
     next(error);
@@ -255,6 +283,10 @@ const getInventoryReport = async (req, res, next) => {
       filteredProducts = filteredProducts.filter((p) => p.stockStatus === stockStatus);
     }
 
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
+    const totalCount = filteredProducts.length;
+    const pagedProducts = filteredProducts.slice(skip, skip + limit);
+
     return sendSuccess(res, 'Inventory report generated successfully', {
       summary: {
         totalProductsCount: products.length,
@@ -263,7 +295,13 @@ const getInventoryReport = async (req, res, next) => {
         lowStockCount,
         outOfStockCount,
       },
-      report: filteredProducts,
+      report: pagedProducts,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages: Math.max(1, Math.ceil(totalCount / limit)),
+      },
     });
   } catch (error) {
     next(error);
@@ -365,6 +403,11 @@ const getProfitReport = async (req, res, next) => {
       ? null
       : calculateGrossMarginPct(grossProfit, totalNetSalesExclTax);
 
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
+    const allMargins = Object.values(productMargins);
+    const totalCount = allMargins.length;
+    const pagedMargins = allMargins.slice(skip, skip + limit);
+
     return sendSuccess(res, 'Profit & Loss report generated successfully', {
       summary: {
         totalRevenue,
@@ -377,7 +420,13 @@ const getProfitReport = async (req, res, next) => {
         verifiedCostOfGoodsSold: totalCostOfGoodsSold,
         verifiedRevenue,
       },
-      report: Object.values(productMargins),
+      report: pagedMargins,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages: Math.max(1, Math.ceil(totalCount / limit)),
+      },
     });
   } catch (error) {
     next(error);
@@ -455,6 +504,10 @@ const getProductPerformanceReport = async (req, res, next) => {
 
     const report = Object.values(productMap).sort((a, b) => b.unitsSold - a.unitsSold);
 
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
+    const totalCount = report.length;
+    const pagedReport = report.slice(skip, skip + limit);
+
     const bestSellers = report.slice(0, 5);
     const slowMoving = report.slice(-5).reverse();
 
@@ -464,7 +517,13 @@ const getProductPerformanceReport = async (req, res, next) => {
         bestSellers,
         slowMoving,
       },
-      report,
+      report: pagedReport,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages: Math.max(1, Math.ceil(totalCount / limit)),
+      },
     });
   } catch (error) {
     next(error);
@@ -526,12 +585,22 @@ const getSupplierReport = async (req, res, next) => {
       };
     });
 
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
+    const totalCount = report.length;
+    const pagedSuppliers = report.slice(skip, skip + limit);
+
     return sendSuccess(res, 'Supplier report generated successfully', {
       summary: {
         totalSuppliersCount: suppliers.length,
         totalExpenditureAcrossSuppliers,
       },
-      report,
+      report: pagedSuppliers,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages: Math.max(1, Math.ceil(totalCount / limit)),
+      },
     });
   } catch (error) {
     next(error);
@@ -735,7 +804,10 @@ const exportReport = async (req, res, next) => {
       });
     }
 
+    const isTruncated = rows.length > MAX_EXPORT_ROWS;
     const boundedRows = rows.slice(0, MAX_EXPORT_ROWS);
+    res.setHeader('X-Export-Limit', String(MAX_EXPORT_ROWS));
+    res.setHeader('X-Export-Truncated', isTruncated ? 'true' : 'false');
     const isExcel = format === 'excel' || format === 'xlsx';
     if (isExcel) {
       const buffer = generateXlsxBuffer({

@@ -1,0 +1,59 @@
+name: InventIQ CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install dependencies (npm ci)
+        run: npm run install:all
+
+      - name: Start isolated MongoDB 8.0 replica set
+        uses: supercharge/mongodb-github-action@1.12.0
+        with:
+          mongodb-version: '8.0'
+          mongodb-replica-set: rs0
+          mongodb-port: 27018
+
+      - name: Run backend integration & security tests
+        env:
+          NODE_ENV: test
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27018/inventiq_test?replicaSet=rs0
+          JWT_SECRET: ci_only_test_jwt_secret_minimum_32_characters
+          CLIENT_URL: https://app.inventiq.test
+        run: npm --prefix server test
+
+      - name: Run frontend unit & component tests
+        run: npm --prefix client test
+
+      - name: Run production dependency security audits
+        run: npm run audit:prod
+
+      - name: Build production React bundle
+        env:
+          VITE_API_BASE_URL: /api
+        run: npm run build
+
+      - name: Verify production build artifacts
+        run: |
+          test -f client/dist/index.html
+          test -d client/dist/assets

@@ -1,13 +1,30 @@
 {
   "name": "inventiq",
-  "version": "1.0.0",
-  "description": "InventIQ - Smart Inventory Management System",
+  "version": "2.0.0",
+  "description": "InventIQ 2.0 - Smart Inventory Management and Business Analytics System",
+  "engines": {
+    "node": ">=22.0.0 <23.0.0",
+    "npm": ">=10.0.0"
+  },
   "scripts": {
+    "install:all": "npm --prefix server ci && npm --prefix client ci",
     "dev": "npx concurrently -n server,client -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
     "build:client": "npm --prefix client run build",
+    "start": "npm --prefix server start",
     "start:server": "npm --prefix server start",
-    "test:server": "npm --prefix server test"
+    "test": "npm --prefix server test && npm --prefix client test",
+    "test:server": "npm --prefix server test",
+    "test:client": "npm --prefix client test",
+    "audit:prod": "npm --prefix server audit --omit=dev && npm --prefix client audit --omit=dev",
+    "db:init": "node server/src/scripts/initProductionDb.js",
+    "db:seed:admin": "npm --prefix server run seed:admin"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "lighthouse": "^13.7.0"
   }
 }

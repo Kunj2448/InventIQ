@@ -1,3 +1,6 @@
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -16,13 +19,8 @@ function createApp(envConfig) {
   const isProduction = Boolean(envConfig?.isProduction);
   const allowedOrigins = envConfig?.allowedOrigins || [];
 
-  // Configure reverse-proxy trust safely (1 hop in production when behind TLS reverse proxy)
-  if (isProduction) {
-    const proxyHops = Number(process.env.TRUST_PROXY_HOPS);
-    app.set('trust proxy', Number.isFinite(proxyHops) && proxyHops >= 0 ? proxyHops : 1);
-  } else {
-    app.set('trust proxy', false);
-  }
+  // Configure reverse-proxy trust safely from validated envConfig
+  app.set('trust proxy', isProduction ? envConfig.trustProxyHops ?? 1 : false);
 
   // Production-hardened security headers
   app.use(
@@ -74,6 +72,7 @@ function createApp(envConfig) {
       'Idempotency-Key',
       'X-CSRF-Token',
     ],
+    exposedHeaders: ['X-Export-Limit', 'X-Export-Truncated'],
     credentials: true,
   };
   app.use(cors(corsOptions));
@@ -110,35 +109,92 @@ function createApp(envConfig) {
   // CSRF & Origin protection for cookie-authenticated mutations
   app.use('/api', createCsrfMiddleware(allowedOrigins));
 
-  // HTTP request logger (disabled in tests; never logs headers/tokens/bodies)
-  if (process.env.NODE_ENV !== 'test') {
-    app.use((req, res, next) => {
-      console.log(`[HTTP] ${new Date().toISOString()} | ${req.method} ${req.originalUrl}`);
-      next();
-    });
-  }
-
-  // Root ping endpoint
-  app.get('/', (req, res) => {
-    res.json({
-      name: 'InventIQ API Engine',
-      version: '1.0.0',
-      status: 'Active',
-      healthCheck: '/api/health',
-    });
+  // Structured request ID + HTTP access logger (disabled in tests; never logs headers/tokens/bodies)
+  app.use((req, res, next) => {
+    const requestId = crypto.randomUUID();
+    req.requestId = requestId;
+    res.setHeader('X-Request-Id', requestId);
+    if (process.env.NODE_ENV !== 'test') {
+      const start = process.hrtime.bigint();
+      res.on('finish', () => {
+        const durationMs = Number((Number(process.hrtime.bigint() - start) / 1e6).toFixed(1));
+        if (isProduction) {
+          console.log(
+            JSON.stringify({
+              level: res.statusCode >= 500 ? 'error' : 'info',
+              requestId,
+              method: req.method,
+              path: req.path,
+              status: res.statusCode,
+              durationMs,
+            })
+          );
+        } else {
+          console.log(
+            `[HTTP] ${new Date().toISOString()} | ${requestId.slice(0, 8)} | ${req.method} ${req.path} -> ${res.statusCode} (${durationMs}ms)`
+          );
+        }
+      });
+    }
+    next();
   });
 
   // Mount Central API Routes
   app.use('/api', apiRoutes);
 
-  // 404 Handler
-  app.use((req, res) => {
+  // Unknown API routes always return JSON 404 (never fall through to SPA HTML)
+  app.use('/api', (req, res) => {
     res.status(404).json({
       success: false,
-      message: `Route not found: ${req.method} ${req.originalUrl}`,
+      message: `API route not found: ${req.method} ${req.originalUrl}`,
       data: null,
     });
   });
+
+  // Serve compiled React SPA in production (same-origin architecture)
+  const clientDistPath = path.resolve(__dirname, '../../client/dist');
+  const indexHtmlPath = path.join(clientDistPath, 'index.html');
+  if (isProduction && fs.existsSync(indexHtmlPath)) {
+    app.use(
+      '/assets',
+      express.static(path.join(clientDistPath, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+        dotfiles: 'deny',
+      })
+    );
+    app.use(
+      express.static(clientDistPath, {
+        index: false,
+        dotfiles: 'deny',
+        maxAge: '1h',
+      })
+    );
+    // Express 5 catch-all route for React Router deep links
+    app.get('/{*splat}', (req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.sendFile(indexHtmlPath);
+    });
+  } else {
+    // Root ping endpoint in development/test when frontend is served by Vite
+    app.get('/', (req, res) => {
+      res.json({
+        name: 'InventIQ API Engine',
+        version: '1.0.0',
+        status: 'Active',
+        healthCheck: '/api/health',
+      });
+    });
+
+    // 404 Handler
+    app.use((req, res) => {
+      res.status(404).json({
+        success: false,
+        message: `Route not found: ${req.method} ${req.originalUrl}`,
+        data: null,
+      });
+    });
+  }
 
   // Centralized Error Handler
   app.use(errorMiddleware);

@@ -70,6 +70,23 @@ function loadEnvConfig() {
     throw new Error('CLIENT_URL or ALLOWED_ORIGINS must be configured in production.');
   }
 
+  if (isProduction && allowedOrigins.some((o) => o === '*')) {
+    throw new Error('Wildcard (*) origins are not permitted in production.');
+  }
+
+  if (isProduction && process.env.ALLOW_DEMO_SEED === 'true') {
+    throw new Error('ALLOW_DEMO_SEED cannot be enabled in production.');
+  }
+
+  let trustProxyHops = false;
+  if (isProduction) {
+    const rawHops = process.env.TRUST_PROXY_HOPS !== undefined ? Number(process.env.TRUST_PROXY_HOPS) : 1;
+    if (!Number.isInteger(rawHops) || rawHops < 0 || rawHops > 5) {
+      throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 5.');
+    }
+    trustProxyHops = rawHops;
+  }
+
   return {
     nodeEnv,
     isProduction,
@@ -77,8 +94,9 @@ function loadEnvConfig() {
     port,
     mongoUri: mongoUri.trim(),
     jwtSecret: jwtSecret.trim(),
-    jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+    jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
     allowedOrigins,
+    trustProxyHops,
     allowDemoSeed: !isProduction && process.env.ALLOW_DEMO_SEED === 'true',
   };
 }
