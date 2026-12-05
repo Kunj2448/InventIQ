@@ -78,7 +78,7 @@ const getLowStockAlerts = async (req, res, next) => {
     })
       .select(isAdmin ? '' : '-purchasePrice')
       .populate('category', 'categoryName')
-      .populate('supplier', 'supplierName contactPerson phone email')
+      .populate('supplier', isAdmin ? 'supplierName contactPerson phone email' : 'supplierName')
       .sort({ stockQuantity: 1, _id: 1 })
       .lean();
 

@@ -49,9 +49,21 @@ export const formatDateTime = (dateInput, timeZone = 'Asia/Kolkata') => {
   }).format(d);
 };
 
+export const pluralize = (count, singular, plural = `${singular}s`) => {
+  const num = Number(count);
+  return Math.abs(num) === 1 ? singular : plural;
+};
+
+export const formatCount = (count, singular, plural = `${singular}s`) => {
+  const num = Number(count || 0);
+  return `${num.toLocaleString('en-IN')} ${pluralize(num, singular, plural)}`;
+};
+
 export default {
   formatCurrency,
   formatPercentage,
   formatDate,
   formatDateTime,
+  pluralize,
+  formatCount,
 };

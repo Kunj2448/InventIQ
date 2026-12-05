@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency, formatCount } from '@/utils/formatters';
 
 /**
  * InventoryHealthCard
@@ -80,7 +80,7 @@ export function InventoryHealthCard({
             <div>
               <p className="text-xs text-muted-foreground">Current Stock Cost Value</p>
               <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
-                Retail: {formatCurrency(financial.inventoryRetailValue, true, currency)} · {total} SKUs
+                Retail: {formatCurrency(financial.inventoryRetailValue, true, currency)} · {formatCount(total, 'SKU')}
               </p>
             </div>
             <p className="text-lg font-bold text-foreground tabular-nums">

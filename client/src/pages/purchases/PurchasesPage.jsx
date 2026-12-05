@@ -322,7 +322,10 @@ export function PurchasesPage() {
           },
         ];
         if (row.status === 'completed') {
-          if (row.paymentStatus !== 'paid') {
+          const isUnverifiedLegacyPartial =
+            row.paymentStatus === 'partial' &&
+            (row.paidAmount === null || row.paidAmount === undefined);
+          if (row.paymentStatus !== 'paid' && !isUnverifiedLegacyPartial) {
             items.push({
               label: 'Record Payment',
               icon: Wallet,
@@ -389,14 +392,14 @@ export function PurchasesPage() {
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                Paid:{' '}
+                Verified Paid:{' '}
                 <strong className="text-[var(--iq-success)] font-semibold">
                   {formatCurrency(summary.verifiedPaidAmount, false)}
                 </strong>
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                Outstanding:{' '}
+                Verified Outstanding:{' '}
                 <strong className="text-[var(--iq-warning)] font-semibold">
                   {formatCurrency(summary.verifiedOutstandingAmount, false)}
                 </strong>
@@ -405,7 +408,7 @@ export function PurchasesPage() {
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="text-[var(--iq-warning)] font-medium">
-                    Unverified Legacy Partial:{' '}
+                    Purchase Value with Unverified Payments:{' '}
                     <strong className="font-semibold">
                       {formatCurrency(summary.unverifiedPartialAmount || 0, false)}
                     </strong>{' '}

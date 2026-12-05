@@ -11,6 +11,7 @@ export function ReceiptModal({ isOpen, onClose, sale: providedSale, saleId }) {
   const [biz, setBiz] = useState(null);
   const [invSettings, setInvSettings] = useState(null);
   const [fetchedSale, setFetchedSale] = useState(null);
+  const [fetchError, setFetchError] = useState('');
   const [printFormat, setPrintFormat] = useState('thermal');
 
   const sale = providedSale || fetchedSale;
@@ -31,19 +32,45 @@ export function ReceiptModal({ isOpen, onClose, sale: providedSale, saleId }) {
   useEffect(() => {
     if (!isOpen || providedSale || !saleId) {
       setFetchedSale(null);
+      setFetchError('');
       return;
     }
+    setFetchError('');
     saleService
       .getSaleById(saleId)
       .then((res) => {
         if (res?.success && res.data?.sale) {
           setFetchedSale(res.data.sale);
+        } else {
+          setFetchError('Unable to load receipt details.');
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        setFetchError(err?.response?.data?.message || 'Unable to load receipt details.');
+      });
   }, [isOpen, providedSale, saleId]);
 
-  if (!isOpen || !sale) return null;
+  if (!isOpen) return null;
+
+  if (!sale) {
+    if (!fetchError) return null;
+    return (
+      <Dialog
+        isOpen={isOpen}
+        onClose={onClose}
+        size="sm"
+        title="Receipt Preview"
+        description="Unable to load receipt"
+        footer={
+          <Button type="button" variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        }
+      >
+        <p className="text-sm text-destructive">{fetchError}</p>
+      </Dialog>
+    );
+  }
 
   const paid =
     sale.paidAmount !== undefined && sale.paidAmount !== null
@@ -89,21 +116,24 @@ export function ReceiptModal({ isOpen, onClose, sale: providedSale, saleId }) {
       </div>
 
       <style>{`
+        @page {
+          size: ${isA4 ? 'A4 portrait' : '80mm auto'};
+          margin: ${isA4 ? '12mm' : '4mm'};
+        }
         @media print {
           body * { visibility: hidden !important; }
           #inventiq-printable-receipt, #inventiq-printable-receipt * { visibility: visible !important; }
           #inventiq-printable-receipt {
-            position: fixed;
+            position: absolute;
             left: 0;
             top: 0;
-            width: ${isA4 ? '190mm' : '80mm'};
+            width: ${isA4 ? '186mm' : '72mm'};
             max-width: none !important;
-            padding: ${isA4 ? '12mm' : '5mm'};
+            padding: ${isA4 ? '8mm' : '3mm'};
             border: none !important;
             box-shadow: none !important;
             background: #ffffff !important;
             color: #000000 !important;
-            page-break-inside: avoid;
           }
         }
       `}</style>
@@ -115,21 +145,29 @@ export function ReceiptModal({ isOpen, onClose, sale: providedSale, saleId }) {
           isA4 ? 'max-w-[640px] p-6 text-xs font-sans' : 'max-w-[330px] p-4 text-xs font-mono'
         }`}
       >
-        <div className="text-center border-b border-dashed border-neutral-300 pb-3 space-y-0.5">
-          <p className="text-sm font-bold uppercase tracking-wide text-black">
-            {biz?.businessName || 'InventIQ Retail'}
-          </p>
-          {biz?.address && <p className="text-[11px] text-neutral-600">{biz.address}</p>}
-          {(biz?.city || biz?.state) && (
-            <p className="text-[11px] text-neutral-600">
-              {[biz.city, biz.state, biz.postalCode].filter(Boolean).join(', ')}
+        {invSettings?.showLogoOnInvoice !== false ? (
+          <div className="text-center border-b border-dashed border-neutral-300 pb-3 space-y-0.5">
+            <p className="text-sm font-bold uppercase tracking-wide text-black">
+              {biz?.businessName || 'InventIQ Retail'}
             </p>
-          )}
-          {biz?.phone && <p className="text-[11px] text-neutral-600">Tel: {biz.phone}</p>}
-          <p className="text-[10px] uppercase tracking-wider text-neutral-500 pt-1">
-            Sales Receipt
-          </p>
-        </div>
+            {biz?.address && <p className="text-[11px] text-neutral-600">{biz.address}</p>}
+            {(biz?.city || biz?.state) && (
+              <p className="text-[11px] text-neutral-600">
+                {[biz.city, biz.state, biz.postalCode].filter(Boolean).join(', ')}
+              </p>
+            )}
+            {biz?.phone && <p className="text-[11px] text-neutral-600">Tel: {biz.phone}</p>}
+            <p className="text-[10px] uppercase tracking-wider text-neutral-500 pt-1">
+              Sales Receipt
+            </p>
+          </div>
+        ) : (
+          <div className="text-center border-b border-dashed border-neutral-300 pb-2">
+            <p className="text-[10px] uppercase tracking-wider text-neutral-500">
+              Sales Receipt
+            </p>
+          </div>
+        )}
 
         <div className="space-y-1 text-[11px] border-b border-dashed border-neutral-300 pb-2.5">
           <div className="flex justify-between gap-2">

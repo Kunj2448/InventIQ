@@ -229,8 +229,9 @@ export function SettingsPage() {
       setPwError('Current password is required.');
       return;
     }
-    if (!pwForm.newPassword || pwForm.newPassword.length < 6) {
-      setPwError('New password must be at least 6 characters.');
+    const minLen = Number(security.minPasswordLength) || 8;
+    if (!pwForm.newPassword || pwForm.newPassword.length < minLen) {
+      setPwError(`New password must be at least ${minLen} characters.`);
       return;
     }
     if (pwForm.newPassword !== pwForm.confirmPassword) {
@@ -476,7 +477,7 @@ export function SettingsPage() {
                     ]}
                   />
                   <Select
-                    label="Default Table Page Size"
+                    label="Default Table Page Size (Saved Setting)"
                     value={String(prefs.pageSize)}
                     onChange={(e) => setPrefs((p) => ({ ...p, pageSize: Number(e.target.value) }))}
                     options={[

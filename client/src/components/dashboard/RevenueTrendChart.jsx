@@ -17,7 +17,7 @@ import {
   CHART_TOOLTIP_STYLE,
 } from '@/lib/chartTheme';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency, formatCount } from '@/utils/formatters';
 
 /**
  * RevenueTrendChart
@@ -64,7 +64,7 @@ export function RevenueTrendChart({
 
   const formatVal = (val, isCurrency = true) => {
     if (val === null || val === undefined) return 'Unavailable';
-    return isCurrency ? formatCurrency(val, true, currency) : `${Number(val).toLocaleString()} orders`;
+    return isCurrency ? formatCurrency(val, true, currency) : formatCount(val, 'order');
   };
 
   const renderChart = () => {

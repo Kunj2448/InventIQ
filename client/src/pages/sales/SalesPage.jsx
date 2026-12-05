@@ -27,7 +27,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import saleService from '@/services/saleService';
-import { formatCurrency, formatDate } from '@/utils/formatters';
+import { formatCurrency, formatDate, formatCount } from '@/utils/formatters';
 
 export function SalesPage() {
   const { isAdmin } = useAuth();
@@ -320,7 +320,10 @@ export function SalesPage() {
           },
         ];
         if (isAdmin && row.status === 'completed') {
-          if (row.paymentStatus !== 'paid') {
+          const isUnverifiedLegacyPartial =
+            row.paymentStatus === 'partial' &&
+            (row.paidAmount === null || row.paidAmount === undefined);
+          if (row.paymentStatus !== 'paid' && !isUnverifiedLegacyPartial) {
             items.push({
               label: 'Record Payment',
               icon: Wallet,
@@ -381,7 +384,7 @@ export function SalesPage() {
                 <strong className="text-foreground font-semibold">
                   {formatCurrency(summary.todaySalesAmount, false)}
                 </strong>{' '}
-                ({summary.todaySalesCount} orders)
+                ({formatCount(summary.todaySalesCount, 'order')})
               </span>
               <span aria-hidden="true">·</span>
               <span>

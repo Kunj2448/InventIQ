@@ -33,7 +33,7 @@ import { useToast } from '@/context/ToastContext';
 import productService from '@/services/productService';
 import categoryService from '@/services/categoryService';
 import saleService from '@/services/saleService';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency, pluralize } from '@/utils/formatters';
 import { calculateCartTotals, createIdempotencyKey, roundMoney } from '@/utils/money';
 
 const CART_STORAGE_KEY = 'inventiq_pos_cart_v2';
@@ -375,12 +375,20 @@ export function POSPage() {
         setCashTendered('');
         setNotes('');
         idempotencyKeyRef.current = createIdempotencyKey();
-        showToast({
-          title: 'Sale completed',
-          message: `Invoice ${created.invoiceNumber} recorded.`,
-          variant: 'success',
-        });
-        fetchProducts();
+        try {
+          showToast({
+            title: 'Sale completed',
+            message: `Invoice ${created.invoiceNumber} recorded.`,
+            variant: 'success',
+          });
+        } catch (toastErr) {
+          console.error('Non-fatal toast error after sale commit:', toastErr);
+        }
+        try {
+          await fetchProducts();
+        } catch (refreshErr) {
+          console.error('Non-fatal product refresh error after sale commit:', refreshErr);
+        }
       }
     } catch (err) {
       setCheckoutError(err?.response?.data?.message || err?.message || 'Failed to complete sale.');
@@ -907,7 +915,7 @@ export function POSPage() {
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-border px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_-2px_10px_rgba(0,0,0,0.08)]">
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground tabular-nums">
-            {cart.length} {cart.length === 1 ? 'item' : 'items'} ({totalUnits} units)
+            {cart.length} {pluralize(cart.length, 'item')} ({totalUnits} {pluralize(totalUnits, 'unit')})
           </p>
           <p className="text-base font-bold text-foreground tabular-nums">
             {formatCurrency(totals.totalAmount)}

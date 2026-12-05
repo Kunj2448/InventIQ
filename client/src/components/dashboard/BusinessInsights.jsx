@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Lightbulb, AlertTriangle, TrendingUp, Wallet, CheckCircle2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency, formatCount } from '@/utils/formatters';
 
 /**
  * BusinessInsights
@@ -41,7 +41,7 @@ export function BusinessInsights({ data, isAdmin = false, currency = 'INR' }) {
           tone: 'success',
           icon: TrendingUp,
           title: `Sales revenue is up ${op.salesGrowthPct}% vs previous period`,
-          detail: `${op.periodSalesCount || 0} orders totaling ${formatCurrency(
+          detail: `${formatCount(op.periodSalesCount, 'order')} totaling ${formatCurrency(
             op.periodSalesRevenue,
             true,
             currency

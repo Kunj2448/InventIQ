@@ -265,7 +265,7 @@ export function DropdownMenu({ trigger, items = [], align = 'right', className }
                 }}
                 className={cn(
                   'w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] rounded-[4px] text-left transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:bg-surface-hover',
-                  item.destructive
+                  item.destructive || item.danger
                     ? 'text-destructive hover:bg-[var(--iq-destructive-bg)]'
                     : 'text-foreground hover:bg-surface-hover'
                 )}

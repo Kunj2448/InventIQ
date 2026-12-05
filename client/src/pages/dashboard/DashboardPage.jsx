@@ -19,7 +19,7 @@ import { CategoryPerformanceChart } from '@/components/dashboard/CategoryPerform
 import { BusinessInsights } from '@/components/dashboard/BusinessInsights';
 import { RecentTransactionsCard } from '@/components/dashboard/RecentTransactionsCard';
 import { ActivityFeedCard } from '@/components/dashboard/ActivityFeedCard';
-import { formatCurrency, formatPercentage, formatDateTime } from '@/utils/formatters';
+import { formatCurrency, formatPercentage, formatDateTime, formatCount } from '@/utils/formatters';
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -128,7 +128,7 @@ export function DashboardPage() {
                     <MetricDisplay
                       size="hero"
                       label="Net Sales (Excl. Tax)"
-                      meta={`${op.periodSalesCount || 0} invoices`}
+                      meta={formatCount(op.periodSalesCount, 'invoice')}
                       value={formatCurrency(fin.periodNetSalesExclTax, true, currency)}
                       deltaPct={op.salesGrowthPct}
                       deltaLabel={`Payable: ${formatCurrency(fin.periodTotalPayable, true, currency)}`}
@@ -156,7 +156,7 @@ export function DashboardPage() {
                     <MetricDisplay
                       size="md"
                       label="Amount Collected"
-                      meta={`${op.periodSalesCount || 0} bills`}
+                      meta={formatCount(op.periodSalesCount, 'bill')}
                       value={formatCurrency(fin.periodCollectedAmount, true, currency)}
                       deltaLabel={`Receivables: ${formatCurrency(
                         fin.periodOutstandingAmount,
@@ -173,7 +173,7 @@ export function DashboardPage() {
                     <strong className="text-foreground font-semibold">
                       {formatCurrency(fin.periodPurchasesAmount, true, currency)}
                     </strong>{' '}
-                    ({fin.periodPurchasesCount || 0} receipts)
+                    ({formatCount(fin.periodPurchasesCount, 'receipt')})
                   </span>
                   <span className="text-muted-foreground">
                     Today:{' '}
@@ -298,10 +298,10 @@ export function DashboardPage() {
                     <MetricDisplay
                       size="hero"
                       label="My Period Sales"
-                      meta={`${op.periodSalesCount || 0} bills`}
+                      meta={formatCount(op.periodSalesCount, 'bill')}
                       value={formatCurrency(op.periodSalesRevenue, true, currency)}
                       deltaPct={op.salesGrowthPct}
-                      deltaLabel={`${op.periodUnitsSold || 0} units sold`}
+                      deltaLabel={`${formatCount(op.periodUnitsSold, 'unit')} sold`}
                     />
                   </div>
                   <div className="p-4 sm:p-5">
@@ -309,7 +309,7 @@ export function DashboardPage() {
                       size="md"
                       label="My Sales (Today)"
                       value={formatCurrency(op.todaySalesRevenue, true, currency)}
-                      deltaLabel={`${op.todaySalesCount || 0} completed orders today`}
+                      deltaLabel={`${formatCount(op.todaySalesCount, 'completed order')} today`}
                     />
                   </div>
                   <div className="p-4 sm:p-5">
@@ -317,7 +317,7 @@ export function DashboardPage() {
                       size="md"
                       label="Average Order Value"
                       value={formatCurrency(op.averageOrderValue, true, currency)}
-                      deltaLabel={`Across ${op.periodSalesCount || 0} bills`}
+                      deltaLabel={`Across ${formatCount(op.periodSalesCount, 'bill')}`}
                     />
                   </div>
                 </div>
