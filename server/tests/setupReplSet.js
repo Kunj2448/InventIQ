@@ -65,7 +65,26 @@ async function initiateReplicaSet(directUri) {
 let mongodProc = null;
 let tempDbPath = null;
 
+async function isExternalReplicaSetReady(uri) {
+  let conn;
+  try {
+    conn = await mongoose.createConnection(uri, {
+      serverSelectionTimeoutMS: 2000,
+    }).asPromise();
+    const hello = await conn.db.admin().command({ hello: 1 });
+    return Boolean(hello.isWritablePrimary);
+  } catch {
+    return false;
+  } finally {
+    if (conn) await conn.close().catch(() => {});
+  }
+}
+
 async function setup() {
+  if (process.env.MONGODB_TEST_URI && (await isExternalReplicaSetReady(process.env.MONGODB_TEST_URI))) {
+    return async function teardown() {};
+  }
+
   tempDbPath = fs.mkdtempSync(path.join(os.tmpdir(), 'inventiq-replset-'));
   const mongodBin = resolveMongodBinary();
 
