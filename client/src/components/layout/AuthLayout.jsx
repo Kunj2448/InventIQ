@@ -1,6 +1,5 @@
 import React from 'react';
 import { Outlet } from 'react-router-dom';
-import { Boxes } from 'lucide-react';
 
 export function AuthLayout() {
   return (
@@ -8,8 +7,8 @@ export function AuthLayout() {
       {/* Left Quiet Industrial Branding Column */}
       <div className="hidden lg:flex lg:w-[44%] bg-[var(--iq-sidebar)] border-r border-border p-12 flex-col justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[6px] bg-primary text-primary-foreground">
-            <Boxes className="h-5 w-5" aria-hidden="true" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-[6px] bg-primary text-primary-foreground font-bold text-sm tracking-tight">
+            IQ
           </div>
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-foreground leading-none">
@@ -32,16 +31,16 @@ export function AuthLayout() {
 
           <dl className="grid grid-cols-3 gap-4 pt-6 border-t border-border text-xs">
             <div>
-              <dt className="text-muted-foreground">Point of Sale</dt>
+              <dt className="text-muted-foreground">Counter Billing</dt>
               <dd className="font-semibold text-foreground mt-1">Barcode &amp; Cart</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Inventory</dt>
-              <dd className="font-semibold text-foreground mt-1">ACID Ledger</dd>
+              <dt className="text-muted-foreground">Stock Control</dt>
+              <dd className="font-semibold text-foreground mt-1">Live Stock Levels</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Financials</dt>
-              <dd className="font-semibold text-foreground mt-1">Historical Cost</dd>
+              <dt className="text-muted-foreground">Store Financials</dt>
+              <dd className="font-semibold text-foreground mt-1">Profit &amp; Reports</dd>
             </div>
           </dl>
         </div>

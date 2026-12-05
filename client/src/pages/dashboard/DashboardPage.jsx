@@ -155,15 +155,32 @@ export function DashboardPage() {
                   <div className="p-4 sm:p-5">
                     <MetricDisplay
                       size="md"
-                      label="Collections & Purchases"
+                      label="Amount Collected"
+                      meta={`${op.periodSalesCount || 0} bills`}
                       value={formatCurrency(fin.periodCollectedAmount, true, currency)}
-                      deltaLabel={`Due: ${formatCurrency(
+                      deltaLabel={`Receivables: ${formatCurrency(
                         fin.periodOutstandingAmount,
                         true,
                         currency
-                      )} · Restocked: ${formatCurrency(fin.periodPurchasesAmount, true, currency)}`}
+                      )} · Against period invoices`}
                     />
                   </div>
+                </div>
+
+                <div className="px-4 sm:px-5 py-2.5 border-b border-border bg-muted/20 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                  <span className="text-muted-foreground">
+                    Purchase Expenditure (Period):{' '}
+                    <strong className="text-foreground font-semibold">
+                      {formatCurrency(fin.periodPurchasesAmount, true, currency)}
+                    </strong>{' '}
+                    ({fin.periodPurchasesCount || 0} receipts)
+                  </span>
+                  <span className="text-muted-foreground">
+                    Today:{' '}
+                    <strong className="text-foreground font-semibold">
+                      {formatCurrency(fin.todayPurchasesAmount, true, currency)}
+                    </strong>
+                  </span>
                 </div>
 
                 <div className="flex-1">

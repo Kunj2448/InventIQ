@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { History } from 'lucide-react';
 import { DataTable } from '@/components/common/DataTable';
 import { TableToolbar } from '@/components/common/TableToolbar';
 import { Select } from '@/components/ui/FormControls';
+import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { Badge } from '@/components/ui/Badge';
 import { useDebounce } from '@/hooks/useDebounce';
 import activityLogService from '@/services/activityLogService';
@@ -20,6 +20,42 @@ const MODULE_OPTIONS = [
   { value: 'auth', label: 'Authentication' },
 ];
 
+const ACTION_LABELS = {
+  sale_created: 'Sale Recorded',
+  sale_updated: 'Sale Updated',
+  sale_payment_recorded: 'Sale Payment Recorded',
+  sale_cancelled: 'Sale Cancelled',
+  purchase_created: 'Stock Receipt Recorded',
+  purchase_updated: 'Stock Receipt Updated',
+  purchase_payment_recorded: 'Supplier Payment Recorded',
+  purchase_cancelled: 'Stock Receipt Cancelled',
+  product_created: 'Product Created',
+  product_updated: 'Product Updated',
+  product_archived: 'Product Archived',
+  product_restored: 'Product Restored',
+  product_deleted: 'Product Deleted',
+  category_created: 'Category Created',
+  category_updated: 'Category Updated',
+  supplier_created: 'Supplier Created',
+  supplier_updated: 'Supplier Updated',
+  staff_created: 'Staff Account Created',
+  staff_updated: 'Staff Account Updated',
+  staff_password_reset: 'Staff Password Reset',
+  staff_status_toggled: 'Account Status Changed',
+  settings_updated: 'Settings Updated',
+  login_success: 'Signed In',
+  login_failed: 'Failed Sign-In Attempt',
+  password_changed: 'Password Changed',
+};
+
+function formatHumanAction(action = '') {
+  const key = String(action).toLowerCase();
+  if (ACTION_LABELS[key]) return ACTION_LABELS[key];
+  return String(action || 'Activity')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function ActivityLogsPage() {
   const [logs, setLogs] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0, limit: 15 });
@@ -27,6 +63,8 @@ export function ActivityLogsPage() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [moduleFilter, setModuleFilter] = useState('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
@@ -41,6 +79,8 @@ export function ActivityLogsPage() {
         limit: 15,
         search: debouncedSearch.trim(),
         module: moduleFilter,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
       });
       if (res?.success && res.data) {
         setLogs(res.data.logs || []);
@@ -53,7 +93,7 @@ export function ActivityLogsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, debouncedSearch, moduleFilter]);
+  }, [page, debouncedSearch, moduleFilter, startDate, endDate]);
 
   useEffect(() => {
     fetchLogs();
@@ -92,7 +132,9 @@ export function ActivityLogsPage() {
         key: 'action',
         label: 'Action',
         render: (log) => (
-          <span className="font-mono text-xs text-foreground">{log.action || '—'}</span>
+          <span className="text-[13px] font-medium text-foreground" title={log.action || undefined}>
+            {formatHumanAction(log.action)}
+          </span>
         ),
       },
       {
@@ -125,9 +167,23 @@ export function ActivityLogsPage() {
             setSearch(val);
             setPage(1);
           }}
-          searchPlaceholder="Search activity description or action code..."
+          searchPlaceholder="Search activities"
+          filters={
+            <DateRangePicker
+              startDate={startDate}
+              endDate={endDate}
+              onStartDateChange={(val) => {
+                setStartDate(val);
+                setPage(1);
+              }}
+              onEndDateChange={(val) => {
+                setEndDate(val);
+                setPage(1);
+              }}
+            />
+          }
           actions={
-            <div className="w-44">
+            <div className="w-40">
               <Select
                 aria-label="Filter by module"
                 value={moduleFilter}
@@ -152,7 +208,7 @@ export function ActivityLogsPage() {
           pagination={pagination}
           onPageChange={setPage}
           emptyTitle="No activity logs found"
-          emptyDescription="No audit events match your current search or module filter."
+          emptyDescription="No audit events match your current search, date range, or module filter."
         />
       </section>
     </div>

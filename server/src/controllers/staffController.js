@@ -217,7 +217,33 @@ const updateStaff = async (req, res, next) => {
       return sendError(res, 'Staff user not found', 404);
     }
 
+    if (user.role === 'admin' && user.isActive) {
+      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
+      if (activeAdminCount <= 1) {
+        return sendError(res, 'Cannot deactivate the final active administrator', 400);
+      }
+    }
+
     const { fullName, email, phone, role, employeeId, isActive } = req.body;
+
+    const isSelf = id === req.user._id.toString();
+    if (isSelf && role && role !== user.role) {
+      return sendError(res, 'You cannot change your own administrator role', 400);
+    }
+    if (isSelf && isActive === false) {
+      return sendError(res, 'You cannot deactivate your own admin account', 400);
+    }
+
+    const willDemoteOrDeactivateAdmin =
+      user.role === 'admin' &&
+      user.isActive &&
+      ((role && role !== 'admin') || isActive === false);
+    if (willDemoteOrDeactivateAdmin) {
+      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
+      if (activeAdminCount <= 1) {
+        return sendError(res, 'Cannot deactivate or demote the final active administrator', 400);
+      }
+    }
 
     if (email && email.trim().toLowerCase() !== user.email) {
       const trimmedEmail = email.trim().toLowerCase();
@@ -269,6 +295,13 @@ const resetStaffPassword = async (req, res, next) => {
       return sendError(res, 'Staff user not found', 404);
     }
 
+    if (user.role === 'admin' && user.isActive) {
+      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
+      if (activeAdminCount <= 1) {
+        return sendError(res, 'Cannot deactivate the final active administrator', 400);
+      }
+    }
+
     user.password = newPassword;
     await user.save();
 
@@ -301,6 +334,13 @@ const toggleStaffStatus = async (req, res, next) => {
       return sendError(res, 'Staff user not found', 404);
     }
 
+    if (user.role === 'admin' && user.isActive) {
+      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
+      if (activeAdminCount <= 1) {
+        return sendError(res, 'Cannot deactivate the final active administrator', 400);
+      }
+    }
+
     user.isActive = !user.isActive;
     await user.save();
 
@@ -328,6 +368,18 @@ const deleteStaff = async (req, res, next) => {
 
     if (id === req.user._id.toString()) {
       return sendError(res, 'You cannot delete your own admin account', 400);
+    }
+
+    const targetUser = await User.findById(id);
+    if (!targetUser) {
+      return sendError(res, 'Staff user not found', 404);
+    }
+
+    if (targetUser.role === 'admin' && targetUser.isActive) {
+      const activeAdminCount = await User.countDocuments({ role: 'admin', isActive: true });
+      if (activeAdminCount <= 1) {
+        return sendError(res, 'Cannot remove the final active administrator', 400);
+      }
     }
 
     // Check if staff has completed sales

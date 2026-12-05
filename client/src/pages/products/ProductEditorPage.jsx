@@ -59,6 +59,7 @@ export function ProductEditorPage() {
   const [loadingInitial, setLoadingInitial] = useState(isEdit);
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [saveState, setSaveState] = useState('idle'); // 'idle' | 'saved' | 'error'
   const [serverError, setServerError] = useState('');
   const [errors, setErrors] = useState({});
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
@@ -134,6 +135,7 @@ export function ProductEditorPage() {
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+    if (saveState !== 'idle') setSaveState('idle');
     if (errors[key]) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -184,6 +186,7 @@ export function ProductEditorPage() {
     if (!validate()) return;
 
     setSaving(true);
+    setSaveState('idle');
     setServerError('');
     try {
       const payload = {
@@ -205,13 +208,17 @@ export function ProductEditorPage() {
 
       if (isEdit) {
         await productService.updateProduct(id, payload);
+        setInitialSnapshot(JSON.stringify(form));
+        setSaveState('saved');
         showToast({ title: 'Product updated', message: `${payload.productName} saved.`, variant: 'success' });
       } else {
         await productService.createProduct(payload);
+        setSaveState('saved');
         showToast({ title: 'Product created', message: `${payload.productName} added to catalog.`, variant: 'success' });
       }
       navigate('/products');
     } catch (err) {
+      setSaveState('error');
       setServerError(err?.response?.data?.message || err?.message || 'Unable to save product.');
     } finally {
       setSaving(false);
@@ -258,8 +265,20 @@ export function ProductEditorPage() {
     );
   }
 
+  const barStatus = saving
+    ? 'saving'
+    : saveState === 'error'
+    ? 'error'
+    : saveState === 'saved'
+    ? 'saved'
+    : isDirty
+    ? 'dirty'
+    : isEdit
+    ? 'clean'
+    : 'ready';
+
   return (
-    <form onSubmit={handleSubmit} noValidate className="max-w-5xl mx-auto pb-4">
+    <form onSubmit={handleSubmit} noValidate className="max-w-5xl mx-auto pb-20">
       {/* Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
@@ -470,6 +489,7 @@ export function ProductEditorPage() {
       </div>
 
       <StickyActionBar
+        status={barStatus}
         isDirty={isDirty}
         onCancel={handleCancelClick}
         cancelLabel="Discard"

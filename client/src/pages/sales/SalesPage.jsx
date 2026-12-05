@@ -449,7 +449,7 @@ export function SalesPage() {
         <TableToolbar
           searchValue={searchInput}
           onSearchChange={setSearchInput}
-          searchPlaceholder="Search invoice #, customer name, or phone..."
+          searchPlaceholder="Search invoice or customer"
           filters={
             <>
               <DateRangePicker

@@ -62,9 +62,9 @@ export const reportService = {
    * @param {string} reportType - 'sales' | 'purchases' | 'inventory' | 'profit' | 'product' | 'supplier'
    * @param {string} format - 'csv' | 'excel'
    */
-  async exportReport(reportType = 'sales', format = 'csv') {
+  async exportReport(reportType = 'sales', format = 'csv', filters = {}) {
     const response = await API.get('/reports/export', {
-      params: { reportType, format },
+      params: { reportType, format, ...filters },
       responseType: 'blob',
     });
     return response;

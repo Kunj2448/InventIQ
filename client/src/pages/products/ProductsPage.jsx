@@ -629,7 +629,7 @@ export function ProductsPage() {
         <TableToolbar
           searchValue={searchInput}
           onSearchChange={setSearchInput}
-          searchPlaceholder="Search product name, SKU, barcode..."
+          searchPlaceholder="Search name, SKU or barcode"
           filters={
             <>
               <div className="w-44">

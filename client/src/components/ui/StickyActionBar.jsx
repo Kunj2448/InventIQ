@@ -2,10 +2,21 @@ import React from 'react';
 import { cn } from '@/utils/cn';
 import { Button } from './Button';
 
+const STATUS_CONFIG = {
+  ready: { dot: 'bg-muted-foreground/60', text: 'Ready to create', textCls: 'text-muted-foreground' },
+  clean: { dot: 'bg-muted-foreground/60', text: 'No unsaved changes', textCls: 'text-muted-foreground' },
+  dirty: { dot: 'bg-[var(--iq-warning)]', text: 'Unsaved changes', textCls: 'text-foreground' },
+  saving: { dot: 'bg-[var(--iq-info)]', text: 'Saving...', textCls: 'text-muted-foreground' },
+  saved: { dot: 'bg-[var(--iq-success)]', text: 'Saved successfully', textCls: 'text-[var(--iq-success)]' },
+  error: { dot: 'bg-[var(--iq-destructive)]', text: 'Save failed', textCls: 'text-[var(--iq-destructive)]' },
+};
+
 export function StickyActionBar({
+  status,
   isDirty = false,
   dirtyText = 'Unsaved changes',
-  cleanText = 'All changes saved',
+  cleanText,
+  statusText,
   onCancel,
   cancelLabel = 'Cancel',
   onSave,
@@ -16,6 +27,12 @@ export function StickyActionBar({
   extraActions,
   className,
 }) {
+  const resolvedStatus = status || (isSaving ? 'saving' : isDirty ? 'dirty' : 'clean');
+  const cfg = STATUS_CONFIG[resolvedStatus] || STATUS_CONFIG.clean;
+  const label =
+    statusText ||
+    (resolvedStatus === 'dirty' ? dirtyText : resolvedStatus === 'clean' && cleanText ? cleanText : cfg.text);
+
   return (
     <div
       className={cn(
@@ -23,17 +40,9 @@ export function StickyActionBar({
         className
       )}
     >
-      <div className="flex items-center gap-2 text-xs">
-        <span
-          aria-hidden="true"
-          className={cn(
-            'h-2 w-2 rounded-full',
-            isDirty ? 'bg-[var(--iq-warning)]' : 'bg-[var(--iq-success)]'
-          )}
-        />
-        <span className={cn('font-medium', isDirty ? 'text-foreground' : 'text-muted-foreground')}>
-          {isDirty ? dirtyText : cleanText}
-        </span>
+      <div className="flex items-center gap-2 text-xs" role="status" aria-live="polite">
+        <span aria-hidden="true" className={cn('h-2 w-2 rounded-full', cfg.dot)} />
+        <span className={cn('font-medium', cfg.textCls)}>{label}</span>
       </div>
 
       <div className="flex items-center gap-2.5 ml-auto">
@@ -49,7 +58,7 @@ export function StickyActionBar({
           size="md"
           onClick={saveType === 'button' ? onSave : undefined}
           isLoading={isSaving}
-          disabled={disabled}
+          disabled={disabled || isSaving}
         >
           {saveLabel}
         </Button>

@@ -98,6 +98,7 @@ export function RevenueTrendChart({
             <YAxis
               {...CHART_AXIS_PROPS}
               width={56}
+              domain={[0, 'auto']}
               tickFormatter={(v) => formatCurrency(v, false, currency)}
             />
             <Tooltip
@@ -105,6 +106,7 @@ export function RevenueTrendChart({
               formatter={(value, name) => [formatVal(value, true), name]}
             />
             <Bar
+              isAnimationActive={false}
               dataKey="netSalesExclTax"
               name="Net Sales (Excl. Tax)"
               fill={CHART_COLORS.primary}
@@ -112,6 +114,7 @@ export function RevenueTrendChart({
               maxBarSize={24}
             />
             <Bar
+              isAnimationActive={false}
               dataKey="purchaseExpenditure"
               name="Purchases"
               fill={CHART_COLORS.warning}
@@ -132,6 +135,7 @@ export function RevenueTrendChart({
             <YAxis
               {...CHART_AXIS_PROPS}
               width={56}
+              domain={[0, 'auto']}
               tickFormatter={(v) => formatCurrency(v, false, currency)}
             />
             <Tooltip
@@ -139,6 +143,7 @@ export function RevenueTrendChart({
               formatter={(value, name) => [formatVal(value, true), name]}
             />
             <Line
+              isAnimationActive={false}
               type="linear"
               dataKey="netSalesExclTax"
               name="Net Sales (Excl. Tax)"
@@ -147,6 +152,7 @@ export function RevenueTrendChart({
               dot={{ r: 2.5 }}
             />
             <Line
+              isAnimationActive={false}
               type="linear"
               dataKey="grossProfit"
               name="Gross Profit"
@@ -165,12 +171,13 @@ export function RevenueTrendChart({
           <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid {...CHART_GRID_PROPS} />
             <XAxis dataKey="label" {...CHART_AXIS_PROPS} />
-            <YAxis {...CHART_AXIS_PROPS} width={40} allowDecimals={false} />
+            <YAxis {...CHART_AXIS_PROPS} width={40} domain={[0, 'auto']} allowDecimals={false} />
             <Tooltip
               contentStyle={CHART_TOOLTIP_STYLE}
               formatter={(value) => [formatVal(value, false), 'Orders']}
             />
             <Bar
+              isAnimationActive={false}
               dataKey="orders"
               name="Orders"
               fill={CHART_COLORS.primary}
@@ -190,15 +197,17 @@ export function RevenueTrendChart({
           <YAxis
             {...CHART_AXIS_PROPS}
             width={56}
+            domain={[0, 'auto']}
             tickFormatter={(v) => formatCurrency(v, false, currency)}
           />
           <Tooltip
             contentStyle={CHART_TOOLTIP_STYLE}
-            formatter={(value) => [formatVal(value, true), 'Total Sales']}
+            formatter={(value) => [formatVal(value, true), 'Total Payable']}
           />
           <Bar
+            isAnimationActive={false}
             dataKey="salesRevenue"
-            name="Total Sales"
+            name="Total Payable"
             fill={CHART_COLORS.primary}
             radius={[3, 3, 0, 0]}
             maxBarSize={26}

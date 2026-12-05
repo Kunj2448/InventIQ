@@ -80,7 +80,14 @@ export function TopProductsTable({
                   <th className="py-2 pr-3 font-medium">Product</th>
                   <th className="py-2 px-2 font-medium text-right">Units</th>
                   <th className="py-2 px-2 font-medium text-right">Revenue</th>
-                  {isAdmin && <th className="py-2 pl-2 font-medium text-right">Profit</th>}
+                  {isAdmin && (
+                    <th
+                      className="py-2 pl-2 font-medium text-right"
+                      title="Item-level profit before transaction-level discounts"
+                    >
+                      Profit (Pre-Disc.)
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">

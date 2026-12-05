@@ -66,7 +66,24 @@ export function ToastProvider({ children }) {
     };
   }, []);
 
-  const value = useMemo(() => ({ toast, dismiss, toasts }), [toast, dismiss, toasts]);
+  const showToast = useCallback(
+    (arg1, arg2, arg3) => {
+      if (arg1 && typeof arg1 === 'object') {
+        return toast(arg1);
+      }
+      return toast({
+        variant: arg1 || 'info',
+        title: arg3 || undefined,
+        message: arg2 || '',
+      });
+    },
+    [toast]
+  );
+
+  const value = useMemo(
+    () => ({ toast, showToast, dismiss, toasts }),
+    [toast, showToast, dismiss, toasts]
+  );
 
   return (
     <ToastContext.Provider value={value}>

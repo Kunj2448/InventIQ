@@ -300,13 +300,11 @@ async function updateSaleTransaction({ saleId, payload, actor, ipAddress = '' })
             requireActive: stockDelta < 0,
           });
 
-          if (stockDelta < 0) {
-            await syncLowStockNotification({
-              product: updatedProduct,
-              performedBy: actor._id,
-              session,
-            });
-          }
+          await syncLowStockNotification({
+            product: updatedProduct,
+            performedBy: actor._id,
+            session,
+          });
         }
       }
 
@@ -393,7 +391,7 @@ async function cancelSaleTransaction({ saleId, reason = '', actor, ipAddress = '
     }
 
     for (const item of sale.items) {
-      await adjustProductStock({
+      const { product: updatedProduct } = await adjustProductStock({
         productId: item.product,
         delta: item.quantity,
         movementType: 'sale_cancellation',
@@ -402,6 +400,11 @@ async function cancelSaleTransaction({ saleId, reason = '', actor, ipAddress = '
         referenceObjectId: sale._id,
         operationId,
         reason: reason || `Sale ${sale.invoiceNumber} cancelled`,
+        performedBy: actor._id,
+        session,
+      });
+      await syncLowStockNotification({
+        product: updatedProduct,
         performedBy: actor._id,
         session,
       });

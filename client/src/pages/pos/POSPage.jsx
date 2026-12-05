@@ -572,6 +572,12 @@ export function POSPage() {
           </div>
         )}
 
+        {paymentStatus === 'paid' && paymentMethod !== 'cash' && (
+          <p className="text-[11px] text-muted-foreground leading-snug">
+            Manual confirmation — records payment locally; no live payment gateway is connected.
+          </p>
+        )}
+
         {paymentStatus === 'partial' && (
           <CurrencyInput
             label="Amount Received Now"
@@ -989,6 +995,11 @@ export function POSPage() {
                 {paymentMethod.replace('_', ' ')} · {paymentStatus}
               </span>
             </div>
+            {paymentMethod !== 'cash' && paymentStatus !== 'pending' && (
+              <p className="text-[11px] text-muted-foreground pt-1 border-t border-border">
+                Manual payment confirmation (no external payment gateway).
+              </p>
+            )}
           </div>
 
           <TransactionSummary

@@ -357,7 +357,7 @@ export function CategoriesPage() {
         <TableToolbar
           searchValue={searchInput}
           onSearchChange={setSearchInput}
-          searchPlaceholder="Search categories by name or description..."
+          searchPlaceholder="Search categories"
           actions={
             <SegmentedControl
               size="sm"

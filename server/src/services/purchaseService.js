@@ -8,6 +8,7 @@ const { roundMoney, multiplyMoney, sumMoney } = require('../utils/money');
 const {
   validateQuantityForUnit,
   adjustProductStock,
+  syncLowStockNotification,
   recordActivity,
 } = require('./inventoryService');
 
@@ -161,7 +162,7 @@ async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
     );
 
     for (const item of finalItems) {
-      await adjustProductStock({
+      const { product: updatedProd } = await adjustProductStock({
         productId: item.product,
         delta: item.quantity,
         movementType: 'purchase_in',
@@ -173,6 +174,7 @@ async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
         performedBy: actor._id,
         session,
       });
+      await syncLowStockNotification({ product: updatedProd, session });
     }
 
     await recordActivity({
@@ -260,7 +262,7 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
         const stockDelta = newQty - oldQty;
 
         if (stockDelta !== 0) {
-          await adjustProductStock({
+          const { product: updatedProd } = await adjustProductStock({
             productId: prodId,
             delta: stockDelta,
             movementType: 'purchase_adjustment',
@@ -272,6 +274,7 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
             performedBy: actor._id,
             session,
           });
+          await syncLowStockNotification({ product: updatedProd, session });
         }
       }
 
@@ -280,6 +283,20 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
     }
 
     if (payload.paymentStatus) existingPurchase.paymentStatus = payload.paymentStatus;
+    if (existingPurchase.paymentStatus === 'paid') {
+      existingPurchase.paidAmount = existingPurchase.totalAmount;
+    } else if (existingPurchase.paymentStatus === 'pending') {
+      existingPurchase.paidAmount = 0;
+    } else if (
+      existingPurchase.paymentStatus === 'partial' &&
+      existingPurchase.paidAmount !== undefined &&
+      existingPurchase.paidAmount !== null
+    ) {
+      existingPurchase.paidAmount = Math.min(
+        roundMoney(existingPurchase.paidAmount),
+        existingPurchase.totalAmount
+      );
+    }
     if (payload.purchaseDate) existingPurchase.purchaseDate = payload.purchaseDate;
     if (payload.notes !== undefined) existingPurchase.notes = payload.notes;
 
@@ -317,7 +334,7 @@ async function cancelPurchaseTransaction({ purchaseId, reason = '', actor, ipAdd
     }
 
     for (const item of purchase.items) {
-      await adjustProductStock({
+      const { product: updatedProd } = await adjustProductStock({
         productId: item.product,
         delta: -item.quantity,
         movementType: 'purchase_cancellation',
@@ -329,6 +346,7 @@ async function cancelPurchaseTransaction({ purchaseId, reason = '', actor, ipAdd
         performedBy: actor._id,
         session,
       });
+      await syncLowStockNotification({ product: updatedProd, session });
     }
 
     purchase.status = 'cancelled';

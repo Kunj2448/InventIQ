@@ -13,6 +13,7 @@ import {
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { ErrorCard } from '@/components/common/ErrorCard';
 import { EmptyState } from '@/components/common/EmptyState';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Pagination } from '@/components/common/Pagination';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -50,6 +51,7 @@ export function NotificationsPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [confirmAction, setConfirmAction] = useState({ open: false, mode: null, id: null });
 
   const notifySync = () => window.dispatchEvent(new CustomEvent('inventiq:notifications-updated'));
 
@@ -175,10 +177,12 @@ export function NotificationsPage() {
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Mark All Read</span>
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={handleClearRead}>
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Clear Read</span>
-              </Button>
+              {isAdmin && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setConfirmAction({ open: true, mode: 'clear_read', id: null })}>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Clear Read</span>
+                </Button>
+              )}
             </>
           ) : (
             <>
@@ -308,14 +312,16 @@ export function NotificationsPage() {
                             Mark read
                           </Button>
                         )}
-                        <button
-                          type="button"
-                          aria-label="Delete notification"
-                          onClick={() => handleDelete(n._id)}
-                          className="p-1.5 rounded-[4px] text-muted-foreground hover:text-destructive hover:bg-[var(--iq-destructive-bg)] cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            aria-label="Delete notification"
+                            onClick={() => setConfirmAction({ open: true, mode: 'delete', id: n._id })}
+                            className="p-1.5 rounded-[4px] text-muted-foreground hover:text-destructive hover:bg-[var(--iq-destructive-bg)] cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -390,6 +396,25 @@ export function NotificationsPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmAction.open}
+        onClose={() => setConfirmAction({ open: false, mode: null, id: null })}
+        onConfirm={async () => {
+          const { mode, id } = confirmAction;
+          setConfirmAction({ open: false, mode: null, id: null });
+          if (mode === 'delete' && id) await handleDelete(id);
+          else if (mode === 'clear_read') await handleClearRead();
+        }}
+        variant="danger"
+        title={confirmAction.mode === 'clear_read' ? 'Clear read notifications?' : 'Delete notification?'}
+        message={
+          confirmAction.mode === 'clear_read'
+            ? 'All read notifications will be permanently removed.'
+            : 'This notification will be permanently removed.'
+        }
+        confirmText={confirmAction.mode === 'clear_read' ? 'Clear Read' : 'Delete'}
+      />
     </div>
   );
 }

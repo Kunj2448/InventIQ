@@ -7,6 +7,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { QuantityControl } from '@/components/ui/QuantityControl';
 import { ProductEditorPage } from '@/pages/products/ProductEditorPage';
 import { PurchaseEditorPage } from '@/pages/purchases/PurchaseEditorPage';
+import { RevenueTrendChart } from '@/components/dashboard/RevenueTrendChart';
 
 vi.mock('@/context/ToastContext', () => ({
   useToast: () => ({ showToast: vi.fn() }),
@@ -84,7 +85,7 @@ describe('InventIQ 2.0 Reconstructed Components & Editors', () => {
     );
 
     expect(screen.getByText('New Product')).toBeInTheDocument();
-    expect(screen.getByText('All changes saved')).toBeInTheDocument();
+    expect(screen.getByText('Ready to create')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: 'A' } });
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
@@ -107,5 +108,26 @@ describe('InventIQ 2.0 Reconstructed Components & Editors', () => {
     expect(screen.getByRole('heading', { name: 'Record Stock Receipt' })).toBeInTheDocument();
     expect(screen.getByText('No items added yet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Record Stock Receipt' })).toBeDisabled();
+  });
+
+  it('RevenueTrendChart renders identical data across light and dark themes', () => {
+    const sampleTrend = [
+      { label: 'Dec 04', salesRevenue: 470, netSalesExclTax: 399, purchaseExpenditure: 0, grossProfit: 120, orders: 1 },
+      { label: 'Dec 05', salesRevenue: 0, netSalesExclTax: 0, purchaseExpenditure: 0, grossProfit: 0, orders: 0 },
+    ];
+
+    const { rerender } = render(
+      <div className="light">
+        <RevenueTrendChart data={sampleTrend} isAdmin={false} />
+      </div>
+    );
+    expect(screen.getByText('Daily Sales Performance')).toBeInTheDocument();
+
+    rerender(
+      <div className="dark">
+        <RevenueTrendChart data={sampleTrend} isAdmin={false} />
+      </div>
+    );
+    expect(screen.getByText('Daily Sales Performance')).toBeInTheDocument();
   });
 });

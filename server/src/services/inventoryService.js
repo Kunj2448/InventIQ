@@ -150,24 +150,32 @@ async function syncLowStockNotification({ product, performedBy, session }) {
   const title = isOut
     ? `Out of Stock: ${product.productName}`
     : `Low Stock Alert: ${product.productName}`;
+  const message = isOut
+    ? `${product.productName} (${product.sku}) has reached 0 ${product.unit}.`
+    : `${product.productName} (${product.sku}) is low on stock (${product.stockQuantity} / min ${product.minimumStock} ${product.unit}).`;
 
   const existingUnread = await Notification.findOne({
     module: 'products',
     isRead: false,
     title: { $in: [`Out of Stock: ${product.productName}`, `Low Stock Alert: ${product.productName}`] },
-  })
-    .session(session)
-    .lean();
+  }).session(session);
 
-  if (existingUnread) return;
+  if (existingUnread) {
+    if (existingUnread.title !== title || existingUnread.message !== message) {
+      existingUnread.title = title;
+      existingUnread.message = message;
+      existingUnread.type = isOut ? 'error' : 'warning';
+      existingUnread.priority = isOut ? 'high' : 'medium';
+      await existingUnread.save({ session });
+    }
+    return;
+  }
 
   await Notification.create(
     [
       {
         title,
-        message: isOut
-          ? `${product.productName} (${product.sku}) has reached 0 ${product.unit}.`
-          : `${product.productName} (${product.sku}) is low on stock (${product.stockQuantity} / min ${product.minimumStock} ${product.unit}).`,
+        message,
         type: isOut ? 'error' : 'warning',
         priority: isOut ? 'high' : 'medium',
         module: 'products',

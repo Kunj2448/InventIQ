@@ -347,7 +347,7 @@ export function SuppliersPage() {
         <TableToolbar
           searchValue={searchInput}
           onSearchChange={setSearchInput}
-          searchPlaceholder="Search by company, contact, phone, email, city, or GSTIN..."
+          searchPlaceholder="Search suppliers"
           actions={
             <SegmentedControl
               size="sm"

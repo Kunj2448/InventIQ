@@ -318,7 +318,7 @@ export function StaffPage() {
             setSearch(val);
             setPage(1);
           }}
-          searchPlaceholder="Search by name, email, or employee ID..."
+          searchPlaceholder="Search name or email"
           actions={
             <>
               <div className="w-36">

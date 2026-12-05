@@ -21,6 +21,7 @@ import { FilterPopover } from '@/components/ui/FilterPopover';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Dialog, DropdownMenu } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
+import { InlineAlert } from '@/components/ui/InlineAlert';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useToast } from '@/context/ToastContext';
@@ -400,6 +401,19 @@ export function PurchasesPage() {
                   {formatCurrency(summary.verifiedOutstandingAmount, false)}
                 </strong>
               </span>
+              {summary.unverifiedPaymentCount > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[var(--iq-warning)] font-medium">
+                    Unverified Legacy Partial:{' '}
+                    <strong className="font-semibold">
+                      {formatCurrency(summary.unverifiedPartialAmount || 0, false)}
+                    </strong>{' '}
+                    ({summary.unverifiedPaymentCount}{' '}
+                    {summary.unverifiedPaymentCount === 1 ? 'order' : 'orders'})
+                  </span>
+                </>
+              )}
             </div>
           ) : null}
         </div>
@@ -436,6 +450,19 @@ export function PurchasesPage() {
         </div>
       </div>
 
+      {summary?.unverifiedPaymentCount > 0 && (
+        <InlineAlert
+          variant="warning"
+          title={`${summary.unverifiedPaymentCount} legacy partial ${
+            summary.unverifiedPaymentCount === 1 ? 'purchase lacks' : 'purchases lack'
+          } a recorded paid amount (${formatCurrency(summary.unverifiedPartialAmount || 0, false)})`}
+        >
+          <p>
+            Verified Paid and Verified Outstanding include only purchases with known payment amounts. Historical partial records without a stored paid amount are reported separately rather than fabricated.
+          </p>
+        </InlineAlert>
+      )}
+
       <section
         aria-label="Purchases ledger"
         className="rounded-[8px] border border-border bg-surface overflow-hidden"
@@ -443,7 +470,7 @@ export function PurchasesPage() {
         <TableToolbar
           searchValue={searchInput}
           onSearchChange={setSearchInput}
-          searchPlaceholder="Search receipt ref, supplier invoice, or notes..."
+          searchPlaceholder="Search purchase or supplier"
           filters={
             <>
               <div className="w-44">

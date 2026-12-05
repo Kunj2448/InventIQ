@@ -165,7 +165,7 @@ export function ReceiptModal({ isOpen, onClose, sale: providedSale, saleId }) {
           {(sale.items || []).map((item, idx) => (
             <div key={idx} className="space-y-0.5">
               <div className="flex justify-between items-start gap-2">
-                <span className="font-medium text-black leading-snug">
+                <span className="font-medium text-black leading-snug break-words min-w-0">
                   {item.productNameSnapshot || item.product?.productName || 'Item'}
                 </span>
                 <span className="tabular-nums shrink-0 font-medium text-black">

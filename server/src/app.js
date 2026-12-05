@@ -30,7 +30,7 @@ function createApp(envConfig) {
       return callback(new Error(`CORS policy: Origin '${origin}' is not allowed.`));
     },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Idempotency-Key'],
     credentials: true,
   };
   app.use(cors(corsOptions));

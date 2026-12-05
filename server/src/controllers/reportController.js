@@ -5,6 +5,7 @@ const Supplier = require('../models/Supplier');
 const Category = require('../models/Category');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeCsvCell } = require('../middleware/securityMiddleware');
+const { generateXlsxBuffer } = require('../utils/xlsxExport');
 const { getStartOfDayInTimeZone, resolveDashboardDateRange, SUPPORTED_DASHBOARD_PRESETS } = require('../utils/queryHelpers');
 const {
   roundMoney,
@@ -19,27 +20,30 @@ const getDateRangeFilter = (preset, startDate, endDate, dateField = 'createdAt')
   const now = new Date();
 
   if (startDate || endDate) {
-    filter[dateField] = {};
-    if (startDate) filter[dateField].$gte = new Date(startDate);
-    if (endDate) {
-      const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-      filter[dateField].$lte = end;
+    const parsedStart = startDate ? new Date(startDate) : null;
+    const parsedEnd = endDate ? new Date(endDate) : null;
+    const rangeObj = {};
+    if (parsedStart && !Number.isNaN(parsedStart.getTime())) rangeObj.$gte = parsedStart;
+    if (parsedEnd && !Number.isNaN(parsedEnd.getTime())) {
+      parsedEnd.setHours(23, 59, 59, 999);
+      rangeObj.$lte = parsedEnd;
     }
+    if (Object.keys(rangeObj).length > 0) filter[dateField] = rangeObj;
     return filter;
   }
 
-  if (!preset || preset === 'all_time') return filter;
+  if (!preset || preset === 'all_time' || preset === 'custom') return filter;
 
-  if (SUPPORTED_DASHBOARD_PRESETS.includes(preset) && preset !== 'custom') {
+  if (SUPPORTED_DASHBOARD_PRESETS.includes(preset)) {
     const resolved = resolveDashboardDateRange({ preset, timeZone: 'Asia/Kolkata' });
     filter[dateField] = { $gte: resolved.startDate, $lte: resolved.endDate };
     return filter;
   }
 
-  let start = new Date();
+  const start = new Date();
   if (preset === 'today') {
-    start = getStartOfDayInTimeZone(now, 'Asia/Kolkata');
+    filter[dateField] = { $gte: getStartOfDayInTimeZone(now, 'Asia/Kolkata'), $lte: now };
+    return filter;
   } else if (preset === 'last_7_days') {
     start.setDate(now.getDate() - 7);
   } else if (preset === 'last_30_days') {
@@ -50,6 +54,8 @@ const getDateRangeFilter = (preset, startDate, endDate, dateField = 'createdAt')
   } else if (preset === 'this_year') {
     start.setMonth(0, 1);
     start.setHours(0, 0, 0, 0);
+  } else {
+    return filter;
   }
 
   filter[dateField] = { $gte: start, $lte: now };
@@ -529,20 +535,35 @@ const getSupplierReport = async (req, res, next) => {
 const exportReport = async (req, res, next) => {
   try {
     const {
-      reportType,
+      reportType = 'sales',
+      format = 'csv',
       datePreset,
       startDate,
       endDate,
       supplier,
       category,
+      stockStatus,
       paymentMethod,
       paymentStatus,
     } = req.query;
 
-    let filename = `inventiq_${reportType || 'sales'}_report_${Date.now()}.csv`;
-    let csvData = '';
+    const safeType = [
+      'sales',
+      'purchases',
+      'inventory',
+      'profit',
+      'product',
+      'product-performance',
+      'supplier',
+      'supplier-performance',
+    ].includes(reportType)
+      ? reportType
+      : 'sales';
 
-    if (reportType === 'sales') {
+    let headers = [];
+    let rows = [];
+
+    if (safeType === 'sales') {
       const salesQuery = {
         ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
         status: { $ne: 'cancelled' },
@@ -552,23 +573,20 @@ const exportReport = async (req, res, next) => {
 
       const sales = await Sale.find(salesQuery)
         .populate('soldBy', 'fullName')
-        .populate('items.product', 'productName')
         .sort({ saleDate: -1 })
         .lean();
 
-      csvData = 'Invoice Number,Sale Date,Sold By,Items Count,Total Amount,Payment Method,Payment Status\n';
-      sales.forEach((s) => {
-        csvData += [
-          escapeCsvCell(s.invoiceNumber),
-          escapeCsvCell(new Date(s.saleDate).toLocaleDateString()),
-          escapeCsvCell(s.soldBy?.fullName || 'N/A'),
-          s.items?.length || 0,
-          s.totalAmount || 0,
-          escapeCsvCell(s.paymentMethod),
-          escapeCsvCell(s.paymentStatus),
-        ].join(',') + '\n';
-      });
-    } else if (reportType === 'purchases') {
+      headers = ['Invoice Number', 'Sale Date', 'Cashier', 'Items Count', 'Total Payable', 'Payment Method', 'Payment Status'];
+      rows = sales.map((s) => [
+        s.invoiceNumber,
+        new Date(s.saleDate).toISOString().slice(0, 10),
+        s.soldBy?.fullName || 'N/A',
+        s.items?.length || 0,
+        roundMoney(s.totalAmount || 0),
+        s.paymentMethod || 'cash',
+        s.paymentStatus || 'paid',
+      ]);
+    } else if (safeType === 'purchases') {
       const purchaseQuery = {
         ...getDateRangeFilter(datePreset, startDate, endDate, 'purchaseDate'),
         status: { $ne: 'cancelled' },
@@ -584,19 +602,17 @@ const exportReport = async (req, res, next) => {
         .sort({ purchaseDate: -1 })
         .lean();
 
-      csvData = 'Invoice Number,Supplier,Purchase Date,Purchased By,Items Count,Total Amount,Payment Status\n';
-      purchases.forEach((p) => {
-        csvData += [
-          escapeCsvCell(p.invoiceNumber),
-          escapeCsvCell(p.supplier?.supplierName || 'N/A'),
-          escapeCsvCell(new Date(p.purchaseDate).toLocaleDateString()),
-          escapeCsvCell(p.purchasedBy?.fullName || 'N/A'),
-          p.items?.length || 0,
-          p.totalAmount || 0,
-          escapeCsvCell(p.paymentStatus),
-        ].join(',') + '\n';
-      });
-    } else if (reportType === 'inventory') {
+      headers = ['Receipt Ref', 'Supplier', 'Receipt Date', 'Recorded By', 'Items Count', 'Total Payable', 'Payment Status'];
+      rows = purchases.map((p) => [
+        p.invoiceNumber,
+        p.supplier?.supplierName || 'N/A',
+        new Date(p.purchaseDate).toISOString().slice(0, 10),
+        p.purchasedBy?.fullName || 'N/A',
+        p.items?.length || 0,
+        roundMoney(p.totalAmount || 0),
+        p.paymentStatus || 'paid',
+      ]);
+    } else if (safeType === 'inventory') {
       const invQuery = {
         $or: [{ status: 'active', isActive: true }, { stockQuantity: { $gt: 0 } }],
       };
@@ -612,29 +628,126 @@ const exportReport = async (req, res, next) => {
         .populate('supplier', 'supplierName')
         .lean();
 
-      csvData = 'Product Name,SKU,Category,Supplier,Current Stock,Min Stock,Purchase Price,Selling Price,Stock Value\n';
-      products.forEach((p) => {
-        const val = (p.stockQuantity || 0) * (p.purchasePrice || 0);
-        csvData += [
-          escapeCsvCell(p.productName),
-          escapeCsvCell(p.sku),
-          escapeCsvCell(p.category?.categoryName || 'N/A'),
-          escapeCsvCell(p.supplier?.supplierName || 'N/A'),
-          p.stockQuantity || 0,
-          p.minimumStock || 0,
-          p.purchasePrice || 0,
-          p.sellingPrice || 0,
-          val,
-        ].join(',') + '\n';
+      const filtered = products.filter((p) => {
+        const qty = Number(p.stockQuantity || 0);
+        const min = Number(p.minimumStock || 0);
+        const st = qty === 0 ? 'out_of_stock' : qty <= min ? 'low_stock' : 'in_stock';
+        if (stockStatus && stockStatus !== 'all' && st !== stockStatus) return false;
+        return true;
       });
+
+      headers = ['Product Name', 'SKU', 'Category', 'Supplier', 'Current Stock', 'Min Stock', 'Purchase Price', 'Selling Price', 'Stock Cost Value'];
+      rows = filtered.map((p) => [
+        p.productName,
+        p.sku,
+        p.category?.categoryName || 'N/A',
+        p.supplier?.supplierName || 'N/A',
+        p.stockQuantity || 0,
+        p.minimumStock || 0,
+        roundMoney(p.purchasePrice || 0),
+        roundMoney(p.sellingPrice || 0),
+        roundMoney(multiplyMoney(p.stockQuantity || 0, p.purchasePrice || 0)),
+      ]);
+    } else if (safeType === 'profit') {
+      const salesQuery = {
+        ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
+        status: { $ne: 'cancelled' },
+      };
+      const sales = await Sale.find(salesQuery).populate('items.product', 'productName').lean();
+      const map = new Map();
+      for (const s of sales) {
+        for (const item of s.items || []) {
+          const name = item.productNameSnapshot || item.product?.productName || 'Product';
+          const key = String(item.product?._id || name);
+          const cur = map.get(key) || { name, units: 0, revenue: 0, cost: 0, profit: 0 };
+          cur.units += Number(item.quantity || 0);
+          cur.revenue = roundMoney(cur.revenue + Number(item.subtotal || 0));
+          const itemCost = item.costPrice !== null && item.costPrice !== undefined ? multiplyMoney(item.quantity || 0, item.costPrice) : 0;
+          cur.cost = roundMoney(cur.cost + itemCost);
+          cur.profit = roundMoney(cur.profit + Number(item.grossProfit ?? (Number(item.subtotal || 0) - itemCost)));
+          map.set(key, cur);
+        }
+      }
+      headers = ['Product', 'Units Sold', 'Revenue (Pre-Disc)', 'COGS', 'Gross Profit (Pre-Disc)', 'Margin %'];
+      rows = Array.from(map.values()).map((r) => [
+        r.name,
+        r.units,
+        r.revenue,
+        r.cost,
+        r.profit,
+        r.revenue > 0 ? Number(((r.profit / r.revenue) * 100).toFixed(1)) : 0,
+      ]);
+    } else if (safeType === 'product' || safeType === 'product-performance') {
+      const salesQuery = {
+        ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
+        status: { $ne: 'cancelled' },
+      };
+      const sales = await Sale.find(salesQuery).populate('items.product', 'productName sku stockQuantity').lean();
+      const map = new Map();
+      for (const s of sales) {
+        for (const item of s.items || []) {
+          const p = item.product || {};
+          const key = String(p._id || item.productNameSnapshot || 'item');
+          const cur = map.get(key) || {
+            name: item.productNameSnapshot || p.productName || 'Product',
+            sku: item.skuSnapshot || p.sku || '',
+            units: 0,
+            revenue: 0,
+            profit: 0,
+            stock: p.stockQuantity ?? 0,
+          };
+          cur.units += Number(item.quantity || 0);
+          cur.revenue = roundMoney(cur.revenue + Number(item.subtotal || 0));
+          cur.profit = roundMoney(cur.profit + Number(item.grossProfit || 0));
+          map.set(key, cur);
+        }
+      }
+      headers = ['Product', 'SKU', 'Units Sold', 'Revenue (Pre-Disc)', 'Profit (Pre-Disc)', 'Remaining Stock'];
+      rows = Array.from(map.values())
+        .sort((a, b) => b.revenue - a.revenue)
+        .map((r) => [r.name, r.sku, r.units, r.revenue, r.profit, r.stock]);
     } else {
-      csvData = 'Report Type,Generated At\n';
-      csvData += `${escapeCsvCell(reportType || 'General')},${escapeCsvCell(new Date().toISOString())}\n`;
+      const suppliers = await Supplier.find().lean();
+      const purchases = await Purchase.find({ status: { $ne: 'cancelled' } }).lean();
+      const spendMap = new Map();
+      for (const pur of purchases) {
+        const sid = String(pur.supplier || '');
+        const cur = spendMap.get(sid) || { count: 0, total: 0 };
+        cur.count += 1;
+        cur.total = roundMoney(cur.total + Number(pur.totalAmount || 0));
+        spendMap.set(sid, cur);
+      }
+      headers = ['Supplier', 'Contact', 'Phone', 'Email', 'Stock Receipts', 'Total Spend'];
+      rows = suppliers.map((s) => {
+        const stats = spendMap.get(String(s._id)) || { count: 0, total: 0 };
+        return [s.supplierName, s.contactPerson || '', s.phone || '', s.email || '', stats.count, stats.total];
+      });
     }
 
-    res.setHeader('Content-Type', 'text/csv');
+    const isExcel = format === 'excel' || format === 'xlsx';
+    if (isExcel) {
+      const buffer = generateXlsxBuffer({
+        sheetName: safeType,
+        headers,
+        rows,
+      });
+      const filename = `inventiq_${safeType}_report_${Date.now()}.xlsx`;
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.status(200).send(buffer);
+    }
+
+    const csvLines = [
+      headers.map((h) => escapeCsvCell(h)).join(','),
+      ...rows.map((r) => r.map((c) => escapeCsvCell(c)).join(',')),
+    ];
+    const filename = `inventiq_${safeType}_report_${Date.now()}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    return res.status(200).send(csvData);
+    return res.status(200).send(csvLines.join('\n') + '\n');
   } catch (error) {
     next(error);
   }

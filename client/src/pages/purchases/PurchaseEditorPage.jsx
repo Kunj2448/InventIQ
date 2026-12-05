@@ -178,7 +178,7 @@ export function PurchaseEditorPage() {
         items: items.map((i) => ({
           product: i.productId,
           quantity: Number(i.quantity),
-          unitCost: Number(i.unitCost),
+          purchasePrice: Number(i.unitCost),
         })),
         discountAmount: totals.discountAmount,
         taxAmount: totals.taxAmount,

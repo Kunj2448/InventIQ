@@ -123,9 +123,19 @@ export function ReportsPage() {
   const handleExport = async (format) => {
     setExporting(true);
     try {
-      const response = await reportService.exportReport(activeTab, format);
-      const mime = format === 'excel' ? 'application/vnd.ms-excel' : 'text/csv;charset=utf-8;';
-      const ext = format === 'excel' ? 'xls' : 'csv';
+      const exportParams = {
+        datePreset,
+        startDate: datePreset === 'custom' ? startDate : undefined,
+        endDate: datePreset === 'custom' ? endDate : undefined,
+        category: categoryFilter,
+        supplier: supplierFilter,
+      };
+      const response = await reportService.exportReport(activeTab, format, exportParams);
+      const isExcel = format === 'excel';
+      const mime = isExcel
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'text/csv;charset=utf-8;';
+      const ext = isExcel ? 'xlsx' : 'csv';
       const blob = new Blob([response.data], { type: mime });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -137,7 +147,7 @@ export function ReportsPage() {
       window.URL.revokeObjectURL(url);
       showToast({
         title: 'Export ready',
-        message: `${activeTab.toUpperCase()} ${format.toUpperCase()} downloaded.`,
+        message: `${activeTab.toUpperCase()} ${ext.toUpperCase()} downloaded.`,
         variant: 'success',
       });
     } catch {
@@ -252,9 +262,9 @@ export function ReportsPage() {
       return [
         { key: 'productName', label: 'Product', render: (r) => <span className="font-medium text-foreground">{r.productName}</span> },
         { key: 'unitsSold', label: 'Units Sold', align: 'right', numeric: true },
-        { key: 'revenue', label: 'Revenue', align: 'right', numeric: true, render: (r) => formatCurrency(r.revenue) },
+        { key: 'revenue', label: 'Revenue (Pre-Disc.)', align: 'right', numeric: true, render: (r) => formatCurrency(r.revenue) },
         { key: 'cost', label: 'COGS', align: 'right', numeric: true, render: (r) => formatCurrency(r.cost) },
-        { key: 'grossProfit', label: 'Gross Profit', align: 'right', numeric: true, render: (r) => <span className="font-semibold text-[var(--iq-success)]">{formatCurrency(r.grossProfit)}</span> },
+        { key: 'grossProfit', label: 'Profit (Pre-Disc.)', align: 'right', numeric: true, render: (r) => <span className="font-semibold text-[var(--iq-success)]">{formatCurrency(r.grossProfit)}</span> },
         {
           key: 'margin',
           label: 'Margin %',
@@ -269,8 +279,8 @@ export function ReportsPage() {
         { key: 'productName', label: 'Product', render: (r) => <span className="font-medium text-foreground">{r.productName}</span> },
         { key: 'sku', label: 'SKU', render: (r) => <span className="font-mono text-xs text-muted-foreground">{r.sku}</span> },
         { key: 'unitsSold', label: 'Units Sold', align: 'right', numeric: true },
-        { key: 'revenue', label: 'Revenue', align: 'right', numeric: true, render: (r) => formatCurrency(r.revenue) },
-        { key: 'profit', label: 'Profit', align: 'right', numeric: true, render: (r) => <span className="font-semibold text-[var(--iq-success)]">{formatCurrency(r.profit)}</span> },
+        { key: 'revenue', label: 'Revenue (Pre-Disc.)', align: 'right', numeric: true, render: (r) => formatCurrency(r.revenue) },
+        { key: 'profit', label: 'Profit (Pre-Disc.)', align: 'right', numeric: true, render: (r) => <span className="font-semibold text-[var(--iq-success)]">{formatCurrency(r.profit)}</span> },
         { key: 'remainingStock', label: 'Remaining', align: 'right', numeric: true },
       ];
     }
@@ -445,7 +455,7 @@ export function ReportsPage() {
                   <XAxis dataKey="name" {...CHART_AXIS_PROPS} />
                   <YAxis {...CHART_AXIS_PROPS} width={56} tickFormatter={(v) => formatCurrency(v, false)} />
                   <Tooltip contentStyle={CHART_TOOLTIP_STYLE} formatter={(v) => formatCurrency(v)} />
-                  <Bar dataKey="value" fill={CHART_COLORS.primary} radius={[3, 3, 0, 0]} maxBarSize={28} />
+                  <Bar isAnimationActive={false} dataKey="value" fill={CHART_COLORS.primary} radius={[3, 3, 0, 0]} maxBarSize={28} />
                 </BarChart>
               </ResponsiveContainer>
             </ChartContainer>

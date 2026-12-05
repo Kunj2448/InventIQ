@@ -82,7 +82,7 @@ const getDashboardSummary = async (req, res, next) => {
 
     const todaySaleMatch = {
       status: { $ne: 'cancelled' },
-      saleDate: { $gte: todayStart },
+      saleDate: { $gte: todayStart, $lte: new Date() },
       ...staffScope,
     };
 

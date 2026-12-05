@@ -178,6 +178,20 @@ const getPurchases = async (req, res, next) => {
                 ],
               },
             },
+            unverifiedPartialAmount: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: [{ $ifNull: ['$paidAmount', null] }, null] },
+                      { $eq: ['$paymentStatus', 'partial'] },
+                    ],
+                  },
+                  '$totalAmount',
+                  0,
+                ],
+              },
+            },
           },
         },
       ]),
@@ -200,6 +214,7 @@ const getPurchases = async (req, res, next) => {
       verifiedPaidAmount: 0,
       verifiedOutstandingAmount: 0,
       unverifiedPaymentCount: 0,
+      unverifiedPartialAmount: 0,
     };
     const t = todayAgg[0] || { todayPurchasesAmount: 0, todayPurchasesCount: 0 };
 
@@ -213,6 +228,7 @@ const getPurchases = async (req, res, next) => {
         verifiedPaidAmount: roundMoney(p.verifiedPaidAmount),
         verifiedOutstandingAmount: roundMoney(p.verifiedOutstandingAmount),
         unverifiedPaymentCount: p.unverifiedPaymentCount,
+        unverifiedPartialAmount: roundMoney(p.unverifiedPartialAmount || 0),
       },
       pagination: {
         total,
