@@ -4,25 +4,25 @@ import {
   Plus,
   Download,
   RefreshCw,
-  Search,
-  X,
   MoreVertical,
   Eye,
   Printer,
   Wallet,
   XCircle,
 } from 'lucide-react';
-import { PageHeader } from '@/components/common/PageHeader';
-import { SummaryStrip } from '@/components/common/SummaryStrip';
+import { TableToolbar } from '@/components/common/TableToolbar';
 import { DataTable } from '@/components/common/DataTable';
 import { RecordPaymentModal } from '@/components/common/RecordPaymentModal';
 import { SaleDetailsDrawer } from '@/components/sales/SaleDetailsDrawer';
 import { ReceiptModal } from '@/components/sales/ReceiptModal';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/FormControls';
+import { DateRangePicker } from '@/components/ui/DateRangePicker';
+import { FilterPopover } from '@/components/ui/FilterPopover';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Dialog, DropdownMenu } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
-import { SkeletonCard } from '@/components/ui/Skeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -360,201 +360,195 @@ export function SalesPage() {
     },
   ];
 
+  const activeFilterCount =
+    (paymentMethod !== 'all' ? 1 : 0) +
+    (paymentStatus !== 'all' ? 1 : 0) +
+    (status !== 'all' ? 1 : 0);
+
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title={isAdmin ? 'Sales Management' : 'My Sales'}
-        description={
-          isAdmin
-            ? 'Monitor retail invoices, collections, receivables, and cancellations.'
-            : 'Review your completed customer invoices and print receipts.'
-        }
-        secondaryAction={
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={fetchSales}
-              disabled={loading || isRefreshing}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={handleExportCsv}
-              isLoading={exportLoading}
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Export CSV</span>
-            </Button>
-          </div>
-        }
-        action={
+    <div className="space-y-4 max-w-[1440px] mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            {isAdmin ? 'Sales Ledger' : 'My Sales'}
+          </h1>
+          {loading && !summary ? (
+            <Skeleton className="h-4 w-80 mt-1.5" />
+          ) : summary ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              <span>
+                Today:{' '}
+                <strong className="text-foreground font-semibold">
+                  {formatCurrency(summary.todaySalesAmount, false)}
+                </strong>{' '}
+                ({summary.todaySalesCount} orders)
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Period Net:{' '}
+                <strong className="text-foreground font-semibold">
+                  {formatCurrency(summary.periodNetSales, false)}
+                </strong>
+              </span>
+              {isAdmin && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Collected:{' '}
+                    <strong className="text-[var(--iq-success)] font-semibold">
+                      {formatCurrency(summary.collectedAmount, false)}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Receivables:{' '}
+                    <strong className="text-[var(--iq-warning)] font-semibold">
+                      {formatCurrency(summary.outstandingAmount, false)}
+                    </strong>
+                  </span>
+                </>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={fetchSales}
+            disabled={loading || isRefreshing}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportCsv}
+            isLoading={exportLoading}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Export CSV</span>
+          </Button>
           <Link to="/pos">
             <Button type="button" size="sm">
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>New Sale (POS)</span>
             </Button>
           </Link>
-        }
-      />
-
-      {!summary && loading ? (
-        <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-5' : 'grid-cols-2 lg:grid-cols-3'}`}>
-          {Array.from({ length: isAdmin ? 5 : 3 }).map((_, i) => (
-            <SkeletonCard key={i} />
-          ))}
-        </div>
-      ) : summary ? (
-        <SummaryStrip
-          ariaLabel="Sales summary metrics"
-          items={[
-            {
-              label: "Today's Sales",
-              value: formatCurrency(summary.todaySalesAmount, false),
-              subtitle: `${summary.todaySalesCount} orders`,
-            },
-            {
-              label: 'Period Net Sales',
-              value: formatCurrency(summary.periodNetSales, false),
-            },
-            {
-              label: 'Completed Sales',
-              value: summary.completedCount,
-            },
-            ...(isAdmin
-              ? [
-                  {
-                    label: 'Collected Payments',
-                    value: formatCurrency(summary.collectedAmount, false),
-                    tone: 'success',
-                  },
-                  {
-                    label: 'Outstanding Receivables',
-                    value: formatCurrency(summary.outstandingAmount, false),
-                    tone: 'warning',
-                  },
-                ]
-              : []),
-          ]}
-        />
-      ) : null}
-
-      {/* Responsive Unclipped Filters */}
-      <div className="rounded-lg border border-border bg-surface p-3.5 flex flex-wrap items-center gap-2.5 shadow-[var(--iq-shadow-xs)]">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            aria-label="Search sales"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search invoice #, customer name, or phone..."
-            className="w-full h-9 pl-9 pr-8 rounded-md border border-input bg-surface text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setSearchInput('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        <select
-          aria-label="Payment method filter"
-          value={paymentMethod}
-          onChange={(e) => updateParams({ paymentMethod: e.target.value }, true)}
-          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
-        >
-          <option value="all">All Methods</option>
-          <option value="cash">Cash</option>
-          <option value="upi">UPI</option>
-          <option value="card">Card</option>
-          <option value="bank_transfer">Bank Transfer</option>
-          <option value="other">Other</option>
-        </select>
-
-        <select
-          aria-label="Payment status filter"
-          value={paymentStatus}
-          onChange={(e) => updateParams({ paymentStatus: e.target.value }, true)}
-          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
-        >
-          <option value="all">All Payments</option>
-          <option value="paid">Paid</option>
-          <option value="partial">Partial</option>
-          <option value="pending">Pending</option>
-        </select>
-
-        <select
-          aria-label="Transaction status filter"
-          value={status}
-          onChange={(e) => updateParams({ status: e.target.value }, true)}
-          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
-        >
-          <option value="all">All Statuses</option>
-          <option value="completed">Completed</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-
-        <div className="flex items-center gap-2">
-          <input
-            type="date"
-            aria-label="Start date"
-            value={startDate}
-            onChange={(e) => updateParams({ startDate: e.target.value }, true)}
-            className="h-9 w-[136px] rounded-md border border-input bg-surface px-2.5 text-xs text-foreground"
-          />
-          <span className="text-xs text-muted-foreground">–</span>
-          <input
-            type="date"
-            aria-label="End date"
-            value={endDate}
-            onChange={(e) => updateParams({ endDate: e.target.value }, true)}
-            className="h-9 w-[136px] rounded-md border border-input bg-surface px-2.5 text-xs text-foreground"
-          />
         </div>
       </div>
 
-      <DataTable
-        ariaLabel="Sales transactions table"
-        columns={columns}
-        data={sales}
-        loading={loading}
-        isRefreshing={isRefreshing}
-        error={error}
-        onRetry={fetchSales}
-        sortBy={sortBy}
-        sortOrder={sortOrder}
-        onSortChange={handleSortChange}
-        pagination={pagination}
-        onPageChange={(p) => updateParams({ page: p }, false)}
-        onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
-        onRowClick={(row) => setDrawerSaleId(row._id)}
-        emptyTitle="No sales transactions found"
-        emptyDescription="Create a sale in the POS workspace or adjust your filters."
-        emptyAction={
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setSearchInput('');
-              setSearchParams(new URLSearchParams());
-            }}
-          >
-            Clear filters
-          </Button>
-        }
-      />
+      <section
+        aria-label="Sales ledger"
+        className="rounded-[8px] border border-border bg-surface overflow-hidden"
+      >
+        <TableToolbar
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          searchPlaceholder="Search invoice #, customer name, or phone..."
+          filters={
+            <>
+              <DateRangePicker
+                startDate={startDate}
+                endDate={endDate}
+                onStartDateChange={(val) => updateParams({ startDate: val }, true)}
+                onEndDateChange={(val) => updateParams({ endDate: val }, true)}
+              />
+              <FilterPopover
+                label="Filters"
+                activeCount={activeFilterCount}
+                onReset={() =>
+                  updateParams({ paymentMethod: 'all', paymentStatus: 'all', status: 'all' }, true)
+                }
+              >
+                <Select
+                  label="Payment Method"
+                  value={paymentMethod}
+                  onChange={(e) => updateParams({ paymentMethod: e.target.value }, true)}
+                  options={[
+                    { value: 'all', label: 'All Methods' },
+                    { value: 'cash', label: 'Cash' },
+                    { value: 'upi', label: 'UPI' },
+                    { value: 'card', label: 'Card' },
+                    { value: 'bank_transfer', label: 'Bank Transfer' },
+                    { value: 'other', label: 'Other' },
+                  ]}
+                />
+                <Select
+                  label="Payment Status"
+                  value={paymentStatus}
+                  onChange={(e) => updateParams({ paymentStatus: e.target.value }, true)}
+                  options={[
+                    { value: 'all', label: 'All Payments' },
+                    { value: 'paid', label: 'Paid' },
+                    { value: 'partial', label: 'Partial' },
+                    { value: 'pending', label: 'Pending' },
+                  ]}
+                />
+                <Select
+                  label="Transaction Status"
+                  value={status}
+                  onChange={(e) => updateParams({ status: e.target.value }, true)}
+                  options={[
+                    { value: 'all', label: 'All Statuses' },
+                    { value: 'completed', label: 'Completed' },
+                    { value: 'cancelled', label: 'Cancelled' },
+                  ]}
+                />
+              </FilterPopover>
+              {(urlSearch || activeFilterCount > 0 || startDate || endDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput('');
+                    setSearchParams(new URLSearchParams());
+                  }}
+                  className="text-xs font-medium text-primary hover:underline cursor-pointer px-1"
+                >
+                  Clear all
+                </button>
+              )}
+            </>
+          }
+        />
+
+        <DataTable
+          framed={false}
+          ariaLabel="Sales transactions table"
+          columns={columns}
+          data={sales}
+          loading={loading}
+          isRefreshing={isRefreshing}
+          error={error}
+          onRetry={fetchSales}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          onSortChange={handleSortChange}
+          pagination={pagination}
+          onPageChange={(p) => updateParams({ page: p }, false)}
+          onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
+          onRowClick={(row) => setDrawerSaleId(row._id)}
+          emptyTitle="No sales transactions found"
+          emptyDescription="Create a sale in the POS workspace or adjust your filters."
+          emptyAction={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSearchInput('');
+                setSearchParams(new URLSearchParams());
+              }}
+            >
+              Clear filters
+            </Button>
+          }
+        />
+      </section>
 
       <SaleDetailsDrawer
         saleId={drawerSaleId}

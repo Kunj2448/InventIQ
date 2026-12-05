@@ -15,9 +15,16 @@ export function roundMoney(amount) {
   return fromPaise(toPaise(amount));
 }
 
+export function createIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `iq-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function calculateCartTotals(items = [], discountAmount = 0, taxAmount = 0) {
   const grossPaise = items.reduce((sum, item) => {
-    const unitPaise = toPaise(item.sellingPrice ?? item.purchasePrice ?? 0);
+    const unitPaise = toPaise(item.unitPrice ?? item.sellingPrice ?? item.purchasePrice ?? 0);
     const qty = Number(item.quantity || 0);
     return sum + Math.round(unitPaise * qty);
   }, 0);
@@ -28,10 +35,11 @@ export function calculateCartTotals(items = [], discountAmount = 0, taxAmount = 
 
   return {
     grossAmount: fromPaise(grossPaise),
+    subtotal: fromPaise(grossPaise),
     discountAmount: fromPaise(discountPaise),
     netSales: fromPaise(netPaise),
     taxAmount: fromPaise(taxPaise),
     totalPayable: fromPaise(totalPaise),
+    totalAmount: fromPaise(totalPaise),
   };
 }
-

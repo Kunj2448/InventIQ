@@ -4,6 +4,7 @@ import {
   Layers,
   Truck,
   ShoppingCart,
+  PackagePlus,
   Receipt,
   BarChart3,
   Users,
@@ -91,7 +92,7 @@ export const NAVIGATION_GROUPS = [
         id: 'purchases',
         label: 'Purchases',
         path: '/purchases',
-        icon: ShoppingCart,
+        icon: PackagePlus,
         roles: ['admin'],
         groupLabel: 'Commerce',
         keywords: ['procurement', 'orders', 'stock-in'],
@@ -180,6 +181,28 @@ export function getRouteBreadcrumbMeta(pathname = '/dashboard') {
     return [
       { label: exact.groupLabel, path: null },
       { label: exact.label, path: exact.path },
+    ];
+  }
+
+  if (cleanPath === '/products/new') {
+    return [
+      { label: 'Inventory', path: null },
+      { label: 'Products', path: '/products' },
+      { label: 'New Product', path: '/products/new' },
+    ];
+  }
+  if (/^\/products\/[^/]+\/edit$/.test(cleanPath)) {
+    return [
+      { label: 'Inventory', path: null },
+      { label: 'Products', path: '/products' },
+      { label: 'Edit Product', path: cleanPath },
+    ];
+  }
+  if (cleanPath === '/purchases/new') {
+    return [
+      { label: 'Commerce', path: null },
+      { label: 'Purchases', path: '/purchases' },
+      { label: 'Record Stock Receipt', path: '/purchases/new' },
     ];
   }
 

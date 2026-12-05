@@ -1,8 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Receipt, ArrowUpRight } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { ArrowUpRight } from 'lucide-react';
+import { StatusIndicator } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/common/EmptyState';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 
@@ -13,66 +12,69 @@ export function RecentTransactionsCard({
   currency = 'INR',
   timeZone = 'Asia/Kolkata',
   viewAllTo,
+  embedded = false,
 }) {
   const linkTo = viewAllTo || (type === 'sale' ? '/sales' : '/purchases');
 
-  return (
-    <Card className="h-full flex flex-col">
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <Receipt className="h-4 w-4 text-primary" aria-hidden="true" />
-            <span>{title}</span>
-          </CardTitle>
+  const content =
+    !Array.isArray(items) || items.length === 0 ? (
+      <EmptyState
+        framed={false}
+        title={type === 'sale' ? 'No recent sales' : 'No recent purchases'}
+        description={
+          type === 'sale'
+            ? 'Sales transactions will appear here as they are billed.'
+            : 'Supplier stock receipts will appear here once recorded.'
+        }
+      />
+    ) : (
+      <div className="divide-y divide-border text-xs">
+        {items.map((tx) => (
           <Link
-            to={linkTo}
-            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            key={tx._id}
+            to={`${type === 'sale' ? '/sales' : '/purchases'}?search=${encodeURIComponent(
+              tx.invoiceNumber || ''
+            )}`}
+            className="py-2.5 px-4 flex items-center justify-between gap-3 hover:bg-surface-hover transition-colors"
           >
-            <span>View all</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="font-semibold text-foreground truncate font-mono">
+                {tx.invoiceNumber}
+              </p>
+              <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                {formatDate(type === 'sale' ? tx.saleDate : tx.purchaseDate, timeZone)}
+                {type === 'purchase' && tx.supplier?.supplierName
+                  ? ` · ${tx.supplier.supplierName}`
+                  : ''}
+                {type === 'sale' && tx.soldBy?.fullName ? ` · ${tx.soldBy.fullName}` : ''}
+              </p>
+            </div>
+            <div className="text-right shrink-0 space-y-0.5">
+              <p className="font-semibold text-foreground tabular-nums">
+                {formatCurrency(tx.totalAmount, true, currency)}
+              </p>
+              <StatusIndicator status={tx.paymentStatus} />
+            </div>
           </Link>
-        </div>
-      </CardHeader>
+        ))}
+      </div>
+    );
 
-      <CardContent className="flex-1">
-        {!Array.isArray(items) || items.length === 0 ? (
-          <EmptyState
-            title={type === 'sale' ? 'No recent sales' : 'No recent purchases'}
-            description={
-              type === 'sale'
-                ? 'Sales transactions will appear here as they are billed.'
-                : 'Supplier purchase orders will appear here once recorded.'
-            }
-          />
-        ) : (
-          <div className="divide-y divide-border text-xs">
-            {items.map((tx) => (
-              <div key={tx._id} className="py-2.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-semibold text-foreground truncate font-mono">
-                    {tx.invoiceNumber}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                    {formatDate(type === 'sale' ? tx.saleDate : tx.purchaseDate, timeZone)}
-                    {type === 'purchase' && tx.supplier?.supplierName
-                      ? ` · ${tx.supplier.supplierName}`
-                      : ''}
-                    {type === 'sale' && tx.soldBy?.fullName ? ` · ${tx.soldBy.fullName}` : ''}
-                  </p>
-                </div>
-                <div className="text-right shrink-0 space-y-1">
-                  <p className="font-semibold text-foreground tabular-nums">
-                    {formatCurrency(tx.totalAmount, true, currency)}
-                  </p>
-                  <div>
-                    <StatusBadge status={tx.paymentStatus} />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+  if (embedded) return content;
+
+  return (
+    <section className="h-full rounded-[8px] border border-border bg-surface flex flex-col overflow-hidden">
+      <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+        <h3 className="text-[13px] font-semibold text-foreground">{title}</h3>
+        <Link
+          to={linkTo}
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+        >
+          <span>View all</span>
+          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+      <div className="flex-1">{content}</div>
+    </section>
   );
 }

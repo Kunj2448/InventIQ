@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Bell,
   AlertTriangle,
@@ -9,24 +9,32 @@ import {
   Check,
   Trash2,
   RefreshCw,
-  Edit3,
 } from 'lucide-react';
-import { PageHeader } from '@/components/common/PageHeader';
-import { PageContainer } from '@/components/common/PageContainer';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { ErrorCard } from '@/components/common/ErrorCard';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Pagination } from '@/components/common/Pagination';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-
+import { Select } from '@/components/ui/FormControls';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
 import notificationService from '@/services/notificationService';
+import { formatDateTime } from '@/utils/formatters';
+
+const TYPE_META = {
+  error: { icon: AlertCircle, color: 'text-destructive' },
+  warning: { icon: AlertTriangle, color: 'text-[var(--iq-warning)]' },
+  success: { icon: CheckCircle2, color: 'text-[var(--iq-success)]' },
+  info: { icon: Info, color: 'text-[var(--iq-info)]' },
+};
 
 export function NotificationsPage() {
-  const navigate = useNavigate();
+  const { isAdmin } = useAuth();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState('center');
 
-  // Notification Center States
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0, limit: 15 });
@@ -34,19 +42,17 @@ export function NotificationsPage() {
   const [isReadFilter, setIsReadFilter] = useState('all');
   const [page, setPage] = useState(1);
 
-  // Low Stock Audit States
-  const [lowStockData, setLowStockData] = useState({ outOfStockProducts: [], lowStockProducts: [], summary: null });
+  const [lowStockData, setLowStockData] = useState({
+    outOfStockProducts: [],
+    lowStockProducts: [],
+    summary: null,
+  });
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [toast, setToast] = useState(null);
 
-  const showToast = (type, message) => {
-    setToast({ type, message });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const notifySync = () => window.dispatchEvent(new CustomEvent('inventiq:notifications-updated'));
 
-  // Fetch Notification Center List
   const fetchNotifications = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -57,286 +63,258 @@ export function NotificationsPage() {
         type: typeFilter,
         isRead: isReadFilter === 'unread' ? 'false' : isReadFilter === 'read' ? 'true' : undefined,
       };
-
       const res = await notificationService.getNotifications(params);
-      if (res.success && res.data) {
+      if (res?.success && res.data) {
         setNotifications(res.data.notifications || []);
         setUnreadCount(res.data.unreadCount || 0);
         setPagination(res.data.pagination || { page: 1, pages: 1, total: 0, limit: 15 });
       } else {
-        throw new Error(res.message || 'Failed to load notifications');
+        throw new Error(res?.message || 'Failed to load notifications');
       }
     } catch (err) {
-      setError(err.message || 'Error fetching notifications');
+      setError(err?.message || 'Error fetching notifications');
     } finally {
       setLoading(false);
     }
   }, [page, typeFilter, isReadFilter]);
 
-  // Fetch Low Stock Audit Data
   const fetchLowStockAlerts = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await notificationService.getLowStockAlerts();
-      if (res.success && res.data) {
+      if (res?.success && res.data) {
         setLowStockData(res.data);
       } else {
-        throw new Error(res.message || 'Failed to load low stock alerts');
+        throw new Error(res?.message || 'Failed to load low stock alerts');
       }
     } catch (err) {
-      setError(err.message || 'Error fetching low stock alerts');
+      setError(err?.message || 'Error fetching low stock alerts');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'center') {
-      fetchNotifications();
-    } else {
-      fetchLowStockAlerts();
-    }
+    if (activeTab === 'center') fetchNotifications();
+    else fetchLowStockAlerts();
   }, [activeTab, fetchNotifications, fetchLowStockAlerts]);
 
-  // Actions
+  useEffect(() => {
+    const onSync = () => {
+      if (activeTab === 'center') fetchNotifications();
+    };
+    window.addEventListener('inventiq:notifications-updated', onSync);
+    return () => window.removeEventListener('inventiq:notifications-updated', onSync);
+  }, [activeTab, fetchNotifications]);
+
   const handleMarkAsRead = async (id) => {
     try {
-      const res = await notificationService.markAsRead(id);
-      if (res.success) {
-        setNotifications((prev) => prev.map((n) => (n._id === id ? { ...n, isRead: true } : n)));
-        setUnreadCount(res.data.unreadCount || 0);
-      }
+      await notificationService.markAsRead(id);
+      setNotifications((prev) => prev.map((n) => (n._id === id ? { ...n, isRead: true } : n)));
+      setUnreadCount((c) => Math.max(0, c - 1));
+      notifySync();
     } catch {
-      // Ignore error
+      showToast({ title: 'Error', message: 'Failed to mark notification as read.', variant: 'error' });
     }
   };
 
   const handleMarkAllRead = async () => {
     try {
       await notificationService.markAllAsRead();
-      showToast('success', 'All notifications marked as read.');
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
-      fetchNotifications();
+      notifySync();
+      showToast({ title: 'All caught up', message: 'All notifications marked as read.', variant: 'success' });
     } catch {
-      showToast('error', 'Failed to mark notifications as read.');
+      showToast({ title: 'Error', message: 'Failed to mark all as read.', variant: 'error' });
     }
   };
 
-  const handleDeleteNotification = async (id) => {
+  const handleDelete = async (id) => {
     try {
-      const res = await notificationService.deleteNotification(id);
-      if (res.success) {
-        setNotifications((prev) => prev.filter((n) => n._id !== id));
-        setUnreadCount(res.data.unreadCount || 0);
-        showToast('success', 'Notification deleted.');
-      }
+      await notificationService.deleteNotification(id);
+      setNotifications((prev) => prev.filter((n) => n._id !== id));
+      notifySync();
     } catch {
-      showToast('error', 'Failed to delete notification.');
+      showToast({ title: 'Error', message: 'Failed to delete notification.', variant: 'error' });
     }
   };
 
   const handleClearRead = async () => {
     try {
       await notificationService.clearAllNotifications();
-      showToast('success', 'Read notifications cleared.');
       fetchNotifications();
+      notifySync();
+      showToast({ title: 'Cleared', message: 'Read notifications cleared.', variant: 'success' });
     } catch {
-      showToast('error', 'Failed to clear read notifications.');
+      showToast({ title: 'Error', message: 'Failed to clear notifications.', variant: 'error' });
     }
   };
 
   return (
-    <PageContainer>
-      {/* Toast Notification Banner */}
-      {toast && (
-        <div
-          className={`p-3.5 rounded-lg border flex items-center justify-between transition-all text-xs font-semibold shadow-xs ${
-            toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}
-        >
-          <div className="flex items-center space-x-2">
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-            )}
-            <span>{toast.message}</span>
-          </div>
-          <button onClick={() => setToast(null)} className="text-slate-400 hover:text-slate-600 ml-4 cursor-pointer">
-            ✕
-          </button>
+    <div className="space-y-4 max-w-5xl mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Notifications</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Operational inbox and live inventory stock alerts.
+          </p>
         </div>
-      )}
 
-      {/* Page Header */}
-      <PageHeader
-        title="Notification Center & Inventory Alerts"
-        description="Monitor system activity, transaction updates, and automatic low stock alerts in real time."
-        action={
-          activeTab === 'center' ? (
-            <div className="flex items-center space-x-2">
-              {unreadCount > 0 && (
-                <Button variant="secondary" onClick={handleMarkAllRead}>
-                  <Check className="h-4 w-4 text-emerald-600" />
-                  <span>Mark All Read</span>
-                </Button>
-              )}
-              <Button variant="secondary" onClick={handleClearRead}>
-                <Trash2 className="h-4 w-4 text-slate-500" />
+        <div className="flex flex-wrap items-center gap-2">
+          {activeTab === 'center' ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleMarkAllRead}
+                disabled={unreadCount === 0}
+              >
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Mark All Read</span>
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={handleClearRead}>
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Clear Read</span>
               </Button>
-            </div>
+            </>
           ) : (
-            <Button variant="primary" onClick={() => navigate('/purchases')}>
-              <RefreshCw className="h-4 w-4" />
-              <span>Restock via Purchase Order</span>
-            </Button>
-          )
-        }
-      />
-
-      {/* Tab Navigation */}
-      <div className="flex border-b border-slate-200 mb-5 text-xs font-semibold text-slate-600 space-x-4 bg-white px-3 pt-1.5 rounded-xl shadow-xs border overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('center')}
-          className={`py-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 cursor-pointer ${
-            activeTab === 'center'
-              ? 'border-blue-600 text-blue-600 font-bold'
-              : 'border-transparent text-slate-500 hover:text-slate-900'
-          }`}
-        >
-          <Bell className="h-3.5 w-3.5" />
-          <span>Notification Stream</span>
-          {unreadCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-500 text-white font-bold">
-              {unreadCount}
-            </span>
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={fetchLowStockAlerts}>
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Refresh</span>
+              </Button>
+              {isAdmin && (
+                <Link to="/purchases/new">
+                  <Button type="button" size="sm">Record Stock Receipt</Button>
+                </Link>
+              )}
+            </>
           )}
-        </button>
-
-        <button
-          onClick={() => setActiveTab('low_stock')}
-          className={`py-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 cursor-pointer ${
-            activeTab === 'low_stock'
-              ? 'border-blue-600 text-blue-600 font-bold'
-              : 'border-transparent text-slate-500 hover:text-slate-900'
-          }`}
-        >
-          <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-          <span>Low Stock Audit Alerts</span>
-        </button>
+        </div>
       </div>
 
-      {/* Tab Content */}
-      {activeTab === 'center' ? (
-        <>
-          {/* Notification Filters */}
-          <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs mb-5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-            <div className="flex items-center space-x-2.5">
-              <select
-                value={typeFilter}
-                onChange={(e) => {
-                  setTypeFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-none cursor-pointer"
-              >
-                <option value="all">All Types</option>
-                <option value="warning">Warning Alerts</option>
-                <option value="error">Error Alerts</option>
-                <option value="success">Success Events</option>
-                <option value="info">Info Notices</option>
-              </select>
+      {/* View Switcher + Filters */}
+      <div className="rounded-[8px] border border-border bg-surface overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center justify-between gap-3 bg-muted/20">
+          <SegmentedControl
+            size="sm"
+            ariaLabel="Notification views"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { value: 'center', label: `Inbox (${unreadCount} unread)` },
+              { value: 'low_stock', label: 'Low Stock Audit' },
+            ]}
+          />
 
-              <select
+          {activeTab === 'center' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <SegmentedControl
+                size="sm"
+                ariaLabel="Read status filter"
                 value={isReadFilter}
-                onChange={(e) => {
-                  setIsReadFilter(e.target.value);
+                onChange={(val) => {
+                  setIsReadFilter(val);
                   setPage(1);
                 }}
-                className="h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:outline-none cursor-pointer"
-              >
-                <option value="all">All Read Statuses</option>
-                <option value="unread">Unread Only</option>
-                <option value="read">Read Only</option>
-              </select>
+                options={[
+                  { value: 'all', label: 'All' },
+                  { value: 'unread', label: 'Unread' },
+                  { value: 'read', label: 'Read' },
+                ]}
+              />
+              <div className="w-36">
+                <Select
+                  aria-label="Notification type filter"
+                  value={typeFilter}
+                  onChange={(e) => {
+                    setTypeFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: 'all', label: 'All Types' },
+                    { value: 'warning', label: 'Warnings' },
+                    { value: 'error', label: 'Critical' },
+                    { value: 'success', label: 'Success' },
+                    { value: 'info', label: 'Info' },
+                  ]}
+                />
+              </div>
             </div>
-          </div>
+          )}
+        </div>
 
-          {loading ? (
+        {loading ? (
+          <div className="p-4 space-y-3">
             <SkeletonCard />
-          ) : error ? (
-            <ErrorCard title="Unable to load notifications" message={error} onRetry={fetchNotifications} />
-          ) : notifications.length === 0 ? (
+            <SkeletonCard />
+          </div>
+        ) : error ? (
+          <div className="p-4">
+            <ErrorCard
+              title="Failed to load notifications"
+              message={error}
+              onRetry={activeTab === 'center' ? fetchNotifications : fetchLowStockAlerts}
+            />
+          </div>
+        ) : activeTab === 'center' ? (
+          notifications.length === 0 ? (
             <EmptyState
+              framed={false}
               icon={Bell}
-              title="No Notifications Found"
-              description="Your notification log is clear."
+              title="Inbox is clear"
+              description="No notifications match your current filter."
             />
           ) : (
-            <div className="space-y-3">
-              <div className="bg-white rounded-xl border border-slate-200 shadow-xs divide-y divide-slate-100 overflow-hidden">
+            <>
+              <div className="divide-y divide-border">
                 {notifications.map((n) => {
-                  const isError = n.type === 'error';
-                  const isWarning = n.type === 'warning';
-                  const isSuccess = n.type === 'success';
-
+                  const meta = TYPE_META[n.type] || TYPE_META.info;
+                  const Icon = meta.icon;
                   return (
                     <div
                       key={n._id}
-                      className={`p-3.5 transition-colors flex items-start justify-between ${
-                        n.isRead ? 'bg-white' : 'bg-blue-50/20'
+                      className={`px-4 py-3 flex items-start justify-between gap-3 transition-colors ${
+                        n.isRead ? 'bg-surface' : 'bg-accent/35'
                       }`}
                     >
-                      <div className="flex items-start space-x-3 text-xs">
-                        <div className="mt-0.5 p-1.5 rounded-lg border border-slate-200 bg-white shrink-0">
-                          {isError ? (
-                            <AlertCircle className="h-4 w-4 text-rose-600" />
-                          ) : isWarning ? (
-                            <AlertTriangle className="h-4 w-4 text-amber-500" />
-                          ) : isSuccess ? (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                          ) : (
-                            <Info className="h-4 w-4 text-blue-500" />
-                          )}
-                        </div>
-
-                        <div>
-                          <div className="flex items-center space-x-2">
-                            <h4 className="font-bold text-slate-900 text-xs">{n.title}</h4>
-                            {!n.isRead && (
-                              <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-                            )}
-                            <Badge variant={isError ? 'danger' : isWarning ? 'warning' : 'secondary'} className="capitalize text-[10px]">
-                              {n.priority} Priority
-                            </Badge>
+                      <div className="flex items-start gap-3 min-w-0">
+                        <Icon className={`h-4 w-4 mt-0.5 shrink-0 ${meta.color}`} aria-hidden="true" />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className={`text-[13px] ${n.isRead ? 'font-medium text-foreground' : 'font-semibold text-foreground'}`}>
+                              {n.title}
+                            </p>
+                            {!n.isRead && <Badge variant="primary" size="xs">Unread</Badge>}
                           </div>
-                          <p className="text-slate-600 mt-0.5 text-xs font-medium">{n.message}</p>
-                          <span className="text-[10px] text-slate-400 mt-1 block">
-                            {new Date(n.createdAt).toLocaleString()}
-                          </span>
+                          <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.message}</p>
+                          <p className="text-[11px] text-muted-foreground mt-1 tabular-nums">
+                            {formatDateTime(n.createdAt)}
+                          </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center space-x-1">
+                      <div className="flex items-center gap-1 shrink-0">
                         {!n.isRead && (
-                          <button
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
                             onClick={() => handleMarkAsRead(n._id)}
-                            className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
-                            title="Mark as Read"
                           >
-                            <Check className="h-3.5 w-3.5" />
-                          </button>
+                            Mark read
+                          </Button>
                         )}
                         <button
-                          onClick={() => handleDeleteNotification(n._id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
-                          title="Delete Notification"
+                          type="button"
+                          aria-label="Delete notification"
+                          onClick={() => handleDelete(n._id)}
+                          className="p-1.5 rounded-[4px] text-muted-foreground hover:text-destructive hover:bg-[var(--iq-destructive-bg)] cursor-pointer"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -344,100 +322,76 @@ export function NotificationsPage() {
                 })}
               </div>
 
-              <Pagination pagination={pagination} onPageChange={(newPage) => setPage(newPage)} />
-            </div>
-          )}
-        </>
-      ) : (
-        /* Low Stock Audit Tab */
-        <>
-          {loading ? (
-            <SkeletonCard />
-          ) : error ? (
-            <ErrorCard title="Unable to load inventory alerts" message={error} onRetry={fetchLowStockAlerts} />
-          ) : (
-            <div className="space-y-5">
-              {/* Out of Stock Section */}
-              <div className="space-y-2.5">
-                <div className="flex items-center space-x-2">
-                  <AlertCircle className="h-4 w-4 text-rose-600" />
-                  <h3 className="text-xs font-bold text-slate-900">
-                    Out of Stock Products ({lowStockData.outOfStockProducts.length})
-                  </h3>
-                </div>
-
-                {lowStockData.outOfStockProducts.length === 0 ? (
-                  <div className="p-4 bg-white rounded-xl border border-slate-200 text-center text-xs text-slate-500 font-medium">
-                    ✅ Great news! No products are currently out of stock.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {lowStockData.outOfStockProducts.map((prod) => (
-                      <div key={prod._id} className="p-3.5 bg-rose-50/50 rounded-xl border border-rose-200 shadow-xs flex items-center justify-between">
-                        <div>
-                          <div className="font-bold text-rose-950 text-xs">{prod.productName}</div>
-                          <div className="text-[10px] text-rose-700 font-mono">SKU: {prod.sku}</div>
-                          <span className="inline-block mt-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-rose-200 text-rose-900 uppercase">
-                            0 Units Remaining
-                          </span>
+              <Pagination pagination={pagination} onPageChange={setPage} />
+            </>
+          )
+        ) : (
+          <div className="p-4 space-y-5">
+            {lowStockData.outOfStockProducts?.length === 0 &&
+            lowStockData.lowStockProducts?.length === 0 ? (
+              <EmptyState
+                framed={false}
+                title="All stock levels healthy"
+                description="No products are currently out of stock or below minimum thresholds."
+              />
+            ) : (
+              <>
+                {lowStockData.outOfStockProducts?.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-destructive">
+                      Out of Stock ({lowStockData.outOfStockProducts.length})
+                    </h3>
+                    <div className="rounded-[6px] border border-border divide-y divide-border">
+                      {lowStockData.outOfStockProducts.map((p) => (
+                        <div key={p._id} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[13px] font-medium text-foreground truncate">{p.productName}</p>
+                            <p className="text-xs font-mono text-muted-foreground">{p.sku}</p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge variant="destructive" size="xs">0 {p.unit || 'pcs'}</Badge>
+                            <Link to={`/products?search=${encodeURIComponent(p.sku || p.productName)}`}>
+                              <Button type="button" variant="outline" size="xs">Inspect</Button>
+                            </Link>
+                          </div>
                         </div>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => navigate('/products')}
-                          className="text-xs h-7 px-2"
-                        >
-                          <Edit3 className="mr-1 h-3 w-3" />
-                          <span>Manage</span>
-                        </Button>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 )}
-              </div>
 
-              {/* Low Stock Warning Section */}
-              <div className="space-y-2.5 pt-2">
-                <div className="flex items-center space-x-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-500" />
-                  <h3 className="text-xs font-bold text-slate-900">
-                    Low Stock Warning Products ({lowStockData.lowStockProducts.length})
-                  </h3>
-                </div>
-
-                {lowStockData.lowStockProducts.length === 0 ? (
-                  <div className="p-4 bg-white rounded-xl border border-slate-200 text-center text-xs text-slate-500 font-medium">
-                    ✅ All inventory items are comfortably above threshold limits.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {lowStockData.lowStockProducts.map((prod) => (
-                      <div key={prod._id} className="p-3.5 bg-amber-50/50 rounded-xl border border-amber-200 shadow-xs flex items-center justify-between">
-                        <div>
-                          <div className="font-bold text-amber-950 text-xs">{prod.productName}</div>
-                          <div className="text-[10px] text-amber-800 font-mono">SKU: {prod.sku}</div>
-                          <span className="inline-block mt-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-200 text-amber-900 uppercase">
-                            {prod.stockQuantity} {prod.unit || 'pcs'} left (Min: {prod.minimumStock})
-                          </span>
+                {lowStockData.lowStockProducts?.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--iq-warning)]">
+                      Low Stock Warnings ({lowStockData.lowStockProducts.length})
+                    </h3>
+                    <div className="rounded-[6px] border border-border divide-y divide-border">
+                      {lowStockData.lowStockProducts.map((p) => (
+                        <div key={p._id} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[13px] font-medium text-foreground truncate">{p.productName}</p>
+                            <p className="text-xs font-mono text-muted-foreground">
+                              {p.sku} · Min {p.minimumStock}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge variant="warning" size="xs">{p.stockQuantity} {p.unit || 'pcs'}</Badge>
+                            <Link to={`/products?search=${encodeURIComponent(p.sku || p.productName)}`}>
+                              <Button type="button" variant="outline" size="xs">Inspect</Button>
+                            </Link>
+                          </div>
                         </div>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => navigate('/products')}
-                          className="text-xs h-7 px-2"
-                        >
-                          <Edit3 className="mr-1 h-3 w-3" />
-                          <span>Manage</span>
-                        </Button>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 )}
-              </div>
-            </div>
-          )}
-        </>
-      )}
-    </PageContainer>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
+
+export default NotificationsPage;

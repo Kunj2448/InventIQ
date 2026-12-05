@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { MemoryRouter } from 'react-router-dom';
+import { ThemeProvider } from '@/context/ThemeContext';
 import { POSPage } from '@/pages/pos/POSPage';
 import { SalesPage } from '@/pages/sales/SalesPage';
 import { PurchasesPage } from '@/pages/purchases/PurchasesPage';
@@ -129,9 +130,11 @@ describe('Phase 10: POS, Sales & Purchases Frontend Workspaces', () => {
     });
 
     render(
-      <MemoryRouter>
-        <POSPage />
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter>
+          <POSPage />
+        </MemoryRouter>
+      </ThemeProvider>
     );
 
     await waitFor(() => {
@@ -139,26 +142,26 @@ describe('Phase 10: POS, Sales & Purchases Frontend Workspaces', () => {
     });
 
     // Scan exact barcode
-    const barcodeInput = screen.getByLabelText('Scan or enter barcode');
+    const barcodeInput = screen.getAllByLabelText('Scan barcode')[0];
     fireEvent.change(barcodeInput, { target: { value: '8901234500001' } });
     fireEvent.submit(barcodeInput.closest('form'));
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Current Bill · 1 item \(1 unit\)/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/1 item · 1 unit/i).length).toBeGreaterThan(0);
     });
 
     // Increment quantity to 2
     fireEvent.click(screen.getByLabelText('Increase quantity of Samsung 25W Charger'));
-    expect(screen.getAllByText(/Current Bill · 1 item \(2 units\)/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1 item · 2 units/i).length).toBeGreaterThan(0);
 
     // Switch POS catalog between grid and list views
-    fireEvent.click(screen.getByLabelText('List view'));
-    expect(screen.getByLabelText('List view')).toHaveAttribute('aria-pressed', 'true');
+    const listBtn = screen.getByRole('button', { name: 'List' });
+    fireEvent.click(listBtn);
+    expect(listBtn).toHaveAttribute('aria-pressed', 'true');
 
     // Open mobile cart sheet via persistent bottom bar button and close it
     fireEvent.click(screen.getByRole('button', { name: /View Cart/i }));
-    expect(screen.getByText('Cart & Checkout')).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Close drawer'));
+    fireEvent.click(screen.getByLabelText('Close panel'));
 
     // Enter cash tendered 2500 -> change due 100
     fireEvent.change(screen.getByLabelText(/Cash Tendered/i), { target: { value: '2500' } });
@@ -168,13 +171,38 @@ describe('Phase 10: POS, Sales & Purchases Frontend Workspaces', () => {
     fireEvent.click(screen.getByRole('button', { name: /Complete Sale/i }));
     expect(screen.getByText('Confirm Sale Checkout')).toBeInTheDocument();
 
+    saleService.getSaleById = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        sale: {
+          _id: 'sale-1',
+          invoiceNumber: 'INV-1001',
+          totalAmount: 2400,
+          paidAmount: 2400,
+          changeDue: 100,
+          paymentMethod: 'cash',
+          paymentStatus: 'paid',
+          saleDate: '2026-12-04T10:00:00.000Z',
+          items: [
+            {
+              productNameSnapshot: 'Samsung 25W Charger',
+              quantity: 2,
+              unitSnapshot: 'pcs',
+              sellingPrice: 1200,
+              subtotal: 2400,
+            },
+          ],
+        },
+      },
+    });
+
     fireEvent.click(screen.getByRole('button', { name: /Confirm & Complete Sale/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Sale Completed — INV-1001/i)).toBeInTheDocument();
+      expect(screen.getByText(/INV-1001/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /View \/ Print Receipt/i }));
-    expect(screen.getByText('Receipt Preview')).toBeInTheDocument();
+    expect(await screen.findByText('Receipt Preview')).toBeInTheDocument();
   });
 
   it('SalesPage renders summary cards, table, SaleDetailsDrawer, and enforces Staff view restrictions', async () => {

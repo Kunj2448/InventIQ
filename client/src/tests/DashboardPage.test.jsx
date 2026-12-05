@@ -275,11 +275,12 @@ describe('DashboardPage Phase 8 Business Intelligence', () => {
     });
 
     expect(screen.getAllByText('Net Sales (Excl. Tax)').length).toBeGreaterThan(0);
-    expect(screen.getByText('No trend activity yet')).toBeInTheDocument();
-    expect(screen.getByText('All stock levels healthy')).toBeInTheDocument();
+    expect(screen.getByText(/No (daily|monthly) transactions recorded for this period/i)).toBeInTheDocument();
+    expect(screen.getByText(/All active SKUs are above their low-stock thresholds/i)).toBeInTheDocument();
     expect(screen.getByText('No recent sales')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Recent Purchases' }));
     expect(screen.getByText('No recent purchases')).toBeInTheDocument();
-    expect(screen.getByText('Verified Cost Snapshots')).toBeInTheDocument();
+    expect(screen.getByText('Costs Verified')).toBeInTheDocument();
   });
 
   it('renders populated Admin BI widgets, interactive chart series, and top product toggles', async () => {
@@ -297,12 +298,13 @@ describe('DashboardPage Phase 8 Business Intelligence', () => {
 
     expect(screen.getByText('Category Performance')).toBeInTheDocument();
     expect(screen.getByText('Smartphones')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Business Insights' }));
     expect(screen.getByText('Operational Insights')).toBeInTheDocument();
     expect(screen.getByText('1 product is out of stock')).toBeInTheDocument();
 
-    // Switch chart series tab
-    fireEvent.click(screen.getByRole('tab', { name: 'Purchases' }));
-    expect(screen.getByText(/Monthly|Daily purchases across the selected period/i)).toBeInTheDocument();
+    // Switch chart series mode
+    fireEvent.click(screen.getByRole('button', { name: 'Gross Profit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Orders' }));
 
     // Toggle product performance ranking
     expect(screen.getByText('Pixel Buds Pro')).toBeInTheDocument();

@@ -7,8 +7,19 @@ import { Badge } from '@/components/ui/Badge';
  * DataQualityIndicator
  * Communicates historical cost snapshot completeness for Admin financial metrics.
  */
-export function DataQualityIndicator({ hasUnverifiedCost, unverifiedSalesCount = 0 }) {
+export function DataQualityIndicator({
+  hasUnverifiedCost,
+  unverifiedSalesCount = 0,
+  compactWhenVerified = false,
+}) {
   if (!hasUnverifiedCost) {
+    if (compactWhenVerified) {
+      return (
+        <Badge variant="success" size="xs" showDot className="gap-1">
+          <span>Costs Verified</span>
+        </Badge>
+      );
+    }
     return (
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <Badge variant="success" className="gap-1">

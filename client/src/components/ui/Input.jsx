@@ -1,18 +1,22 @@
-import React, { useId } from 'react';
+import React, { forwardRef, useId } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
-export function Input({
-  className,
-  id: providedId,
-  label,
-  error,
-  helperText,
-  required,
-  icon: Icon,
-  rightElement,
-  ...props
-}) {
+export const Input = forwardRef(function Input(
+  {
+    className,
+    containerClassName,
+    id: providedId,
+    label,
+    error,
+    helperText,
+    required,
+    icon: Icon,
+    rightElement,
+    ...props
+  },
+  ref
+) {
   const generatedId = useId();
   const inputId = providedId || generatedId;
   const feedbackId = `${inputId}-feedback`;
@@ -24,7 +28,7 @@ export function Input({
     const isRequired = required || isRequiredInString;
 
     return (
-      <label htmlFor={inputId} className="block text-sm font-medium text-foreground mb-1.5">
+      <label htmlFor={inputId} className="block text-[13px] font-medium text-foreground mb-1.5">
         {labelText}
         {isRequired && (
           <span className="text-destructive ml-1 font-medium" aria-hidden="true">
@@ -36,7 +40,7 @@ export function Input({
   };
 
   return (
-    <div className="w-full">
+    <div className={cn('w-full', containerClassName)}>
       {renderLabel()}
       <div className="relative">
         {Icon && (
@@ -45,12 +49,13 @@ export function Input({
           </div>
         )}
         <input
+          ref={ref}
           id={inputId}
           required={required}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={error || helperText ? feedbackId : undefined}
           className={cn(
-            'flex h-10 w-full rounded-md border border-input bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 transition-colors duration-150 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground read-only:bg-muted/60',
+            'flex h-9 w-full rounded-[5px] border border-input bg-surface px-3 py-1.5 text-[13px] text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 transition-colors duration-150 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground read-only:bg-muted/60',
             Icon && 'pl-9',
             rightElement && 'pr-10',
             error && 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
@@ -59,7 +64,7 @@ export function Input({
           {...props}
         />
         {rightElement && (
-          <div className="absolute inset-y-0 right-0 pr-3 flex items-center">{rightElement}</div>
+          <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center">{rightElement}</div>
         )}
       </div>
       {error && (
@@ -75,4 +80,4 @@ export function Input({
       )}
     </div>
   );
-}
+});

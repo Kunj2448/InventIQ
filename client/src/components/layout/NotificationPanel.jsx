@@ -40,6 +40,9 @@ export function NotificationPanel() {
 
   useEffect(() => {
     fetchNotifications();
+    const handleSync = () => fetchNotifications();
+    window.addEventListener('inventiq:notifications-updated', handleSync);
+    return () => window.removeEventListener('inventiq:notifications-updated', handleSync);
   }, [fetchNotifications]);
 
   useEffect(() => {
@@ -80,6 +83,7 @@ export function NotificationPanel() {
         } else {
           setUnreadCount((c) => Math.max(0, c - 1));
         }
+        window.dispatchEvent(new CustomEvent('inventiq:notifications-updated'));
       }
     } catch {
       // Keep UI state intact on error
@@ -92,6 +96,7 @@ export function NotificationPanel() {
       if (res?.success) {
         setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
         setUnreadCount(0);
+        window.dispatchEvent(new CustomEvent('inventiq:notifications-updated'));
       }
     } catch {
       // Keep UI state intact

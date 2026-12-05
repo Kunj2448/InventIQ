@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+function Portal({ children }) {
+  if (typeof document === 'undefined') return children;
+  return createPortal(children, document.body);
+}
 
 export function Dialog({
   isOpen,
@@ -19,60 +23,8 @@ export function Dialog({
   const titleId = useId();
   const descId = useId();
   const panelRef = useRef(null);
-  const previousFocusRef = useRef(null);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    previousFocusRef.current = document.activeElement;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    // Move focus into dialog on open
-    const rafId = requestAnimationFrame(() => {
-      const focusables = panelRef.current?.querySelectorAll(FOCUSABLE_SELECTOR);
-      if (focusables && focusables.length > 0) {
-        focusables[0].focus();
-      } else {
-        panelRef.current?.focus();
-      }
-    });
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose?.();
-        return;
-      }
-
-      if (e.key === 'Tab' && panelRef.current) {
-        const focusables = Array.from(panelRef.current.querySelectorAll(FOCUSABLE_SELECTOR));
-        if (focusables.length === 0) {
-          e.preventDefault();
-          return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      cancelAnimationFrame(rafId);
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
-        previousFocusRef.current.focus();
-      }
-    };
-  }, [isOpen, onClose]);
+  useFocusTrap(isOpen, panelRef, onClose);
 
   if (!isOpen) return null;
 
@@ -84,69 +36,68 @@ export function Dialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 animate-fadeIn"
-      onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) {
-          onClose?.();
-        }
-      }}
-    >
+    <Portal>
       <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={title ? titleId : undefined}
-        aria-describedby={description ? descId : undefined}
-        tabIndex={-1}
-        className={cn(
-          'relative w-full bg-surface text-foreground rounded-[10px] border border-border shadow-[var(--iq-shadow-lg)] p-5 sm:p-6 max-h-[90vh] flex flex-col overflow-hidden focus:outline-none',
-          sizeMap[size] || sizeMap.md,
-          className
-        )}
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 animate-fadeIn"
+        onMouseDown={(e) => {
+          if (closeOnBackdrop && e.target === e.currentTarget) {
+            onClose?.();
+          }
+        }}
       >
-        {(title || onClose) && (
-          <div className="flex items-start justify-between gap-4 pb-4 border-b border-border shrink-0">
-            <div>
-              {title && (
-                <h2 id={titleId} className="text-lg font-semibold text-foreground leading-snug">
-                  {title}
-                </h2>
-              )}
-              {description && (
-                <p id={descId} className="mt-1 text-xs text-muted-foreground">
-                  {description}
-                </p>
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? titleId : undefined}
+          aria-describedby={description ? descId : undefined}
+          tabIndex={-1}
+          className={cn(
+            'relative w-full bg-surface text-foreground rounded-[10px] border border-border shadow-[var(--iq-shadow-lg)] p-5 sm:p-6 max-h-[90vh] flex flex-col overflow-hidden focus:outline-none',
+            sizeMap[size] || sizeMap.md,
+            className
+          )}
+        >
+          {(title || onClose) && (
+            <div className="flex items-start justify-between gap-4 pb-3.5 border-b border-border shrink-0">
+              <div>
+                {title && (
+                  <h2 id={titleId} className="text-base font-semibold text-foreground leading-snug">
+                    {title}
+                  </h2>
+                )}
+                {description && (
+                  <p id={descId} className="mt-1 text-xs text-muted-foreground">
+                    {description}
+                  </p>
+                )}
+              </div>
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close dialog"
+                  className="p-1.5 rounded-[5px] text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
               )}
             </div>
-            {onClose && (
-              <button
-                type="button"
-                aria-label="Close dialog"
-                onClick={onClose}
-                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        )}
+          )}
 
-        <div className="py-4 overflow-y-auto flex-1">{children}</div>
+          <div className="py-4 overflow-y-auto flex-1 min-h-0">{children}</div>
 
-        {footer && (
-          <div className="pt-4 border-t border-border flex items-center justify-end gap-2.5 shrink-0">
-            {footer}
-          </div>
-        )}
+          {footer && (
+            <div className="pt-3.5 border-t border-border flex items-center justify-end gap-2.5 shrink-0">
+              {footer}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </Portal>
   );
 }
 
-/**
- * Accessible slide-over right Drawer reusing the Dialog focus-trap & Escape contract.
- */
 export function Drawer({
   isOpen,
   onClose,
@@ -154,140 +105,91 @@ export function Drawer({
   description,
   children,
   footer,
+  side = 'right',
   size = 'md',
-  closeOnBackdrop = true,
   className,
 }) {
   const titleId = useId();
   const descId = useId();
   const panelRef = useRef(null);
-  const previousFocusRef = useRef(null);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    previousFocusRef.current = document.activeElement;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const rafId = requestAnimationFrame(() => {
-      const focusables = panelRef.current?.querySelectorAll(FOCUSABLE_SELECTOR);
-      if (focusables && focusables.length > 0) {
-        focusables[0].focus();
-      } else {
-        panelRef.current?.focus();
-      }
-    });
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose?.();
-        return;
-      }
-
-      if (e.key === 'Tab' && panelRef.current) {
-        const focusables = Array.from(panelRef.current.querySelectorAll(FOCUSABLE_SELECTOR));
-        if (focusables.length === 0) {
-          e.preventDefault();
-          return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      cancelAnimationFrame(rafId);
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
-        previousFocusRef.current.focus();
-      }
-    };
-  }, [isOpen, onClose]);
+  useFocusTrap(isOpen, panelRef, onClose);
 
   if (!isOpen) return null;
 
-  const widthMap = {
-    sm: 'max-w-md',
-    md: 'max-w-xl',
-    lg: 'max-w-2xl',
-    xl: 'max-w-4xl',
+  const sizeMap = {
+    sm: 'max-w-sm',
+    md: 'max-w-md',
+    lg: 'max-w-xl',
+    xl: 'max-w-2xl',
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40 animate-fadeIn"
-      onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) {
-          onClose?.();
-        }
-      }}
-    >
+    <Portal>
       <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={title ? titleId : undefined}
-        aria-describedby={description ? descId : undefined}
-        tabIndex={-1}
-        className={cn(
-          'relative w-full h-full bg-surface text-foreground border-l border-border shadow-[var(--iq-shadow-lg)] flex flex-col overflow-hidden focus:outline-none',
-          widthMap[size] || widthMap.md,
-          className
-        )}
+        className="fixed inset-0 z-50 flex bg-black/40 animate-fadeIn"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) {
+            onClose?.();
+          }
+        }}
       >
-        {(title || onClose) && (
-          <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-border shrink-0">
-            <div className="min-w-0">
-              {title && (
-                <h2 id={titleId} className="text-lg font-semibold text-foreground leading-snug truncate">
-                  {title}
-                </h2>
-              )}
-              {description && (
-                <p id={descId} className="mt-1 text-xs text-muted-foreground">
-                  {description}
-                </p>
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? titleId : undefined}
+          aria-describedby={description ? descId : undefined}
+          tabIndex={-1}
+          className={cn(
+            'relative h-full w-full bg-surface text-foreground border-border shadow-[var(--iq-shadow-lg)] flex flex-col focus:outline-none',
+            side === 'right' ? 'ml-auto border-l' : 'mr-auto border-r',
+            sizeMap[size] || sizeMap.md,
+            className
+          )}
+        >
+          {(title || onClose) && (
+            <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-border shrink-0">
+              <div>
+                {title && (
+                  <h2 id={titleId} className="text-base font-semibold text-foreground">
+                    {title}
+                  </h2>
+                )}
+                {description && (
+                  <p id={descId} className="mt-0.5 text-xs text-muted-foreground">
+                    {description}
+                  </p>
+                )}
+              </div>
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close panel"
+                  className="p-1.5 rounded-[5px] text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
               )}
             </div>
-            {onClose && (
-              <button
-                type="button"
-                aria-label="Close drawer"
-                onClick={onClose}
-                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        )}
-
-        <div className="px-6 py-5 overflow-y-auto flex-1">{children}</div>
-
-        {footer && (
-          <div className="px-6 py-4 border-t border-border bg-muted/20 flex items-center justify-end gap-2.5 shrink-0">
-            {footer}
-          </div>
-        )}
+          )}
+          <div className="flex-1 overflow-y-auto p-5">{children}</div>
+          {footer && (
+            <div className="px-5 py-3.5 border-t border-border bg-muted/25 flex items-center justify-end gap-2.5 shrink-0">
+              {footer}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </Portal>
   );
 }
 
-export function DropdownMenu({ trigger, items = [], align = 'right' }) {
+export function DropdownMenu({ trigger, items = [], align = 'right', className }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
+  const menuRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -296,84 +198,117 @@ export function DropdownMenu({ trigger, items = [], align = 'right' }) {
         setOpen(false);
       }
     };
-    const handleEsc = (e) => {
-      if (e.key === 'Escape') setOpen(false);
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        return;
+      }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && menuRef.current) {
+        e.preventDefault();
+        const menuItems = Array.from(menuRef.current.querySelectorAll('[role="menuitem"]:not([disabled])'));
+        if (menuItems.length === 0) return;
+        const idx = menuItems.indexOf(document.activeElement);
+        const nextIdx =
+          e.key === 'ArrowDown'
+            ? (idx + 1) % menuItems.length
+            : (idx - 1 + menuItems.length) % menuItems.length;
+        menuItems[nextIdx].focus();
+      }
     };
     document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEsc);
+    document.addEventListener('keydown', handleKey);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEsc);
+      document.removeEventListener('keydown', handleKey);
     };
   }, [open]);
 
-  return (
-    <div ref={containerRef} className="relative inline-block text-left">
-      <div
-        onClick={() => setOpen((prev) => !prev)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setOpen((prev) => !prev);
-          }
-        }}
-      >
-        {typeof trigger === 'function' ? trigger({ open }) : trigger}
-      </div>
+  const handleTrigger = () => setOpen((prev) => !prev);
 
+  return (
+    <div ref={containerRef} className={cn('relative inline-block', className)}>
+      {React.isValidElement(trigger) ? (
+        React.cloneElement(trigger, {
+          onClick: (e) => {
+            trigger.props?.onClick?.(e);
+            handleTrigger();
+          },
+          'aria-expanded': open,
+          'aria-haspopup': 'menu',
+        })
+      ) : (
+        <button type="button" onClick={handleTrigger} aria-expanded={open} aria-haspopup="menu">
+          {trigger}
+        </button>
+      )}
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           className={cn(
-            'absolute z-40 mt-1.5 min-w-[180px] rounded-lg border border-border bg-surface-elevated p-1 shadow-[var(--iq-shadow-md)] animate-fadeIn',
+            'absolute z-50 mt-1.5 min-w-[180px] rounded-[6px] border border-border bg-surface-elevated p-1 shadow-[var(--iq-shadow-md)] animate-fadeIn',
             align === 'right' ? 'right-0' : 'left-0'
           )}
         >
-          {items.map((item, idx) => (
-            <button
-              key={item.label || idx}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              onClick={() => {
-                setOpen(false);
-                item.onClick?.();
-              }}
-              className={cn(
-                'w-full flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-md text-left transition-colors cursor-pointer disabled:opacity-50',
-                item.destructive
-                  ? 'text-destructive hover:bg-[var(--iq-destructive-bg)]'
-                  : 'text-foreground hover:bg-surface-hover'
-              )}
-            >
-              {item.icon && <item.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-              <span>{item.label}</span>
-            </button>
-          ))}
+          {items.map((item, idx) =>
+            item.divider ? (
+              <div key={`div-${idx}`} className="my-1 border-t border-border" />
+            ) : (
+              <button
+                key={item.label || idx}
+                type="button"
+                role="menuitem"
+                disabled={item.disabled}
+                onClick={() => {
+                  setOpen(false);
+                  item.onClick?.();
+                }}
+                className={cn(
+                  'w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] rounded-[4px] text-left transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:bg-surface-hover',
+                  item.destructive
+                    ? 'text-destructive hover:bg-[var(--iq-destructive-bg)]'
+                    : 'text-foreground hover:bg-surface-hover'
+                )}
+              >
+                {item.icon && <item.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                <span className="flex-1 truncate">{item.label}</span>
+              </button>
+            )
+          )}
         </div>
       )}
     </div>
   );
 }
 
-export function Tooltip({ content, children }) {
+export function Tooltip({ content, children, side = 'top', className }) {
   const [visible, setVisible] = useState(false);
-  const tooltipId = useId();
+
+  if (!content) return children;
+
+  const sideClasses = {
+    top: 'bottom-full left-1/2 -translate-x-1/2 mb-1.5',
+    bottom: 'top-full left-1/2 -translate-x-1/2 mt-1.5',
+    left: 'right-full top-1/2 -translate-y-1/2 mr-1.5',
+    right: 'left-full top-1/2 -translate-y-1/2 ml-1.5',
+  };
 
   return (
     <span
-      className="relative inline-flex items-center"
+      className={cn('relative inline-flex', className)}
       onMouseEnter={() => setVisible(true)}
       onMouseLeave={() => setVisible(false)}
       onFocus={() => setVisible(true)}
       onBlur={() => setVisible(false)}
     >
-      <span aria-describedby={visible ? tooltipId : undefined}>{children}</span>
+      {children}
       {visible && (
         <span
-          id={tooltipId}
           role="tooltip"
-          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 whitespace-nowrap rounded-md bg-slate-900 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-white shadow-[var(--iq-shadow-md)] pointer-events-none"
+          className={cn(
+            'absolute z-50 px-2 py-1 text-[11px] font-medium rounded-[4px] bg-foreground text-background shadow-[var(--iq-shadow-sm)] whitespace-nowrap pointer-events-none animate-fadeIn',
+            sideClasses[side] || sideClasses.top
+          )}
         >
           {content}
         </span>
@@ -381,4 +316,3 @@ export function Tooltip({ content, children }) {
     </span>
   );
 }
-

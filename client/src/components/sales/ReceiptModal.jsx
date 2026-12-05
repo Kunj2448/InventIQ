@@ -2,25 +2,48 @@ import React, { useEffect, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import settingService from '@/services/settingService';
+import saleService from '@/services/saleService';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
-export function ReceiptModal({ isOpen, onClose, sale }) {
+export function ReceiptModal({ isOpen, onClose, sale: providedSale, saleId }) {
   const [biz, setBiz] = useState(null);
+  const [invSettings, setInvSettings] = useState(null);
+  const [fetchedSale, setFetchedSale] = useState(null);
+  const [printFormat, setPrintFormat] = useState('thermal');
+
+  const sale = providedSale || fetchedSale;
 
   useEffect(() => {
     if (!isOpen) return;
     settingService
       .getSettings()
       .then((res) => {
-        if (res?.success && res.data?.settings) {
-          setBiz(res.data.settings);
+        if (res?.success && res.data) {
+          setBiz(res.data.businessProfile || res.data.settings || null);
+          setInvSettings(res.data.invoiceSettings || null);
         }
       })
       .catch(() => {});
   }, [isOpen]);
 
-  if (!sale) return null;
+  useEffect(() => {
+    if (!isOpen || providedSale || !saleId) {
+      setFetchedSale(null);
+      return;
+    }
+    saleService
+      .getSaleById(saleId)
+      .then((res) => {
+        if (res?.success && res.data?.sale) {
+          setFetchedSale(res.data.sale);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, providedSale, saleId]);
+
+  if (!isOpen || !sale) return null;
 
   const paid =
     sale.paidAmount !== undefined && sale.paidAmount !== null
@@ -29,26 +52,42 @@ export function ReceiptModal({ isOpen, onClose, sale }) {
       ? Number(sale.totalAmount)
       : 0;
   const outstanding = Math.max(0, Number(sale.totalAmount) - paid);
+  const isA4 = printFormat === 'a4';
 
   return (
     <Dialog
       isOpen={isOpen}
       onClose={onClose}
-      size="sm"
+      size={isA4 ? 'lg' : 'sm'}
       title="Receipt Preview"
-      description={`Invoice ${sale.invoiceNumber}`}
+      description={`Document ${sale.invoiceNumber}`}
       footer={
         <>
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Close
           </Button>
-          <Button type="button" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" aria-hidden="true" />
-            <span>Print Receipt</span>
+          <Button type="button" variant="primary" onClick={() => window.print()}>
+            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Print {isA4 ? 'A4 Receipt' : 'Thermal Receipt'}</span>
           </Button>
         </>
       }
     >
+      {/* Preview Controls (strictly separated from printable document) */}
+      <div className="mb-4 pb-3 border-b border-border flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Paper Format</span>
+        <SegmentedControl
+          size="sm"
+          ariaLabel="Receipt paper format"
+          value={printFormat}
+          onChange={setPrintFormat}
+          options={[
+            { value: 'thermal', label: 'Thermal 80mm' },
+            { value: 'a4', label: 'A4 Standard' },
+          ]}
+        />
+      </div>
+
       <style>{`
         @media print {
           body * { visibility: hidden !important; }
@@ -57,18 +96,24 @@ export function ReceiptModal({ isOpen, onClose, sale }) {
             position: fixed;
             left: 0;
             top: 0;
-            width: 80mm;
-            padding: 6mm;
+            width: ${isA4 ? '190mm' : '80mm'};
+            max-width: none !important;
+            padding: ${isA4 ? '12mm' : '5mm'};
             border: none !important;
+            box-shadow: none !important;
             background: #ffffff !important;
             color: #000000 !important;
+            page-break-inside: avoid;
           }
         }
       `}</style>
 
+      {/* Monochrome Printable Document */}
       <div
         id="inventiq-printable-receipt"
-        className="mx-auto max-w-[340px] rounded-md border border-border bg-white p-4 text-xs text-neutral-900 space-y-3 font-mono"
+        className={`mx-auto rounded-[6px] border border-border bg-white text-neutral-900 space-y-3 ${
+          isA4 ? 'max-w-[640px] p-6 text-xs font-sans' : 'max-w-[330px] p-4 text-xs font-mono'
+        }`}
       >
         <div className="text-center border-b border-dashed border-neutral-300 pb-3 space-y-0.5">
           <p className="text-sm font-bold uppercase tracking-wide text-black">
@@ -81,12 +126,15 @@ export function ReceiptModal({ isOpen, onClose, sale }) {
             </p>
           )}
           {biz?.phone && <p className="text-[11px] text-neutral-600">Tel: {biz.phone}</p>}
+          <p className="text-[10px] uppercase tracking-wider text-neutral-500 pt-1">
+            Sales Receipt
+          </p>
         </div>
 
         <div className="space-y-1 text-[11px] border-b border-dashed border-neutral-300 pb-2.5">
           <div className="flex justify-between gap-2">
-            <span className="text-neutral-600">Invoice:</span>
-            <span className="font-semibold text-black">{sale.invoiceNumber}</span>
+            <span className="text-neutral-600">Receipt No:</span>
+            <span className="font-semibold text-black font-mono">{sale.invoiceNumber}</span>
           </div>
           <div className="flex justify-between gap-2">
             <span className="text-neutral-600">Date:</span>
@@ -181,7 +229,7 @@ export function ReceiptModal({ isOpen, onClose, sale }) {
         </div>
 
         <p className="text-center text-[10px] text-neutral-600 pt-2 border-t border-dashed border-neutral-300">
-          {biz?.invoiceFooter || 'Thank you for your business!'}
+          {invSettings?.footerText || biz?.invoiceFooter || 'Thank you for your business!'}
         </p>
       </div>
     </Dialog>

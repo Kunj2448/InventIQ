@@ -1,16 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { Plus, Search, X, MoreVertical, Eye, Pencil, Trash2, ArrowUpRight } from 'lucide-react';
-import { PageHeader } from '@/components/common/PageHeader';
-import { SummaryStrip } from '@/components/common/SummaryStrip';
+import { Plus, MoreVertical, Eye, Pencil, Trash2, ArrowUpRight } from 'lucide-react';
+import { TableToolbar } from '@/components/common/TableToolbar';
 import { DataTable } from '@/components/common/DataTable';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { CategoryFormModal } from '@/components/categories/CategoryFormModal';
 import { CategoryDetailsDrawer } from '@/components/categories/CategoryDetailsDrawer';
 import { Button } from '@/components/ui/Button';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DropdownMenu } from '@/components/ui/Dialog';
-import { SkeletonCard } from '@/components/ui/Skeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -290,117 +290,109 @@ export function CategoriesPage() {
   ];
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Categories"
-        description="Organize your product catalog and inspect stock health by category."
-        action={
-          isAdmin ? (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setEditingCategory(null);
-                setFormError('');
-                setIsFormOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add Category</span>
-            </Button>
-          ) : null
-        }
-      />
-
-      {!summary && loading ? (
-        <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-3'}`}>
-          {Array.from({ length: isAdmin ? 4 : 3 }).map((_, i) => (
-            <SkeletonCard key={i} />
-          ))}
-        </div>
-      ) : summary ? (
-        <SummaryStrip
-          ariaLabel="Category summary metrics"
-          items={[
-            {
-              label: 'Active Categories',
-              value: `${summary.activeCategories} / ${summary.totalCategories}`,
-            },
-            { label: 'Total Catalog SKUs', value: summary.totalProducts },
-            {
-              label: 'Low / Out of Stock',
-              value: `${summary.lowStockProducts} / ${summary.outOfStockProducts}`,
-              tone: 'warning',
-            },
-            ...(isAdmin
-              ? [
-                  {
-                    label: 'Inventory Cost Value',
-                    value: formatCurrency(summary.inventoryCostValue, false),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      ) : null}
-
-      {/* Search & Status Toolbar */}
-      <div className="rounded-lg border border-border bg-surface p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-[var(--iq-shadow-xs)]">
-        <div className="relative flex-1 max-w-md">
-          <Search
-            className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            aria-label="Search categories"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search categories by name or description..."
-            className="w-full h-9 pl-9 pr-8 rounded-md border border-input bg-surface text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setSearchInput('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
+    <div className="space-y-4 max-w-[1440px] mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Categories</h1>
+          {loading && !summary ? (
+            <Skeleton className="h-4 w-64 mt-1.5" />
+          ) : summary ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              <span>
+                <strong className="text-foreground font-semibold">
+                  {summary.activeCategories} / {summary.totalCategories}
+                </strong>{' '}
+                Active Categories
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-foreground font-semibold">{summary.totalProducts}</strong> SKUs
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-[var(--iq-warning)] font-semibold">
+                  {summary.lowStockProducts}
+                </strong>{' '}
+                Low /{' '}
+                <strong className="text-[var(--iq-destructive)] font-semibold">
+                  {summary.outOfStockProducts}
+                </strong>{' '}
+                Out
+              </span>
+              {isAdmin && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Inventory Cost:{' '}
+                    <strong className="text-foreground font-semibold">
+                      {formatCurrency(summary.inventoryCostValue, false)}
+                    </strong>
+                  </span>
+                </>
+              )}
+            </div>
+          ) : null}
         </div>
 
-        <select
-          aria-label="Category status filter"
-          value={status}
-          onChange={(e) => updateParams({ status: e.target.value }, true)}
-          className="h-9 rounded-md border border-input bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer"
-        >
-          <option value="all">All Statuses</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
+        {isAdmin && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setEditingCategory(null);
+              setFormError('');
+              setIsFormOpen(true);
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Add Category</span>
+          </Button>
+        )}
       </div>
 
-      <DataTable
-        ariaLabel="Categories table"
-        columns={columns}
-        data={categories}
-        loading={loading}
-        isRefreshing={isRefreshing}
-        error={error}
-        onRetry={fetchCategories}
-        sortBy={sortBy}
-        sortOrder={sortOrder}
-        onSortChange={handleSortChange}
-        pagination={pagination}
-        onPageChange={(p) => updateParams({ page: p }, false)}
-        onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
-        onRowClick={(row) => setDrawerCategoryId(row._id)}
-        emptyTitle="No categories found"
-        emptyDescription="Create a category or adjust your search filter."
-      />
+      <section
+        aria-label="Categories directory"
+        className="rounded-[8px] border border-border bg-surface overflow-hidden"
+      >
+        <TableToolbar
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          searchPlaceholder="Search categories by name or description..."
+          actions={
+            <SegmentedControl
+              size="sm"
+              ariaLabel="Category status filter"
+              value={status}
+              onChange={(val) => updateParams({ status: val }, true)}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'Inactive' },
+              ]}
+            />
+          }
+        />
+
+        <DataTable
+          framed={false}
+          ariaLabel="Categories table"
+          columns={columns}
+          data={categories}
+          loading={loading}
+          isRefreshing={isRefreshing}
+          error={error}
+          onRetry={fetchCategories}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          onSortChange={handleSortChange}
+          pagination={pagination}
+          onPageChange={(p) => updateParams({ page: p }, false)}
+          onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
+          onRowClick={(row) => setDrawerCategoryId(row._id)}
+          emptyTitle="No categories found"
+          emptyDescription="Create a category or adjust your search filter."
+        />
+      </section>
 
       <CategoryDetailsDrawer
         categoryId={drawerCategoryId}

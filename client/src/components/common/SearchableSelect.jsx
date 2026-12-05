@@ -125,48 +125,50 @@ export function SearchableSelect({
   return (
     <div ref={containerRef} className="relative space-y-1.5">
       {label && (
-        <label id={labelId} className="block text-xs font-medium text-foreground">
+        <label id={labelId} className="block text-[13px] font-medium text-foreground">
           {label} {required && <span className="text-destructive">*</span>}
         </label>
       )}
 
-      <button
-        type="button"
-        role="combobox"
-        aria-labelledby={label ? labelId : undefined}
-        aria-expanded={open}
-        aria-controls={listboxId}
-        disabled={disabled}
-        onClick={() => {
-          setOpen((prev) => !prev);
-          setTimeout(() => inputRef.current?.focus(), 20);
-        }}
-        onKeyDown={handleKeyDown}
-        className={`w-full h-9 px-3 rounded-md border bg-surface text-left text-sm flex items-center justify-between gap-2 transition-colors focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 cursor-pointer ${
-          error ? 'border-destructive' : 'border-input hover:border-ring/60'
-        }`}
-      >
-        <span className={`truncate ${currentLabel ? 'text-foreground' : 'text-muted-foreground'}`}>
-          {currentLabel || placeholder}
-        </span>
-        <span className="flex items-center gap-1 shrink-0">
+      <div className="relative">
+        <button
+          type="button"
+          role="combobox"
+          aria-labelledby={label ? labelId : undefined}
+          aria-expanded={open}
+          aria-controls={listboxId}
+          disabled={disabled}
+          onClick={() => {
+            setOpen((prev) => !prev);
+            setTimeout(() => inputRef.current?.focus(), 20);
+          }}
+          onKeyDown={handleKeyDown}
+          className={`w-full h-9 px-3 rounded-[5px] border bg-surface text-left text-[13px] flex items-center justify-between gap-2 transition-colors focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 cursor-pointer ${
+            value && value !== 'all' && !required && !disabled ? 'pr-12' : 'pr-8'
+          } ${error ? 'border-destructive' : 'border-input hover:border-ring/60'}`}
+        >
+          <span className={`truncate ${currentLabel ? 'text-foreground' : 'text-muted-foreground'}`}>
+            {currentLabel || placeholder}
+          </span>
+        </button>
+
+        <div className="absolute inset-y-0 right-2 flex items-center gap-1 pointer-events-none">
           {value && value !== 'all' && !required && !disabled && (
-            <span
-              role="button"
-              tabIndex={-1}
+            <button
+              type="button"
               aria-label="Clear selection"
               onClick={(e) => {
                 e.stopPropagation();
                 onChange?.(allowAll ? 'all' : '', null);
               }}
-              className="p-0.5 rounded hover:bg-muted text-muted-foreground"
+              className="pointer-events-auto p-0.5 rounded-[4px] hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
+            </button>
           )}
           <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        </span>
-      </button>
+        </div>
+      </div>
 
       {open && (
         <div className="absolute z-40 mt-1 w-full rounded-lg border border-border bg-surface-elevated shadow-[var(--iq-shadow-md)] overflow-hidden">

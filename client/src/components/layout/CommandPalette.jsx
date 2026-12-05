@@ -46,12 +46,12 @@ export function CommandPalette({ isOpen, onOpenChange }) {
       setSearchingProducts(true);
       setSearchError(null);
       try {
-        const res = await productService.getProducts({ search: trimmed, limit: 5 });
+        const res = await productService.getProducts({ search: trimmed, limit: 5 }, controller.signal);
         if (!controller.signal.aborted && res?.success && res?.data?.products) {
           setProducts(res.data.products);
         }
-      } catch {
-        if (!controller.signal.aborted) {
+      } catch (err) {
+        if (!controller.signal.aborted && err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
           setSearchError('Unable to search products right now.');
           setProducts([]);
         }
@@ -115,7 +115,7 @@ export function CommandPalette({ isOpen, onOpenChange }) {
       label: p.productName,
       subtitle: `${p.sku} • Stock: ${p.stockQuantity} ${p.unit || 'pcs'} • ${formatCurrency(p.sellingPrice)}`,
       icon: Package,
-      path: '/products',
+      path: `/products?search=${encodeURIComponent(p.sku || p.productName || '')}`,
     }));
 
     return [...navEntries, ...prodEntries];

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
-  Package,
   Plus,
   Download,
   MoreVertical,
@@ -10,17 +9,18 @@ import {
   Archive,
   RotateCcw,
 } from 'lucide-react';
-import { PageHeader } from '@/components/common/PageHeader';
-import { SummaryStrip } from '@/components/common/SummaryStrip';
 import { DataTable } from '@/components/common/DataTable';
+import { TableToolbar } from '@/components/common/TableToolbar';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
-import { ProductFilters } from '@/components/products/ProductFilters';
-import { ProductFormModal } from '@/components/products/ProductFormModal';
+import { SearchableSelect } from '@/components/common/SearchableSelect';
 import { ProductDetailsDrawer } from '@/components/products/ProductDetailsDrawer';
 import { Button } from '@/components/ui/Button';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Select } from '@/components/ui/FormControls';
+import { NumberInput } from '@/components/ui/NumberInput';
+import { FilterPopover } from '@/components/ui/FilterPopover';
+import { StatusIndicator } from '@/components/ui/StatusBadge';
 import { DropdownMenu } from '@/components/ui/Dialog';
-import { SkeletonCard } from '@/components/ui/Skeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -28,6 +28,16 @@ import productService from '@/services/productService';
 import categoryService from '@/services/categoryService';
 import supplierService from '@/services/supplierService';
 import { formatCurrency, formatDate } from '@/utils/formatters';
+
+const UNIT_FILTER_OPTIONS = [
+  { value: 'all', label: 'All Units' },
+  { value: 'pcs', label: 'Pieces (pcs)' },
+  { value: 'unit', label: 'Unit (unit)' },
+  { value: 'box', label: 'Box (box)' },
+  { value: 'pack', label: 'Pack (pack)' },
+  { value: 'kg', label: 'Kilograms (kg)' },
+  { value: 'ltr', label: 'Liters (ltr)' },
+];
 
 const STATUS_TABS = [
   { key: 'active', label: 'All Active', countKey: 'activeCount' },
@@ -47,6 +57,7 @@ function resolveStockStatus(p) {
 export function ProductsPage() {
   const { isAdmin } = useAuth();
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // URL-synchronized query parameters
@@ -254,37 +265,29 @@ export function ProductsPage() {
   };
 
   const handleOpenCreate = () => {
-    setEditingProduct(null);
-    setFormError('');
-    setIsFormOpen(true);
+    navigate('/products/new');
   };
 
   const handleOpenEdit = (product) => {
-    setEditingProduct(product);
-    setFormError('');
-    setIsFormOpen(true);
-  };
-
-  const handleFormSubmit = async (payload) => {
-    setFormLoading(true);
-    setFormError('');
-    try {
-      if (editingProduct?._id) {
-        await productService.updateProduct(editingProduct._id, payload);
-        showToast('success', 'Product updated successfully.');
-      } else {
-        await productService.createProduct(payload);
-        showToast('success', 'Product created successfully.');
-      }
-      setIsFormOpen(false);
-      fetchProducts();
-    } catch (err) {
-      const msg = err?.response?.data?.message || err?.message || 'Failed to save product.';
-      setFormError(msg);
-    } finally {
-      setFormLoading(false);
+    if (product?._id) {
+      navigate(`/products/${product._id}/edit`);
     }
   };
+
+  const fetchCategoryOptions = useCallback(async (search, signal) => {
+    const res = await categoryService.getCategoryOptions({ search, limit: 25 }, signal);
+    return (res?.data?.categories || []).map((c) => ({ _id: c._id, label: c.categoryName }));
+  }, []);
+
+  const fetchSupplierOptions = useCallback(async (search, signal) => {
+    const res = await supplierService.getSupplierOptions({ search, limit: 25 }, signal);
+    return (res?.data?.suppliers || []).map((s) => ({ _id: s._id, label: s.supplierName }));
+  }, []);
+
+  const advancedFilterCount =
+    (unit !== 'all' ? 1 : 0) +
+    (minPrice !== '' || maxPrice !== '' ? 1 : 0) +
+    (minStock !== '' || maxStock !== '' ? 1 : 0);
 
   const handleConfirmAction = async () => {
     setActionLoading(true);
@@ -445,7 +448,7 @@ export function ProductsPage() {
     {
       key: 'status',
       label: 'Status',
-      render: (row) => <StatusBadge status={resolveStockStatus(row)} />,
+      render: (row) => <StatusIndicator status={resolveStockStatus(row)} />,
     },
     {
       key: 'updatedAt',
@@ -521,209 +524,304 @@ export function ProductsPage() {
   ];
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Products"
-        description="Manage inventory catalog, pricing, stock thresholds, and SKU barcodes."
-        secondaryAction={
+    <div className="space-y-4 max-w-[1440px] mx-auto">
+      {/* Contextual Header + Inline Inventory Overview */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Products</h1>
+          {loading && !summary ? (
+            <Skeleton className="h-4 w-72 mt-1.5" />
+          ) : summary ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              <span>
+                <strong className="text-foreground font-semibold">{summary.activeCount}</strong> Active SKUs
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-[var(--iq-success)] font-semibold">{summary.inStockCount}</strong> In Stock
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-[var(--iq-warning)] font-semibold">{summary.lowStockCount}</strong> Low
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-[var(--iq-destructive)] font-semibold">{summary.outOfStockCount}</strong> Out
+              </span>
+              {isAdmin && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Inventory Cost:{' '}
+                    <strong className="text-foreground font-semibold">
+                      {formatCurrency(summary.inventoryCostValue, false)}
+                    </strong>
+                  </span>
+                </>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             size="sm"
             onClick={() => handleExportCsv(false)}
             isLoading={exportLoading}
           >
-            <Download className="h-4 w-4" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Export CSV</span>
           </Button>
-        }
-        action={
-          isAdmin ? (
+          {isAdmin && (
             <Button type="button" size="sm" onClick={handleOpenCreate}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add Product</span>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>New Product</span>
             </Button>
-          ) : null
-        }
-      />
-
-      {/* Complete-dataset Inventory Summary Metrics */}
-      {!summary && loading ? (
-        <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-5' : 'grid-cols-2 lg:grid-cols-4'}`}>
-          {Array.from({ length: isAdmin ? 5 : 4 }).map((_, i) => (
-            <SkeletonCard key={i} />
-          ))}
+          )}
         </div>
-      ) : summary ? (
-        <SummaryStrip
-          ariaLabel="Inventory summary metrics"
-          items={[
-            { label: 'Active Products', value: summary.activeCount },
-            { label: 'In Stock', value: summary.inStockCount, tone: 'success' },
-            { label: 'Low Stock', value: summary.lowStockCount, tone: 'warning' },
-            { label: 'Out of Stock', value: summary.outOfStockCount, tone: 'danger' },
-            ...(isAdmin
-              ? [
-                  {
-                    label: 'Inventory Cost Value',
-                    value: formatCurrency(summary.inventoryCostValue, false),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      ) : null}
-
-      {/* Status Tabs */}
-      <div
-        role="tablist"
-        aria-label="Product status filter"
-        className="flex flex-wrap items-center gap-1.5 border-b border-border pb-2"
-      >
-        {STATUS_TABS.filter((tab) => isAdmin || tab.key !== 'archived').map((tab) => {
-          const active = status === tab.key;
-          const count = summary ? summary[tab.countKey] : undefined;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => updateParams({ status: tab.key }, true)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${active
-                  ? 'bg-primary text-primary-foreground shadow-[var(--iq-shadow-xs)]'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-            >
-              <span>{tab.label}</span>
-              {count !== undefined && (
-                <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${active ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-foreground'
-                    }`}
-                >
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
       </div>
 
-      {/* Search & Filters */}
-      <ProductFilters
-        search={searchInput}
-        onSearchChange={setSearchInput}
-        category={category}
-        selectedCategoryObj={selectedCategoryObj}
-        onCategoryChange={(val, opt) => {
-          setSelectedCategoryObj(opt);
-          updateParams({ category: val }, true);
-        }}
-        supplier={supplier}
-        selectedSupplierObj={selectedSupplierObj}
-        onSupplierChange={(val, opt) => {
-          setSelectedSupplierObj(opt);
-          updateParams({ supplier: val }, true);
-        }}
-        unit={unit}
-        onUnitChange={(val) => updateParams({ unit: val }, true)}
-        minPrice={minPrice}
-        maxPrice={maxPrice}
-        onPriceRangeChange={(min, max) => updateParams({ minPrice: min, maxPrice: max }, true)}
-        minStock={minStock}
-        maxStock={maxStock}
-        onStockRangeChange={(min, max) => updateParams({ minStock: min, maxStock: max }, true)}
-        isAdmin={isAdmin}
-        onResetAll={handleResetAll}
-      />
-
-      {/* Data Table */}
-      <DataTable
-        ariaLabel="Products catalog table"
-        columns={columns}
-        data={products}
-        loading={loading}
-        isRefreshing={isRefreshing}
-        error={error}
-        onRetry={fetchProducts}
-        sortBy={sortBy}
-        sortOrder={sortOrder}
-        onSortChange={handleSortChange}
-        pagination={pagination}
-        onPageChange={(nextPage) => updateParams({ page: nextPage }, false)}
-        onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
-        selectable={isAdmin}
-        selectedIds={selectedIds}
-        onSelectionChange={setSelectedIds}
-        enableColumnVisibility
-        hiddenColumns={hiddenColumns}
-        onHiddenColumnsChange={setHiddenColumns}
-        onRowClick={(row) => setDrawerProductId(row._id)}
-        emptyTitle="No matching products"
-        emptyDescription="No products match the active status tab or filters."
-        emptyAction={
-          <Button type="button" variant="secondary" size="sm" onClick={handleResetAll}>
-            Reset filters
-          </Button>
-        }
-        bulkToolbar={
-          isAdmin && selectedIds.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-accent/50 px-3 py-1.5 text-xs">
-              <span className="font-semibold text-foreground tabular-nums">
-                {selectedIds.length} selected on this page
-              </span>
-              {status !== 'archived' ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="danger"
-                  onClick={() =>
-                    setConfirmState({
-                      open: true,
-                      mode: 'bulk_archive',
-                      product: null,
-                      forceWithStock: true,
-                    })
-                  }
-                >
-                  Archive Selected
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() =>
-                    setConfirmState({
-                      open: true,
-                      mode: 'bulk_restore',
-                      product: null,
-                      forceWithStock: false,
-                    })
-                  }
-                >
-                  Restore Selected
-                </Button>
-              )}
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => handleExportCsv(true)}
-              >
-                Export Selected CSV
-              </Button>
+      {/* Unified Inventory Workspace Container */}
+      <section
+        aria-label="Products workspace"
+        className="rounded-[8px] border border-border bg-surface overflow-hidden"
+      >
+        {/* Status View Tabs */}
+        <div
+          role="tablist"
+          aria-label="Product status filter"
+          className="flex items-center gap-1 overflow-x-auto px-4 border-b border-border bg-muted/20"
+        >
+          {STATUS_TABS.filter((tab) => isAdmin || tab.key !== 'archived').map((tab) => {
+            const active = status === tab.key;
+            const count = summary ? summary[tab.countKey] : undefined;
+            return (
               <button
+                key={tab.key}
                 type="button"
-                onClick={() => setSelectedIds([])}
-                className="text-muted-foreground hover:text-foreground underline cursor-pointer ml-1"
+                role="tab"
+                aria-selected={active}
+                onClick={() => updateParams({ status: tab.key }, true)}
+                className={`relative inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border-b-2 -mb-px ${
+                  active
+                    ? 'border-primary text-primary font-semibold'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                }`}
               >
-                Clear
+                <span>{tab.label}</span>
+                {count !== undefined && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-[4px] text-[10.5px] tabular-nums ${
+                      active ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
               </button>
-            </div>
-          ) : null
-        }
-      />
+            );
+          })}
+        </div>
+
+        {/* Unified Toolbar */}
+        <TableToolbar
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          searchPlaceholder="Search product name, SKU, barcode..."
+          filters={
+            <>
+              <div className="w-44">
+                <SearchableSelect
+                  value={category}
+                  selectedOption={selectedCategoryObj}
+                  fetchOptions={fetchCategoryOptions}
+                  allowAll
+                  allLabel="All Categories"
+                  placeholder="Category"
+                  onChange={(val, opt) => {
+                    setSelectedCategoryObj(opt);
+                    updateParams({ category: val }, true);
+                  }}
+                />
+              </div>
+              {isAdmin && (
+                <div className="w-44">
+                  <SearchableSelect
+                    value={supplier}
+                    selectedOption={selectedSupplierObj}
+                    fetchOptions={fetchSupplierOptions}
+                    allowAll
+                    allLabel="All Suppliers"
+                    placeholder="Supplier"
+                    onChange={(val, opt) => {
+                      setSelectedSupplierObj(opt);
+                      updateParams({ supplier: val }, true);
+                    }}
+                  />
+                </div>
+              )}
+              <FilterPopover
+                label="More Filters"
+                activeCount={advancedFilterCount}
+                onReset={() =>
+                  updateParams({ unit: 'all', minPrice: '', maxPrice: '', minStock: '', maxStock: '' }, true)
+                }
+              >
+                <Select
+                  label="Unit"
+                  value={unit}
+                  onChange={(e) => updateParams({ unit: e.target.value }, true)}
+                  options={UNIT_FILTER_OPTIONS}
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <NumberInput
+                    label="Min Price"
+                    placeholder="0"
+                    value={minPrice}
+                    onChange={(e) => updateParams({ minPrice: e.target.value }, true)}
+                  />
+                  <NumberInput
+                    label="Max Price"
+                    placeholder="Any"
+                    value={maxPrice}
+                    onChange={(e) => updateParams({ maxPrice: e.target.value }, true)}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <NumberInput
+                    label="Min Stock"
+                    placeholder="0"
+                    value={minStock}
+                    onChange={(e) => updateParams({ minStock: e.target.value }, true)}
+                  />
+                  <NumberInput
+                    label="Max Stock"
+                    placeholder="Any"
+                    value={maxStock}
+                    onChange={(e) => updateParams({ maxStock: e.target.value }, true)}
+                  />
+                </div>
+              </FilterPopover>
+            </>
+          }
+        />
+
+        {/* Integrated DataTable */}
+        <DataTable
+          framed={false}
+          enableDensityToggle
+          ariaLabel="Products catalog table"
+          columns={columns}
+          data={products}
+          loading={loading}
+          isRefreshing={isRefreshing}
+          error={error}
+          onRetry={fetchProducts}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          onSortChange={handleSortChange}
+          pagination={pagination}
+          onPageChange={(nextPage) => updateParams({ page: nextPage }, false)}
+          onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
+          selectable={isAdmin}
+          selectedIds={selectedIds}
+          onSelectionChange={setSelectedIds}
+          enableColumnVisibility
+          hiddenColumns={hiddenColumns}
+          onHiddenColumnsChange={setHiddenColumns}
+          onRowClick={(row) => setDrawerProductId(row._id)}
+          mobileRenderRow={(row) => {
+            const stockStatus = resolveStockStatus(row);
+            return (
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium text-sm text-foreground truncate">{row.productName}</p>
+                  <p className="text-xs font-mono text-muted-foreground mt-0.5">
+                    {row.sku} · {row.category?.categoryName || 'Uncategorized'}
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <StatusIndicator status={stockStatus} />
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {row.stockQuantity} {row.unit || 'pcs'}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-sm font-semibold tabular-nums text-foreground">
+                    {formatCurrency(row.sellingPrice)}
+                  </p>
+                </div>
+              </div>
+            );
+          }}
+          emptyTitle="No matching products"
+          emptyDescription="No products match the active status tab or filters."
+          emptyAction={
+            <Button type="button" variant="outline" size="sm" onClick={handleResetAll}>
+              Reset filters
+            </Button>
+          }
+          bulkToolbar={
+            isAdmin && selectedIds.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-[5px] border border-primary/30 bg-accent/60 px-2.5 py-1 text-xs">
+                <span className="font-semibold text-foreground tabular-nums">
+                  {selectedIds.length} selected
+                </span>
+                {status !== 'archived' ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="danger"
+                    onClick={() =>
+                      setConfirmState({
+                        open: true,
+                        mode: 'bulk_archive',
+                        product: null,
+                        forceWithStock: true,
+                      })
+                    }
+                  >
+                    Archive Selected
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    onClick={() =>
+                      setConfirmState({
+                        open: true,
+                        mode: 'bulk_restore',
+                        product: null,
+                        forceWithStock: false,
+                      })
+                    }
+                  >
+                    Restore Selected
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => handleExportCsv(true)}
+                >
+                  Export Selected
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="text-muted-foreground hover:text-foreground underline cursor-pointer ml-1"
+                >
+                  Clear
+                </button>
+              </div>
+            ) : null
+          }
+        />
+      </section>
 
       {/* Details Drawer */}
       <ProductDetailsDrawer
@@ -747,18 +845,6 @@ export function ProductsPage() {
           setConfirmState({ open: true, mode: 'restore', product: prod, forceWithStock: false })
         }
       />
-
-      {/* Create / Edit Modal */}
-      {isAdmin && (
-        <ProductFormModal
-          isOpen={isFormOpen}
-          onClose={() => setIsFormOpen(false)}
-          onSubmit={handleFormSubmit}
-          initialData={editingProduct}
-          loading={formLoading}
-          serverError={formError}
-        />
-      )}
 
       {/* Archive / Restore Confirmation */}
       <ConfirmDialog

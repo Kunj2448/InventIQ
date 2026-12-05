@@ -1,17 +1,17 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Boxes, ArrowUpRight } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { ArrowUpRight } from 'lucide-react';
 import { formatCurrency } from '@/utils/formatters';
 
 /**
  * InventoryHealthCard
- * Displays real-time stock status distribution with drill-down links and Admin inventory valuation.
+ * Live inventory valuation (Admin), proportional stock distribution with 1-decimal precision,
+ * and integrated Requires Attention SKUs.
  */
 export function InventoryHealthCard({
   operational = {},
   financial = null,
+  lowStockProducts = [],
   isAdmin = false,
   currency = 'INR',
 }) {
@@ -20,114 +20,166 @@ export function InventoryHealthCard({
   const lowStock = Number(operational.lowStockCount || 0);
   const outOfStock = Number(operational.outOfStockCount || 0);
 
-  const pct = (count) => (total > 0 ? Math.round((count / total) * 100) : 0);
+  const pctNum = (count) => (total > 0 ? (count / total) * 100 : 0);
+  const pctLabel = (count) => {
+    const val = pctNum(count);
+    return Number.isInteger(val) ? `${val}%` : `${val.toFixed(1)}%`;
+  };
 
   const buckets = [
     {
       key: 'in_stock',
-      status: 'in_stock',
+      label: 'In Stock',
       count: inStock,
-      percent: pct(inStock),
-      barClass: 'bg-[var(--iq-success)]',
+      pct: pctNum(inStock),
+      pctText: pctLabel(inStock),
+      dotClass: 'bg-[var(--iq-success)]',
       to: '/products?status=in_stock',
     },
     {
       key: 'low_stock',
-      status: 'low_stock',
+      label: 'Low',
       count: lowStock,
-      percent: pct(lowStock),
-      barClass: 'bg-[var(--iq-warning)]',
+      pct: pctNum(lowStock),
+      pctText: pctLabel(lowStock),
+      dotClass: 'bg-[var(--iq-warning)]',
       to: '/products?status=low_stock',
     },
     {
       key: 'out_of_stock',
-      status: 'out_of_stock',
+      label: 'Out',
       count: outOfStock,
-      percent: pct(outOfStock),
-      barClass: 'bg-[var(--iq-destructive)]',
+      pct: pctNum(outOfStock),
+      pctText: pctLabel(outOfStock),
+      dotClass: 'bg-[var(--iq-destructive)]',
       to: '/products?status=out_of_stock',
     },
   ];
 
-  return (
-    <Card className="h-full flex flex-col">
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <Boxes className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Inventory Health</span>
-            </CardTitle>
-            <CardDescription className="mt-1">
-              {total} active catalog {total === 1 ? 'product' : 'products'}
-            </CardDescription>
-          </div>
-          <Link
-            to="/products"
-            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-          >
-            <span>Catalog</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </div>
-      </CardHeader>
+  const attentionItems = Array.isArray(lowStockProducts) ? lowStockProducts.slice(0, 4) : [];
 
-      <CardContent className="flex-1 flex flex-col justify-between gap-4">
-        <div className="space-y-4">
-          {/* Segmented stock distribution bar */}
+  return (
+    <section
+      aria-label="Live inventory health"
+      className="h-full rounded-[8px] border border-border bg-surface flex flex-col"
+    >
+      <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+        <h3 className="text-[13px] font-semibold text-foreground">Live Inventory Health</h3>
+        <Link
+          to="/products"
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+        >
+          <span>Catalog</span>
+          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+
+      <div className="p-4 flex-1 flex flex-col gap-4">
+        {isAdmin && financial ? (
+          <div className="flex items-baseline justify-between gap-2">
+            <div>
+              <p className="text-xs text-muted-foreground">Current Stock Cost Value</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+                Retail: {formatCurrency(financial.inventoryRetailValue, true, currency)} · {total} SKUs
+              </p>
+            </div>
+            <p className="text-lg font-bold text-foreground tabular-nums">
+              {formatCurrency(financial.inventoryCostValue, true, currency)}
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-xs text-muted-foreground">Active Catalog SKUs</p>
+            <p className="text-lg font-bold text-foreground tabular-nums">{total}</p>
+          </div>
+        )}
+
+        <div>
           <div
-            className="h-3 w-full rounded-full bg-muted overflow-hidden flex"
+            className="h-2 w-full rounded-[4px] bg-muted overflow-hidden flex gap-0.5"
             role="img"
-            aria-label={`Inventory distribution: ${inStock} in stock, ${lowStock} low stock, ${outOfStock} out of stock`}
+            aria-label={`Stock distribution: ${inStock} in stock, ${lowStock} low stock, ${outOfStock} out of stock`}
           >
-            {total > 0 &&
-              buckets.map((b) =>
-                b.count > 0 ? (
+            {buckets.map(
+              (b) =>
+                b.pct > 0 && (
                   <div
                     key={b.key}
-                    className={`${b.barClass} h-full transition-all duration-300`}
-                    style={{ width: `${(b.count / total) * 100}%` }}
+                    style={{ width: `${b.pct}%` }}
+                    className={b.dotClass}
                   />
-                ) : null
-              )}
+                )
+            )}
           </div>
 
-          <div className="space-y-2.5">
+          <div className="mt-2.5 grid grid-cols-3 gap-2">
             {buckets.map((b) => (
               <Link
                 key={b.key}
                 to={b.to}
-                className="flex items-center justify-between p-2.5 rounded-md border border-border hover:bg-muted/40 transition-colors"
+                className="rounded-[5px] px-2 py-1.5 hover:bg-surface-hover transition-colors"
               >
-                <div className="flex items-center gap-2.5">
-                  <StatusBadge status={b.status} />
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${b.dotClass}`} />
+                  <span>{b.label}</span>
                 </div>
-                <div className="flex items-center gap-3 tabular-nums text-xs">
-                  <span className="font-semibold text-foreground">{b.count}</span>
-                  <span className="text-muted-foreground w-9 text-right">{b.percent}%</span>
+                <div className="mt-0.5 text-xs font-semibold text-foreground tabular-nums">
+                  {b.count} <span className="font-normal text-muted-foreground">({b.pctText})</span>
                 </div>
               </Link>
             ))}
           </div>
         </div>
 
-        {isAdmin && financial && (
-          <div className="pt-3 border-t border-border grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <p className="text-muted-foreground">Inventory Cost</p>
-              <p className="font-semibold text-foreground tabular-nums mt-0.5">
-                {formatCurrency(financial.inventoryCostValue, true, currency)}
-              </p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Retail Value</p>
-              <p className="font-semibold text-foreground tabular-nums mt-0.5">
-                {formatCurrency(financial.inventoryRetailValue, true, currency)}
-              </p>
-            </div>
+        <div className="pt-3 border-t border-border flex-1 flex flex-col">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-foreground">Requires Attention</span>
+            {attentionItems.length > 0 && (
+              <Link
+                to="/products?status=low_stock"
+                className="text-[11px] font-medium text-primary hover:underline"
+              >
+                View all
+              </Link>
+            )}
           </div>
-        )}
-      </CardContent>
-    </Card>
+
+          {attentionItems.length === 0 ? (
+            <p className="text-xs text-muted-foreground my-auto py-3">
+              All active SKUs are above their low-stock thresholds.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {attentionItems.map((item) => {
+                const isOut = Number(item.stockQuantity || 0) <= 0;
+                return (
+                  <Link
+                    key={item._id}
+                    to={`/products?search=${encodeURIComponent(item.sku || item.productName)}`}
+                    className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] border border-border bg-background hover:bg-surface-hover transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-foreground truncate">{item.productName}</p>
+                      <p className="text-[11px] font-mono text-muted-foreground truncate">
+                        {item.sku} · Min {item.lowStockThreshold ?? 5}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 px-1.5 py-0.5 rounded-[4px] text-[11px] font-semibold tabular-nums ${
+                        isOut
+                          ? 'bg-[var(--iq-destructive-bg)] text-[var(--iq-destructive)]'
+                          : 'bg-[var(--iq-warning-bg)] text-[var(--iq-warning)]'
+                      }`}
+                    >
+                      {item.stockQuantity} {item.unit || 'left'}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }

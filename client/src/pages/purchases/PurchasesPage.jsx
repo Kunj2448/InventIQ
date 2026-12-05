@@ -1,28 +1,27 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Plus,
   Download,
   RefreshCw,
-  Search,
-  X,
   MoreVertical,
   Eye,
   Wallet,
   XCircle,
 } from 'lucide-react';
-import { PageHeader } from '@/components/common/PageHeader';
-import { SummaryStrip } from '@/components/common/SummaryStrip';
+import { TableToolbar } from '@/components/common/TableToolbar';
 import { DataTable } from '@/components/common/DataTable';
 import { SearchableSelect } from '@/components/common/SearchableSelect';
 import { RecordPaymentModal } from '@/components/common/RecordPaymentModal';
 import { PurchaseDetailsDrawer } from '@/components/purchases/PurchaseDetailsDrawer';
-import { PurchaseEntryModal } from '@/components/purchases/PurchaseEntryModal';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/FormControls';
+import { DateRangePicker } from '@/components/ui/DateRangePicker';
+import { FilterPopover } from '@/components/ui/FilterPopover';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Dialog, DropdownMenu } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
-import { SkeletonCard } from '@/components/ui/Skeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useToast } from '@/context/ToastContext';
 import purchaseService from '@/services/purchaseService';
@@ -31,6 +30,7 @@ import { formatCurrency, formatDate } from '@/utils/formatters';
 
 export function PurchasesPage() {
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const urlSearch = searchParams.get('search') || '';
@@ -361,203 +361,190 @@ export function PurchasesPage() {
     },
   ];
 
+  const activeFilterCount =
+    (paymentStatus !== 'all' ? 1 : 0) + (status !== 'all' ? 1 : 0);
+
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Purchases"
-        description="Manage supplier purchase orders, stock replenishment, and vendor payments."
-        secondaryAction={
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={fetchPurchases}
-              disabled={loading || isRefreshing}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={handleExportCsv}
-              isLoading={exportLoading}
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Export CSV</span>
-            </Button>
-          </div>
-        }
-        action={
+    <div className="space-y-4 max-w-[1440px] mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Purchases</h1>
+          {loading && !summary ? (
+            <Skeleton className="h-4 w-80 mt-1.5" />
+          ) : summary ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              <span>
+                Today:{' '}
+                <strong className="text-foreground font-semibold">
+                  {formatCurrency(summary.todayPurchasesAmount, false)}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Period Value:{' '}
+                <strong className="text-foreground font-semibold">
+                  {formatCurrency(summary.periodPurchasesAmount, false)}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Paid:{' '}
+                <strong className="text-[var(--iq-success)] font-semibold">
+                  {formatCurrency(summary.verifiedPaidAmount, false)}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Outstanding:{' '}
+                <strong className="text-[var(--iq-warning)] font-semibold">
+                  {formatCurrency(summary.verifiedOutstandingAmount, false)}
+                </strong>
+              </span>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={fetchPurchases}
+            disabled={loading || isRefreshing}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportCsv}
+            isLoading={exportLoading}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Export CSV</span>
+          </Button>
           <Button
             type="button"
             size="sm"
-            onClick={() => {
-              setEntryError('');
-              setEntryOpen(true);
-            }}
+            onClick={() => navigate('/purchases/new')}
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Record Purchase</span>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Record Stock Receipt</span>
           </Button>
-        }
-      />
-
-      {!summary && loading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <SkeletonCard key={i} />
-          ))}
-        </div>
-      ) : summary ? (
-        <SummaryStrip
-          ariaLabel="Procurement summary metrics"
-          items={[
-            {
-              label: "Today's Purchases",
-              value: formatCurrency(summary.todayPurchasesAmount, false),
-            },
-            {
-              label: 'Period Order Value',
-              value: formatCurrency(summary.periodPurchasesAmount, false),
-            },
-            {
-              label: 'Completed Orders',
-              value: summary.completedCount,
-            },
-            {
-              label: 'Verified Paid',
-              value: formatCurrency(summary.verifiedPaidAmount, false),
-              tone: 'success',
-              subtitle:
-                summary.unverifiedPaymentCount > 0
-                  ? `${summary.unverifiedPaymentCount} legacy partial unverified`
-                  : undefined,
-            },
-            {
-              label: 'Verified Outstanding',
-              value: formatCurrency(summary.verifiedOutstandingAmount, false),
-              tone: 'warning',
-            },
-          ]}
-        />
-      ) : null}
-
-      <div className="rounded-lg border border-border bg-surface p-3.5 flex flex-wrap items-center gap-2.5 shadow-[var(--iq-shadow-xs)]">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            aria-label="Search purchases"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search PO ref, supplier invoice, or notes..."
-            className="w-full h-9 pl-9 pr-8 rounded-md border border-input bg-surface text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setSearchInput('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="w-48">
-          <SearchableSelect
-            value={supplier}
-            selectedOption={selectedSupplierObj}
-            onChange={(val, opt) => {
-              setSelectedSupplierObj(opt);
-              updateParams({ supplier: val }, true);
-            }}
-            fetchOptions={fetchSuppliers}
-            allowAll
-            allLabel="All Suppliers"
-            placeholder="All Suppliers"
-            searchPlaceholder="Filter suppliers..."
-          />
-        </div>
-
-        <select
-          aria-label="Payment status filter"
-          value={paymentStatus}
-          onChange={(e) => updateParams({ paymentStatus: e.target.value }, true)}
-          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
-        >
-          <option value="all">All Payments</option>
-          <option value="paid">Paid</option>
-          <option value="partial">Partial</option>
-          <option value="pending">Pending</option>
-        </select>
-
-        <select
-          aria-label="Purchase status filter"
-          value={status}
-          onChange={(e) => updateParams({ status: e.target.value }, true)}
-          className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground cursor-pointer"
-        >
-          <option value="all">All Statuses</option>
-          <option value="completed">Completed</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-
-        <div className="flex items-center gap-2">
-          <input
-            type="date"
-            aria-label="Start date"
-            value={startDate}
-            onChange={(e) => updateParams({ startDate: e.target.value }, true)}
-            className="h-9 w-[136px] rounded-md border border-input bg-surface px-2.5 text-xs text-foreground"
-          />
-          <span className="text-xs text-muted-foreground">–</span>
-          <input
-            type="date"
-            aria-label="End date"
-            value={endDate}
-            onChange={(e) => updateParams({ endDate: e.target.value }, true)}
-            className="h-9 w-[136px] rounded-md border border-input bg-surface px-2.5 text-xs text-foreground"
-          />
         </div>
       </div>
 
-      <DataTable
-        ariaLabel="Purchases table"
-        columns={columns}
-        data={purchases}
-        loading={loading}
-        isRefreshing={isRefreshing}
-        error={error}
-        onRetry={fetchPurchases}
-        sortBy={sortBy}
-        sortOrder={sortOrder}
-        onSortChange={handleSortChange}
-        pagination={pagination}
-        onPageChange={(p) => updateParams({ page: p }, false)}
-        onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
-        onRowClick={(row) => setDrawerPurchaseId(row._id)}
-        emptyTitle="No purchase orders found"
-        emptyDescription="Record a new purchase order or adjust your filters."
-        emptyAction={
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setSearchInput('');
-              setSelectedSupplierObj(null);
-              setSearchParams(new URLSearchParams());
-            }}
-          >
-            Clear filters
-          </Button>
-        }
-      />
+      <section
+        aria-label="Purchases ledger"
+        className="rounded-[8px] border border-border bg-surface overflow-hidden"
+      >
+        <TableToolbar
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          searchPlaceholder="Search receipt ref, supplier invoice, or notes..."
+          filters={
+            <>
+              <div className="w-44">
+                <SearchableSelect
+                  value={supplier}
+                  selectedOption={selectedSupplierObj}
+                  onChange={(val, opt) => {
+                    setSelectedSupplierObj(opt);
+                    updateParams({ supplier: val }, true);
+                  }}
+                  fetchOptions={fetchSuppliers}
+                  allowAll
+                  allLabel="All Suppliers"
+                  placeholder="All Suppliers"
+                  searchPlaceholder="Filter suppliers..."
+                />
+              </div>
+              <DateRangePicker
+                startDate={startDate}
+                endDate={endDate}
+                onStartDateChange={(val) => updateParams({ startDate: val }, true)}
+                onEndDateChange={(val) => updateParams({ endDate: val }, true)}
+              />
+              <FilterPopover
+                label="Filters"
+                activeCount={activeFilterCount}
+                onReset={() => updateParams({ paymentStatus: 'all', status: 'all' }, true)}
+              >
+                <Select
+                  label="Payment Status"
+                  value={paymentStatus}
+                  onChange={(e) => updateParams({ paymentStatus: e.target.value }, true)}
+                  options={[
+                    { value: 'all', label: 'All Payments' },
+                    { value: 'paid', label: 'Paid' },
+                    { value: 'partial', label: 'Partial' },
+                    { value: 'pending', label: 'Pending' },
+                  ]}
+                />
+                <Select
+                  label="Receipt Status"
+                  value={status}
+                  onChange={(e) => updateParams({ status: e.target.value }, true)}
+                  options={[
+                    { value: 'all', label: 'All Statuses' },
+                    { value: 'completed', label: 'Completed' },
+                    { value: 'cancelled', label: 'Cancelled' },
+                  ]}
+                />
+              </FilterPopover>
+              {(urlSearch || supplier !== 'all' || activeFilterCount > 0 || startDate || endDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput('');
+                    setSelectedSupplierObj(null);
+                    setSearchParams(new URLSearchParams());
+                  }}
+                  className="text-xs font-medium text-primary hover:underline cursor-pointer px-1"
+                >
+                  Clear all
+                </button>
+              )}
+            </>
+          }
+        />
+
+        <DataTable
+          framed={false}
+          ariaLabel="Purchases table"
+          columns={columns}
+          data={purchases}
+          loading={loading}
+          isRefreshing={isRefreshing}
+          error={error}
+          onRetry={fetchPurchases}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          onSortChange={handleSortChange}
+          pagination={pagination}
+          onPageChange={(p) => updateParams({ page: p }, false)}
+          onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
+          onRowClick={(row) => setDrawerPurchaseId(row._id)}
+          emptyTitle="No stock receipts found"
+          emptyDescription="Record a new stock receipt or adjust your filters."
+          emptyAction={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSearchInput('');
+                setSelectedSupplierObj(null);
+                setSearchParams(new URLSearchParams());
+              }}
+            >
+              Clear filters
+            </Button>
+          }
+        />
+      </section>
 
       <PurchaseDetailsDrawer
         purchaseId={drawerPurchaseId}
@@ -571,14 +558,6 @@ export function PurchasesPage() {
           setCancelReason('');
           setCancelTarget(p);
         }}
-      />
-
-      <PurchaseEntryModal
-        isOpen={entryOpen}
-        onClose={() => setEntryOpen(false)}
-        onSubmit={handleCreatePurchase}
-        loading={entryLoading}
-        serverError={entryError}
       />
 
       <RecordPaymentModal

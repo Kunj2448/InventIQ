@@ -16,6 +16,9 @@ const DashboardPage = lazy(() =>
 const ProductsPage = lazy(() =>
   import('@/pages/products/ProductsPage').then((m) => ({ default: m.ProductsPage }))
 );
+const ProductEditorPage = lazy(() =>
+  import('@/pages/products/ProductEditorPage').then((m) => ({ default: m.ProductEditorPage }))
+);
 const CategoriesPage = lazy(() =>
   import('@/pages/categories/CategoriesPage').then((m) => ({ default: m.CategoriesPage }))
 );
@@ -24,6 +27,9 @@ const SuppliersPage = lazy(() =>
 );
 const PurchasesPage = lazy(() =>
   import('@/pages/purchases/PurchasesPage').then((m) => ({ default: m.PurchasesPage }))
+);
+const PurchaseEditorPage = lazy(() =>
+  import('@/pages/purchases/PurchaseEditorPage').then((m) => ({ default: m.PurchaseEditorPage }))
 );
 const SalesPage = lazy(() =>
   import('@/pages/sales/SalesPage').then((m) => ({ default: m.SalesPage }))
@@ -83,9 +89,12 @@ export function AppRoutes() {
 
           {/* Admin Only Routes */}
           <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+            <Route path="/products/new" element={<ProductEditorPage />} />
+            <Route path="/products/:id/edit" element={<ProductEditorPage />} />
             <Route path="/categories" element={<CategoriesPage />} />
             <Route path="/suppliers" element={<SuppliersPage />} />
             <Route path="/purchases" element={<PurchasesPage />} />
+            <Route path="/purchases/new" element={<PurchaseEditorPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/staff" element={<StaffPage />} />
             <Route path="/settings" element={<SettingsPage />} />

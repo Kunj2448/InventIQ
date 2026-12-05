@@ -1,61 +1,71 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Download, FileSpreadsheet } from 'lucide-react';
 import {
-  FileText,
-  CreditCard,
-  ShoppingCart,
-  Package,
-  TrendingUp,
-  Truck,
-  Download,
-  FileSpreadsheet,
-  CheckCircle2,
-  AlertCircle,
-} from 'lucide-react';
-import { PageHeader } from '@/components/common/PageHeader';
-import { PageContainer } from '@/components/common/PageContainer';
-import { SkeletonTable } from '@/components/ui/Skeleton';
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts';
+import { DataTable } from '@/components/common/DataTable';
 import { ErrorCard } from '@/components/common/ErrorCard';
-import { ReportFilters } from '@/components/reports/ReportFilters';
-import { ReportSummaryCards } from '@/components/reports/ReportSummaryCards';
-import { ReportTable } from '@/components/reports/ReportTable';
 import { Button } from '@/components/ui/Button';
-
+import { Select } from '@/components/ui/FormControls';
+import { DateRangePicker } from '@/components/ui/DateRangePicker';
+import { MetricDisplay } from '@/components/ui/MetricDisplay';
+import { ChartContainer } from '@/components/ui/ChartContainer';
+import { StatusIndicator } from '@/components/ui/StatusBadge';
+import { InlineAlert } from '@/components/ui/InlineAlert';
+import {
+  CHART_AXIS_PROPS,
+  CHART_COLORS,
+  CHART_GRID_PROPS,
+  CHART_TOOLTIP_STYLE,
+} from '@/lib/chartTheme';
+import { useToast } from '@/context/ToastContext';
 import reportService from '@/services/reportService';
 import categoryService from '@/services/categoryService';
 import supplierService from '@/services/supplierService';
+import { formatCurrency, formatDate } from '@/utils/formatters';
+
+const REPORT_NAV = [
+  { id: 'sales', label: 'Sales Report', desc: 'Invoice revenue, payment methods, and collections' },
+  { id: 'purchases', label: 'Purchase Report', desc: 'Supplier stock receipts and expenditure' },
+  { id: 'inventory', label: 'Inventory Valuation', desc: 'Live stock quantities, unit cost, and valuation' },
+  { id: 'profit', label: 'Profit & Margin', desc: 'Revenue, COGS, and gross profit by product' },
+  { id: 'product', label: 'Product Performance', desc: 'Top-selling SKUs ranked by units and revenue' },
+  { id: 'supplier', label: 'Supplier Spend', desc: 'Vendor procurement totals and order counts' },
+];
+
+const DATE_PRESET_OPTIONS = [
+  { value: 'all_time', label: 'All Time' },
+  { value: 'today', label: 'Today' },
+  { value: 'last_7_days', label: 'Last 7 Days' },
+  { value: 'last_30_days', label: 'Last 30 Days' },
+  { value: 'this_month', label: 'This Month' },
+  { value: 'custom', label: 'Custom Range' },
+];
 
 export function ReportsPage() {
-  // Active Tab Report Type: 'sales' | 'purchases' | 'inventory' | 'profit' | 'product' | 'supplier'
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState('sales');
-
-  // Report Data & Summary States
   const [reportData, setReportData] = useState([]);
   const [summaryData, setSummaryData] = useState(null);
-
-  // Dependency Option States
   const [categories, setCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
 
-  // Filter States
   const [datePreset, setDatePreset] = useState('all_time');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [supplierFilter, setSupplierFilter] = useState('all');
 
-  // Loading & Error States
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [exporting, setExporting] = useState(false);
 
-  // Toast Notification State
-  const [toast, setToast] = useState(null);
-
-  const showToast = (type, message) => {
-    setToast({ type, message });
-    setTimeout(() => setToast(null), 4000);
-  };
-
-  // Load Dependencies (Categories & Suppliers) for Filter Bar
   const loadDependencies = useCallback(async () => {
     try {
       const [catRes, supRes] = await Promise.all([
@@ -64,12 +74,11 @@ export function ReportsPage() {
       ]);
       if (catRes.success && catRes.data?.categories) setCategories(catRes.data.categories);
       if (supRes.success && supRes.data?.suppliers) setSuppliers(supRes.data.suppliers);
-    } catch (err) {
-      console.error('Failed to load report filter options:', err);
+    } catch {
+      // Non-blocking dependency load
     }
   }, []);
 
-  // Fetch Report Data based on active tab and filters
   const fetchReport = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -83,29 +92,21 @@ export function ReportsPage() {
       };
 
       let res;
-      if (activeTab === 'sales') {
-        res = await reportService.getSalesReport(params);
-      } else if (activeTab === 'purchases') {
-        res = await reportService.getPurchaseReport(params);
-      } else if (activeTab === 'inventory') {
-        res = await reportService.getInventoryReport(params);
-      } else if (activeTab === 'profit') {
-        res = await reportService.getProfitReport(params);
-      } else if (activeTab === 'product') {
-        res = await reportService.getProductPerformanceReport(params);
-      } else if (activeTab === 'supplier') {
-        res = await reportService.getSupplierReport(params);
-      }
+      if (activeTab === 'sales') res = await reportService.getSalesReport(params);
+      else if (activeTab === 'purchases') res = await reportService.getPurchaseReport(params);
+      else if (activeTab === 'inventory') res = await reportService.getInventoryReport(params);
+      else if (activeTab === 'profit') res = await reportService.getProfitReport(params);
+      else if (activeTab === 'product') res = await reportService.getProductPerformanceReport(params);
+      else if (activeTab === 'supplier') res = await reportService.getSupplierReport(params);
 
-      if (res && res.success && res.data) {
+      if (res?.success && res.data) {
         setReportData(res.data.report || []);
         setSummaryData(res.data.summary || null);
       } else {
         throw new Error(res?.message || 'Failed to generate report');
       }
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Error generating report';
-      setError(msg);
+      setError(err?.response?.data?.message || err?.message || 'Error generating report');
     } finally {
       setLoading(false);
     }
@@ -119,153 +120,350 @@ export function ReportsPage() {
     fetchReport();
   }, [fetchReport]);
 
-  // Export CSV Handler
-  const handleExportCSV = async () => {
+  const handleExport = async (format) => {
+    setExporting(true);
     try {
-      showToast('success', `Generating ${activeTab.toUpperCase()} CSV Export...`);
-      const response = await reportService.exportReport(activeTab, 'csv');
-
-      const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+      const response = await reportService.exportReport(activeTab, format);
+      const mime = format === 'excel' ? 'application/vnd.ms-excel' : 'text/csv;charset=utf-8;';
+      const ext = format === 'excel' ? 'xls' : 'csv';
+      const blob = new Blob([response.data], { type: mime });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `inventiq_${activeTab}_report_${Date.now()}.csv`);
+      link.setAttribute('download', `inventiq_${activeTab}_report_${Date.now()}.${ext}`);
       document.body.appendChild(link);
       link.click();
       link.remove();
+      window.URL.revokeObjectURL(url);
+      showToast({
+        title: 'Export ready',
+        message: `${activeTab.toUpperCase()} ${format.toUpperCase()} downloaded.`,
+        variant: 'success',
+      });
     } catch {
-      showToast('error', 'Failed to export CSV report.');
+      showToast({ title: 'Export failed', message: 'Unable to export report.', variant: 'error' });
+    } finally {
+      setExporting(false);
     }
   };
 
-  // Export Excel Handler
-  const handleExportExcel = async () => {
-    try {
-      showToast('success', `Generating ${activeTab.toUpperCase()} Excel Export...`);
-      const response = await reportService.exportReport(activeTab, 'excel');
+  const activeMeta = REPORT_NAV.find((r) => r.id === activeTab) || REPORT_NAV[0];
 
-      const blob = new Blob([response.data], { type: 'application/vnd.ms-excel' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `inventiq_${activeTab}_report_${Date.now()}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    } catch {
-      showToast('error', 'Failed to export Excel report.');
+  const summaryMetrics = useMemo(() => {
+    if (!summaryData) return [];
+    if (activeTab === 'sales') {
+      return [
+        { label: 'Sales Orders', value: summaryData.totalSalesCount || 0 },
+        { label: 'Total Revenue', value: formatCurrency(summaryData.totalRevenue), tone: 'positive' },
+        { label: 'Units Sold', value: summaryData.totalItemsSold || 0 },
+        { label: 'Average Order Value', value: formatCurrency(summaryData.averageOrderValue) },
+      ];
     }
-  };
+    if (activeTab === 'purchases') {
+      return [
+        { label: 'Stock Receipts', value: summaryData.totalPurchasesCount || 0 },
+        { label: 'Total Expenditure', value: formatCurrency(summaryData.totalExpenditure) },
+        { label: 'Units Received', value: summaryData.totalItemsPurchased || 0 },
+      ];
+    }
+    if (activeTab === 'inventory') {
+      return [
+        { label: 'Catalog SKUs', value: summaryData.totalProductsCount || 0 },
+        { label: 'Inventory Cost Value', value: formatCurrency(summaryData.totalInventoryValue), tone: 'positive' },
+        { label: 'Low Stock', value: summaryData.lowStockCount || 0, tone: 'warning' },
+        { label: 'Out of Stock', value: summaryData.outOfStockCount || 0, tone: 'danger' },
+      ];
+    }
+    if (activeTab === 'profit') {
+      const cogsMissing =
+        summaryData.totalCostOfGoodsSold === null || summaryData.totalCostOfGoodsSold === undefined;
+      const profitMissing =
+        summaryData.grossProfit === null || summaryData.grossProfit === undefined;
+      return [
+        { label: 'Sales Revenue', value: formatCurrency(summaryData.totalRevenue) },
+        {
+          label: 'COGS',
+          value: cogsMissing ? 'Unavailable' : formatCurrency(summaryData.totalCostOfGoodsSold),
+          tone: cogsMissing ? 'warning' : 'default',
+        },
+        {
+          label: 'Gross Profit',
+          value: profitMissing ? 'Unavailable' : formatCurrency(summaryData.grossProfit),
+          tone: profitMissing ? 'warning' : 'positive',
+        },
+        {
+          label: 'Profit Margin',
+          value: profitMissing ? 'Unavailable' : `${Number(summaryData.profitMarginPercentage || 0).toFixed(1)}%`,
+        },
+      ];
+    }
+    if (activeTab === 'supplier') {
+      return [
+        { label: 'Suppliers', value: summaryData.totalSuppliersCount || 0 },
+        {
+          label: 'Total Procurement Spend',
+          value: formatCurrency(summaryData.totalExpenditureAcrossSuppliers),
+          tone: 'positive',
+        },
+      ];
+    }
+    return [];
+  }, [activeTab, summaryData]);
+
+  const columns = useMemo(() => {
+    if (activeTab === 'sales') {
+      return [
+        {
+          key: 'invoiceNumber',
+          label: 'Invoice',
+          render: (r) => <span className="font-mono font-semibold text-foreground">{r.invoiceNumber}</span>,
+        },
+        { key: 'saleDate', label: 'Date', render: (r) => <span className="tabular-nums text-xs text-muted-foreground">{formatDate(r.saleDate)}</span> },
+        { key: 'soldBy', label: 'Cashier', render: (r) => r.soldBy?.fullName || 'Staff' },
+        { key: 'items', label: 'Items', align: 'right', numeric: true, render: (r) => r.items?.length || 0 },
+        { key: 'totalAmount', label: 'Total', align: 'right', numeric: true, render: (r) => <span className="font-semibold">{formatCurrency(r.totalAmount)}</span> },
+        { key: 'paymentMethod', label: 'Method', render: (r) => <span className="uppercase text-xs text-muted-foreground">{r.paymentMethod}</span> },
+        { key: 'paymentStatus', label: 'Payment', render: (r) => <StatusIndicator status={r.paymentStatus} /> },
+      ];
+    }
+    if (activeTab === 'purchases') {
+      return [
+        { key: 'invoiceNumber', label: 'Receipt Ref', render: (r) => <span className="font-mono font-semibold text-foreground">{r.invoiceNumber}</span> },
+        { key: 'supplier', label: 'Supplier', render: (r) => r.supplier?.supplierName || '—' },
+        { key: 'purchaseDate', label: 'Date', render: (r) => <span className="tabular-nums text-xs text-muted-foreground">{formatDate(r.purchaseDate)}</span> },
+        { key: 'purchasedBy', label: 'Recorded By', render: (r) => r.purchasedBy?.fullName || '—' },
+        { key: 'items', label: 'Items', align: 'right', numeric: true, render: (r) => r.items?.length || 0 },
+        { key: 'totalAmount', label: 'Total', align: 'right', numeric: true, render: (r) => <span className="font-semibold">{formatCurrency(r.totalAmount)}</span> },
+        { key: 'paymentStatus', label: 'Payment', render: (r) => <StatusIndicator status={r.paymentStatus} /> },
+      ];
+    }
+    if (activeTab === 'inventory') {
+      return [
+        { key: 'productName', label: 'Product', render: (r) => <span className="font-medium text-foreground">{r.productName}</span> },
+        { key: 'sku', label: 'SKU', render: (r) => <span className="font-mono text-xs text-muted-foreground">{r.sku}</span> },
+        { key: 'category', label: 'Category', render: (r) => r.category?.categoryName || 'Uncategorized' },
+        { key: 'stockQuantity', label: 'Stock', align: 'right', numeric: true, render: (r) => `${r.stockQuantity} ${r.unit || 'pcs'}` },
+        { key: 'purchasePrice', label: 'Unit Cost', align: 'right', numeric: true, render: (r) => formatCurrency(r.purchasePrice) },
+        { key: 'inventoryValue', label: 'Valuation', align: 'right', numeric: true, render: (r) => <span className="font-semibold">{formatCurrency(r.inventoryValue)}</span> },
+        { key: 'stockStatus', label: 'Status', render: (r) => <StatusIndicator status={r.stockStatus || 'in_stock'} /> },
+      ];
+    }
+    if (activeTab === 'profit') {
+      return [
+        { key: 'productName', label: 'Product', render: (r) => <span className="font-medium text-foreground">{r.productName}</span> },
+        { key: 'unitsSold', label: 'Units Sold', align: 'right', numeric: true },
+        { key: 'revenue', label: 'Revenue', align: 'right', numeric: true, render: (r) => formatCurrency(r.revenue) },
+        { key: 'cost', label: 'COGS', align: 'right', numeric: true, render: (r) => formatCurrency(r.cost) },
+        { key: 'grossProfit', label: 'Gross Profit', align: 'right', numeric: true, render: (r) => <span className="font-semibold text-[var(--iq-success)]">{formatCurrency(r.grossProfit)}</span> },
+        {
+          key: 'margin',
+          label: 'Margin %',
+          align: 'right',
+          numeric: true,
+          render: (r) => `${(r.revenue > 0 ? (r.grossProfit / r.revenue) * 100 : 0).toFixed(1)}%`,
+        },
+      ];
+    }
+    if (activeTab === 'product') {
+      return [
+        { key: 'productName', label: 'Product', render: (r) => <span className="font-medium text-foreground">{r.productName}</span> },
+        { key: 'sku', label: 'SKU', render: (r) => <span className="font-mono text-xs text-muted-foreground">{r.sku}</span> },
+        { key: 'unitsSold', label: 'Units Sold', align: 'right', numeric: true },
+        { key: 'revenue', label: 'Revenue', align: 'right', numeric: true, render: (r) => formatCurrency(r.revenue) },
+        { key: 'profit', label: 'Profit', align: 'right', numeric: true, render: (r) => <span className="font-semibold text-[var(--iq-success)]">{formatCurrency(r.profit)}</span> },
+        { key: 'remainingStock', label: 'Remaining', align: 'right', numeric: true },
+      ];
+    }
+    return [
+      { key: 'supplierName', label: 'Supplier', render: (r) => <span className="font-medium text-foreground">{r.supplierName}</span> },
+      { key: 'contactPerson', label: 'Contact', render: (r) => r.contactPerson || '—' },
+      { key: 'phone', label: 'Phone / Email', render: (r) => <span className="text-xs text-muted-foreground">{[r.phone, r.email].filter(Boolean).join(' · ') || '—'}</span> },
+      { key: 'productsSuppliedCount', label: 'Products', align: 'right', numeric: true },
+      { key: 'purchaseCount', label: 'Receipts', align: 'right', numeric: true },
+      { key: 'totalPurchasesAmount', label: 'Total Spend', align: 'right', numeric: true, render: (r) => <span className="font-semibold">{formatCurrency(r.totalPurchasesAmount)}</span> },
+    ];
+  }, [activeTab]);
+
+  const chartSeries = useMemo(() => {
+    if (activeTab === 'product' || activeTab === 'profit') {
+      return reportData.slice(0, 8).map((r) => ({
+        name: (r.productName || '').slice(0, 18),
+        value: Number(activeTab === 'profit' ? r.grossProfit || 0 : r.revenue || 0),
+      }));
+    }
+    if (activeTab === 'supplier') {
+      return reportData.slice(0, 8).map((r) => ({
+        name: (r.supplierName || '').slice(0, 18),
+        value: Number(r.totalPurchasesAmount || 0),
+      }));
+    }
+    return [];
+  }, [activeTab, reportData]);
+
+  const showDateFilter = activeTab !== 'inventory' && activeTab !== 'supplier';
 
   return (
-    <PageContainer>
-      {/* Toast Notification Banner */}
-      {toast && (
-        <div
-          className={`p-3.5 rounded-lg border flex items-center justify-between transition-all text-xs font-semibold shadow-xs ${
-            toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}
-        >
-          <div className="flex items-center space-x-2">
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-            )}
-            <span>{toast.message}</span>
-          </div>
-          <button onClick={() => setToast(null)} className="text-slate-400 hover:text-slate-600 ml-4 cursor-pointer">
-            ✕
-          </button>
+    <div className="space-y-4 max-w-[1440px] mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Reports</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">{activeMeta.desc}</p>
         </div>
-      )}
-
-      {/* Page Header */}
-      <PageHeader
-        title="Reports & Business Analytics"
-        description="Generate audit reports, calculate gross profit margins, evaluate product velocity, and export CSV/Excel files."
-        action={
-          <div className="flex items-center space-x-2">
-            <Button variant="secondary" onClick={handleExportCSV}>
-              <Download className="h-4 w-4 text-emerald-600" />
-              <span>Export CSV</span>
-            </Button>
-            <Button variant="primary" onClick={handleExportExcel}>
-              <FileSpreadsheet className="h-4 w-4" />
-              <span>Export Excel</span>
-            </Button>
-          </div>
-        }
-      />
-
-      {/* Report Module Tabs */}
-      <div className="flex border-b border-slate-200 mb-5 overflow-x-auto text-xs font-semibold text-slate-600 space-x-2 bg-white px-3 pt-1 rounded-xl shadow-xs border">
-        {[
-          { id: 'sales', label: 'Sales Audit', icon: CreditCard },
-          { id: 'purchases', label: 'Purchase Orders', icon: ShoppingCart },
-          { id: 'inventory', label: 'Inventory Valuation', icon: Package },
-          { id: 'profit', label: 'Profit & Loss', icon: TrendingUp },
-          { id: 'product', label: 'Product Velocity', icon: FileText },
-          { id: 'supplier', label: 'Supplier Audit', icon: Truck },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setCategoryFilter('all');
-                setSupplierFilter('all');
-              }}
-              className={`py-2.5 px-3 border-b-2 transition-all flex items-center space-x-1.5 whitespace-nowrap cursor-pointer ${
-                isActive
-                  ? 'border-blue-600 text-blue-600 font-bold'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={exporting}
+            onClick={() => handleExport('csv')}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Export CSV</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={exporting}
+            onClick={() => handleExport('excel')}
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Export Excel</span>
+          </Button>
+        </div>
       </div>
 
-      {/* Report Filters Bar */}
-      <ReportFilters
-        datePreset={datePreset}
-        onDatePresetChange={(val) => setDatePreset(val)}
-        startDate={startDate}
-        onStartDateChange={(val) => setStartDate(val)}
-        endDate={endDate}
-        onEndDateChange={(val) => setEndDate(val)}
-        category={categoryFilter}
-        onCategoryChange={(val) => setCategoryFilter(val)}
-        supplier={supplierFilter}
-        onSupplierChange={(val) => setSupplierFilter(val)}
-        categories={categories}
-        suppliers={suppliers}
-        onExportCSV={handleExportCSV}
-        onExportExcel={handleExportExcel}
-        activeReportType={activeTab}
-      />
+      {/* Report Navigation + Workspace Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <nav aria-label="Report categories" className="lg:col-span-3 rounded-[8px] border border-border bg-surface p-2 space-y-0.5">
+          {REPORT_NAV.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full text-left px-3 py-2 rounded-[5px] text-xs transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-accent text-accent-foreground font-semibold'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-surface-hover font-medium'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
 
-      {/* Main Content Area */}
-      {loading ? (
-        <SkeletonTable rows={5} columns={6} />
-      ) : error ? (
-        <ErrorCard title="Unable to generate report" message={error} onRetry={fetchReport} />
-      ) : (
-        <>
-          {/* Dynamic Summary Cards */}
-          <ReportSummaryCards activeReportType={activeTab} summary={summaryData} />
+        <div className="lg:col-span-9 space-y-4">
+          {/* Contextual Filter Bar */}
+          <div className="rounded-[8px] border border-border bg-surface p-3.5 flex flex-wrap items-end gap-3">
+            {showDateFilter && (
+              <div className="w-44">
+                <Select
+                  label="Period"
+                  value={datePreset}
+                  onChange={(e) => setDatePreset(e.target.value)}
+                  options={DATE_PRESET_OPTIONS}
+                />
+              </div>
+            )}
+            {showDateFilter && datePreset === 'custom' && (
+              <DateRangePicker
+                startDate={startDate}
+                endDate={endDate}
+                onStartDateChange={setStartDate}
+                onEndDateChange={setEndDate}
+              />
+            )}
+            {activeTab === 'inventory' && (
+              <div className="w-48">
+                <Select
+                  label="Category"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  options={[
+                    { value: 'all', label: 'All Categories' },
+                    ...categories.map((c) => ({ value: c._id, label: c.categoryName })),
+                  ]}
+                />
+              </div>
+            )}
+            {(activeTab === 'purchases' || activeTab === 'inventory') && (
+              <div className="w-48">
+                <Select
+                  label="Supplier"
+                  value={supplierFilter}
+                  onChange={(e) => setSupplierFilter(e.target.value)}
+                  options={[
+                    { value: 'all', label: 'All Suppliers' },
+                    ...suppliers.map((s) => ({ value: s._id, label: s.supplierName })),
+                  ]}
+                />
+              </div>
+            )}
+            {!showDateFilter && activeTab === 'supplier' && (
+              <p className="text-xs text-muted-foreground">Showing lifetime procurement totals across all registered suppliers.</p>
+            )}
+          </div>
 
-          {/* Report Data Table */}
-          <ReportTable activeReportType={activeTab} data={reportData} />
-        </>
-      )}
-    </PageContainer>
+          {error && <ErrorCard title="Failed to load report" message={error} onRetry={fetchReport} />}
+
+          {activeTab === 'profit' &&
+            summaryData &&
+            (summaryData.grossProfit === null || summaryData.grossProfit === undefined) && (
+              <InlineAlert variant="warning" title="Incomplete historical cost snapshots">
+                <p>
+                  COGS and Gross Profit are marked Unavailable because one or more historical sales in this period lack verified unit cost snapshots.
+                </p>
+              </InlineAlert>
+            )}
+
+          {summaryMetrics.length > 0 && (
+            <div className="rounded-[8px] border border-border bg-surface grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border">
+              {summaryMetrics.map((m) => (
+                <div key={m.label} className="p-4">
+                  <MetricDisplay size="md" label={m.label} value={m.value} tone={m.tone} />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {chartSeries.length > 0 && !loading && (
+            <ChartContainer
+              title={
+                activeTab === 'profit'
+                  ? 'Top Products by Gross Profit'
+                  : activeTab === 'product'
+                  ? 'Top Products by Revenue'
+                  : 'Top Suppliers by Spend'
+              }
+            >
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={chartSeries} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid {...CHART_GRID_PROPS} />
+                  <XAxis dataKey="name" {...CHART_AXIS_PROPS} />
+                  <YAxis {...CHART_AXIS_PROPS} width={56} tickFormatter={(v) => formatCurrency(v, false)} />
+                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} formatter={(v) => formatCurrency(v)} />
+                  <Bar dataKey="value" fill={CHART_COLORS.primary} radius={[3, 3, 0, 0]} maxBarSize={28} />
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartContainer>
+          )}
+
+          <DataTable
+            ariaLabel={`${activeMeta.label} table`}
+            columns={columns}
+            data={reportData}
+            getRowId={(row, idx) => row._id || `${activeTab}-${idx}`}
+            loading={loading}
+            emptyTitle="No report records"
+            emptyDescription="Adjust your date range or filters to generate report rows."
+          />
+        </div>
+      </div>
+    </div>
   );
 }
+
+export default ReportsPage;

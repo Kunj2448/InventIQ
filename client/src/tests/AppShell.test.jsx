@@ -176,12 +176,12 @@ describe('Phase 7 Application Shell, Navigation, Command Palette & Topbar', () =
     fireEvent.click(bellBtn);
     expect(await screen.findByText('Network down')).toBeInTheDocument();
 
-    // Open Profile menu, switch theme, and sign out
+    // Switch theme in Topbar, then open Profile menu and sign out
+    fireEvent.click(screen.getByRole('button', { name: /Switch theme/i }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
     fireEvent.click(screen.getByRole('button', { name: 'User profile menu' }));
     expect(screen.getByText('asha@inventiq.com')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign Out' }));
     await waitFor(() => {

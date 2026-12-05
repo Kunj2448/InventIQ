@@ -1,136 +1,146 @@
-import React, { useMemo } from 'react';
-import { NavLink } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Boxes, LogOut } from 'lucide-react';
-import { useSidebar } from '@/context/SidebarContext';
+import React from 'react';
+import { NavLink, Link } from 'react-router-dom';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useSidebar } from '@/context/SidebarContext';
+import { useBusinessIdentity } from '@/hooks/useBusinessIdentity';
 import { getAuthorizedNavGroups } from '@/config/navigation';
 import { Tooltip } from '@/components/ui/Dialog';
 import { cn } from '@/utils/cn';
 
 export function Sidebar() {
+  const { user } = useAuth();
   const { isCollapsed, toggleCollapse } = useSidebar();
-  const { user, logout } = useAuth();
-
-  const navGroups = useMemo(() => getAuthorizedNavGroups(user?.role), [user?.role]);
+  const { businessName } = useBusinessIdentity();
+  const navGroups = getAuthorizedNavGroups(user?.role);
 
   return (
     <aside
-      aria-label="Primary sidebar"
+      aria-label="Primary sidebar navigation"
       className={cn(
-        'hidden lg:flex flex-col shrink-0 h-screen sticky top-0 bg-[var(--iq-sidebar)] text-[var(--iq-sidebar-foreground)] border-r border-border transition-[width] duration-200 select-none z-30',
-        isCollapsed ? 'w-16' : 'w-[232px]'
+        'hidden lg:flex flex-col shrink-0 bg-[var(--iq-sidebar)] text-[var(--iq-sidebar-foreground)] border-r border-border transition-[width] duration-200 ease-out sticky top-0 h-screen z-30',
+        isCollapsed ? 'w-[64px]' : 'w-[224px]'
       )}
     >
-      {/* Brand Header */}
-      <div className="h-14 px-3.5 flex items-center justify-between border-b border-border shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-7 w-7 rounded-[6px] bg-primary flex items-center justify-center text-primary-foreground shrink-0">
-            <Boxes className="h-4 w-4" aria-hidden="true" />
-          </div>
-          {!isCollapsed && (
-            <span className="font-semibold text-[15px] text-foreground tracking-tight truncate">
-              InventIQ
-            </span>
-          )}
-        </div>
+      {/* Compact Brand & Real Business Identity Header */}
+      <div className="h-12 flex items-center justify-between px-3 border-b border-border shrink-0">
+        {!isCollapsed ? (
+          <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0 group">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] bg-primary text-primary-foreground font-bold text-xs tracking-tight">
+              IQ
+            </div>
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold leading-tight text-foreground truncate">
+                {businessName}
+              </p>
+              <p className="text-[10.5px] text-muted-foreground capitalize leading-tight">
+                {user?.role === 'admin' ? 'Admin Console' : 'Staff Terminal'}
+              </p>
+            </div>
+          </Link>
+        ) : (
+          <Link to="/dashboard" aria-label="InventIQ Dashboard" className="mx-auto">
+            <div className="flex h-7 w-7 items-center justify-center rounded-[5px] bg-primary text-primary-foreground font-bold text-xs tracking-tight">
+              IQ
+            </div>
+          </Link>
+        )}
 
-        <button
-          type="button"
-          onClick={toggleCollapse}
-          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-expanded={!isCollapsed}
-          className="p-1.5 rounded-md text-[var(--iq-sidebar-muted)] hover:text-foreground hover:bg-[var(--iq-sidebar-active-bg)] transition-colors cursor-pointer"
-        >
-          {isCollapsed ? (
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
+        {!isCollapsed && (
+          <button
+            type="button"
+            onClick={toggleCollapse}
+            aria-label="Collapse sidebar"
+            className="p-1.5 rounded-[5px] text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      {/* Grouped Navigation */}
-      <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-4" aria-label="Main navigation">
+      {isCollapsed && (
+        <div className="flex justify-center py-2 border-b border-border">
+          <Tooltip content="Expand sidebar" side="right">
+            <button
+              type="button"
+              onClick={toggleCollapse}
+              aria-label="Expand sidebar"
+              className="p-1.5 rounded-[5px] text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
+            >
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </Tooltip>
+        </div>
+      )}
+
+      {/* Navigation Groups */}
+      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
         {navGroups.map((group) => (
           <div key={group.id} className="space-y-0.5">
             {!isCollapsed && (
-              <p className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-[var(--iq-sidebar-muted)]">
+              <p className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {group.label}
               </p>
             )}
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const linkEl = (
-                <NavLink
-                  key={item.id}
-                  to={item.path}
-                  aria-label={isCollapsed ? item.label : undefined}
-                  className={({ isActive }) =>
-                    cn(
-                      'relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-[6px] text-[13.5px] font-medium transition-colors duration-150',
-                      isCollapsed && 'justify-center px-0',
-                      isActive
-                        ? 'bg-[var(--iq-sidebar-active-bg)] text-foreground font-semibold'
-                        : 'text-[var(--iq-sidebar-muted)] hover:bg-[var(--iq-sidebar-active-bg)]/60 hover:text-foreground'
-                    )
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      {isActive && !isCollapsed && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[var(--iq-sidebar-active)]"
-                        />
-                      )}
-                      <Icon
-                        className={cn(
-                          'h-4 w-4 shrink-0',
-                          isActive ? 'text-[var(--iq-sidebar-active)]' : ''
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const linkEl = (
+                  <NavLink
+                    key={item.id}
+                    to={item.path}
+                    aria-label={isCollapsed ? item.label : undefined}
+                    className={({ isActive }) =>
+                      cn(
+                        'relative flex items-center gap-2.5 rounded-[5px] px-2.5 py-1.5 text-[13px] font-medium transition-colors',
+                        isCollapsed && 'justify-center px-0 py-2',
+                        isActive
+                          ? 'bg-[var(--iq-sidebar-active-bg)] text-foreground font-semibold shadow-[var(--iq-shadow-xs)]'
+                          : 'text-[var(--iq-sidebar-muted)] hover:bg-surface-hover hover:text-foreground'
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && !isCollapsed && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-primary"
+                          />
                         )}
-                        aria-hidden="true"
-                      />
-                      {!isCollapsed && <span className="truncate">{item.label}</span>}
-                    </>
-                  )}
-                </NavLink>
-              );
-
-              if (isCollapsed) {
-                return (
-                  <Tooltip key={item.id} content={item.label}>
-                    <div className="w-full">{linkEl}</div>
-                  </Tooltip>
+                        <Icon
+                          className={cn(
+                            'h-4 w-4 shrink-0',
+                            isActive ? 'text-primary' : 'text-[var(--iq-sidebar-muted)]'
+                          )}
+                          aria-hidden="true"
+                        />
+                        {!isCollapsed && <span className="truncate">{item.label}</span>}
+                      </>
+                    )}
+                  </NavLink>
                 );
-              }
 
-              return linkEl;
-            })}
+                return isCollapsed ? (
+                  <Tooltip key={item.id} content={item.label} side="right">
+                    {linkEl}
+                  </Tooltip>
+                ) : (
+                  linkEl
+                );
+              })}
+            </div>
           </div>
         ))}
       </nav>
 
-      {/* Compact User & Sign Out Footer */}
-      <div className="p-2.5 border-t border-border shrink-0 space-y-1">
-        {!isCollapsed && user && (
-          <div className="px-2.5 py-1.5">
-            <p className="text-xs font-medium text-foreground truncate">{user.fullName}</p>
-            <p className="text-[11px] text-[var(--iq-sidebar-muted)] capitalize">{user.role}</p>
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={logout}
-          aria-label="Sign out"
-          className={cn(
-            'w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[6px] text-[13px] font-medium text-[var(--iq-sidebar-muted)] hover:text-destructive hover:bg-[var(--iq-destructive-bg)] transition-colors cursor-pointer',
-            isCollapsed && 'justify-center px-0'
-          )}
-        >
-          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {!isCollapsed && <span>Sign Out</span>}
-        </button>
-      </div>
+      {/* Subtle System Status Footer (no duplicate profile/logout controls) */}
+      {!isCollapsed && (
+        <div className="px-3.5 py-2.5 border-t border-border text-[11px] text-muted-foreground flex items-center justify-between">
+          <span>InventIQ Retail OS</span>
+          <span className="font-mono text-[10px]">v2.0</span>
+        </div>
+      )}
     </aside>
   );
 }

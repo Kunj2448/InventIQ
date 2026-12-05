@@ -125,14 +125,14 @@ describe('Phase 9: Products, Categories & Suppliers Frontend Modules', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('boAt Rockerz 255 Pro+')).toBeInTheDocument();
+      expect(screen.getAllByText('boAt Rockerz 255 Pro+').length).toBeGreaterThan(0);
     });
 
     expect(productService.getProducts).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'low_stock', page: 1, limit: 10 }),
       expect.any(Object)
     );
-    expect(screen.getByText('Inventory Cost Value')).toBeInTheDocument();
+    expect(screen.getByText(/Inventory Cost:/i)).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Low Stock/i })).toHaveAttribute('aria-selected', 'true');
 
     // Open row actions dropdown menu without runtime error
@@ -141,7 +141,7 @@ describe('Phase 9: Products, Categories & Suppliers Frontend Modules', () => {
     expect(screen.getByRole('menuitem', { name: /Edit Product/i })).toBeInTheDocument();
 
     // Open details drawer
-    fireEvent.click(screen.getByText('boAt Rockerz 255 Pro+'));
+    fireEvent.click(screen.getAllByText('boAt Rockerz 255 Pro+')[0]);
     await waitFor(() => {
       expect(screen.getByText('Pricing & Valuation')).toBeInTheDocument();
     });
@@ -176,11 +176,11 @@ describe('Phase 9: Products, Categories & Suppliers Frontend Modules', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('boAt Rockerz 255 Pro+')).toBeInTheDocument();
+      expect(screen.getAllByText('boAt Rockerz 255 Pro+').length).toBeGreaterThan(0);
     });
 
-    expect(screen.queryByRole('button', { name: /Add Product/i })).not.toBeInTheDocument();
-    expect(screen.queryByText('Inventory Cost Value')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /New Product/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Inventory Cost:/i)).not.toBeInTheDocument();
     expect(screen.queryByText('Cost Price')).not.toBeInTheDocument();
   });
 

@@ -4,6 +4,7 @@ import { cn } from '@/utils/cn';
 export function Badge({
   className,
   variant = 'default',
+  size = 'sm',
   showDot = false,
   children,
   ...props
@@ -17,7 +18,7 @@ export function Badge({
     danger: 'bg-[var(--iq-destructive-bg)] text-[var(--iq-destructive)] border-[var(--iq-destructive-border)]',
     destructive: 'bg-[var(--iq-destructive-bg)] text-[var(--iq-destructive)] border-[var(--iq-destructive-border)]',
     info: 'bg-[var(--iq-info-bg)] text-[var(--iq-info)] border-[var(--iq-info-border)]',
-    purple: 'bg-accent text-accent-foreground border-primary/25',
+    purple: 'bg-accent text-accent-foreground border-primary/20',
     outline: 'bg-surface text-foreground border-border',
   };
 
@@ -34,10 +35,16 @@ export function Badge({
     outline: 'bg-muted-foreground',
   };
 
+  const sizeMap = {
+    xs: 'px-1.5 py-0.5 text-[11px]',
+    sm: 'px-2 py-0.5 text-xs',
+  };
+
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm text-xs font-medium border transition-colors whitespace-nowrap',
+        'inline-flex items-center gap-1.5 rounded-[4px] font-medium border whitespace-nowrap leading-none',
+        sizeMap[size] || sizeMap.sm,
         variants[variant] || variants.default,
         className
       )}

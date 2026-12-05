@@ -1,16 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Search, X, MoreVertical, Eye, Pencil, Archive, RotateCcw, Trash2 } from 'lucide-react';
-import { PageHeader } from '@/components/common/PageHeader';
-import { SummaryStrip } from '@/components/common/SummaryStrip';
+import { Plus, MoreVertical, Eye, Pencil, Archive, RotateCcw, Trash2 } from 'lucide-react';
+import { TableToolbar } from '@/components/common/TableToolbar';
 import { DataTable } from '@/components/common/DataTable';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { SupplierFormModal } from '@/components/suppliers/SupplierFormModal';
 import { SupplierDetailsDrawer } from '@/components/suppliers/SupplierDetailsDrawer';
 import { Button } from '@/components/ui/Button';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DropdownMenu } from '@/components/ui/Dialog';
-import { SkeletonCard } from '@/components/ui/Skeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useToast } from '@/context/ToastContext';
 import supplierService from '@/services/supplierService';
@@ -294,108 +294,95 @@ export function SuppliersPage() {
   ];
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Suppliers"
-        description="Manage wholesale vendors, contact details, and lifetime procurement history."
-        action={
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditingSupplier(null);
-              setFormError('');
-              setIsFormOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Add Supplier</span>
-          </Button>
-        }
-      />
-
-      {!summary && loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <SkeletonCard key={i} />
-          ))}
-        </div>
-      ) : summary ? (
-        <SummaryStrip
-          ariaLabel="Supplier summary metrics"
-          items={[
-            {
-              label: 'Active / Total Suppliers',
-              value: `${summary.activeSuppliers} / ${summary.totalSuppliers}`,
-            },
-            {
-              label: 'Suppliers Active (Last 30 Days)',
-              value: summary.suppliersWithRecentPurchases,
-            },
-            {
-              label: 'Procurement Spend (Last 30 Days)',
-              value: formatCurrency(summary.periodExpenditure30d, false),
-            },
-          ]}
-        />
-      ) : null}
-
-      <div className="rounded-lg border border-border bg-surface p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-[var(--iq-shadow-xs)]">
-        <div className="relative flex-1 max-w-md">
-          <Search
-            className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            aria-label="Search suppliers"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by company, contact, phone, email, city, or GSTIN..."
-            className="w-full h-9 pl-9 pr-8 rounded-md border border-input bg-surface text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setSearchInput('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
+    <div className="space-y-4 max-w-[1440px] mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Suppliers</h1>
+          {loading && !summary ? (
+            <Skeleton className="h-4 w-72 mt-1.5" />
+          ) : summary ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              <span>
+                <strong className="text-foreground font-semibold">
+                  {summary.activeSuppliers} / {summary.totalSuppliers}
+                </strong>{' '}
+                Active Suppliers
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-foreground font-semibold">
+                  {summary.suppliersWithRecentPurchases}
+                </strong>{' '}
+                Active (30d)
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                30d Spend:{' '}
+                <strong className="text-foreground font-semibold">
+                  {formatCurrency(summary.periodExpenditure30d, false)}
+                </strong>
+              </span>
+            </div>
+          ) : null}
         </div>
 
-        <select
-          aria-label="Supplier status filter"
-          value={status}
-          onChange={(e) => updateParams({ status: e.target.value }, true)}
-          className="h-9 rounded-md border border-input bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer"
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            setEditingSupplier(null);
+            setFormError('');
+            setIsFormOpen(true);
+          }}
         >
-          <option value="all">All Statuses</option>
-          <option value="active">Active</option>
-          <option value="inactive">Archived</option>
-        </select>
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Add Supplier</span>
+        </Button>
       </div>
 
-      <DataTable
-        ariaLabel="Suppliers table"
-        columns={columns}
-        data={suppliers}
-        loading={loading}
-        isRefreshing={isRefreshing}
-        error={error}
-        onRetry={fetchSuppliers}
-        sortBy={sortBy}
-        sortOrder={sortOrder}
-        onSortChange={handleSortChange}
-        pagination={pagination}
-        onPageChange={(p) => updateParams({ page: p }, false)}
-        onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
-        onRowClick={(row) => setDrawerSupplierId(row._id)}
-        emptyTitle="No suppliers found"
-        emptyDescription="Add a supplier or adjust your search criteria."
-      />
+      <section
+        aria-label="Suppliers directory"
+        className="rounded-[8px] border border-border bg-surface overflow-hidden"
+      >
+        <TableToolbar
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          searchPlaceholder="Search by company, contact, phone, email, city, or GSTIN..."
+          actions={
+            <SegmentedControl
+              size="sm"
+              ariaLabel="Supplier status filter"
+              value={status}
+              onChange={(val) => updateParams({ status: val }, true)}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'Archived' },
+              ]}
+            />
+          }
+        />
+
+        <DataTable
+          framed={false}
+          ariaLabel="Suppliers table"
+          columns={columns}
+          data={suppliers}
+          loading={loading}
+          isRefreshing={isRefreshing}
+          error={error}
+          onRetry={fetchSuppliers}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          onSortChange={handleSortChange}
+          pagination={pagination}
+          onPageChange={(p) => updateParams({ page: p }, false)}
+          onPageSizeChange={(nextLimit) => updateParams({ limit: nextLimit, page: 1 }, false)}
+          onRowClick={(row) => setDrawerSupplierId(row._id)}
+          emptyTitle="No suppliers found"
+          emptyDescription="Add a supplier or adjust your search criteria."
+        />
+      </section>
 
       <SupplierDetailsDrawer
         supplierId={drawerSupplierId}

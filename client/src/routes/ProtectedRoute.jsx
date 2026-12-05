@@ -2,14 +2,8 @@ import React from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { ShieldAlert, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 
-/**
- * ProtectedRoute Component
- * Guards routes against unauthenticated users and restricts access based on user role.
- *
- * @param {Object} props
- * @param {Array<string>} [props.allowedRoles] - Permitted user roles e.g. ['admin']
- */
 export function ProtectedRoute({ allowedRoles }) {
   const { user, loading, isAuthenticated } = useAuth();
   const location = useLocation();
@@ -17,10 +11,10 @@ export function ProtectedRoute({ allowedRoles }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center space-y-4">
-        <Loader2 className="h-10 w-10 animate-spin text-blue-500" />
-        <p className="text-slate-400 text-sm font-medium animate-pulse">
-          Verifying InventIQ Credentials...
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center space-y-3">
+        <Loader2 className="h-7 w-7 animate-spin text-primary" aria-hidden="true" />
+        <p className="text-muted-foreground text-xs font-medium">
+          Verifying InventIQ session...
         </p>
       </div>
     );
@@ -33,20 +27,16 @@ export function ProtectedRoute({ allowedRoles }) {
   if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user?.role)) {
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">
-        <div className="bg-red-50 p-4 rounded-full border border-red-200 text-red-600 mb-4">
-          <ShieldAlert className="h-12 w-12" />
+        <div className="h-12 w-12 rounded-[8px] bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] text-destructive flex items-center justify-center mb-4">
+          <ShieldAlert className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h2 className="text-2xl font-bold text-slate-900 mb-2">Access Restricted</h2>
-        <p className="text-slate-600 max-w-md mb-6">
-          Your account role (<span className="font-semibold text-amber-700 capitalize">{user?.role}</span>) does not have permission to access this module. Contact your Administrator if you believe this is an error.
+        <h2 className="text-lg font-semibold text-foreground mb-1.5">Access Restricted</h2>
+        <p className="text-xs sm:text-sm text-muted-foreground max-w-md mb-5 leading-relaxed">
+          Your account role (<span className="font-semibold text-foreground capitalize">{user?.role}</span>) does not have permission to access this module. Contact your Administrator if you believe this is an error.
         </p>
-        <button
-          type="button"
-          onClick={() => navigate('/dashboard', { replace: true })}
-          className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium transition-all cursor-pointer"
-        >
+        <Button type="button" onClick={() => navigate('/dashboard', { replace: true })}>
           Return to Dashboard
-        </button>
+        </Button>
       </div>
     );
   }

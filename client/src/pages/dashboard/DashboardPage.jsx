@@ -1,31 +1,22 @@
-import React from 'react';
-import {
-  IndianRupee,
-  TrendingUp,
-  ShoppingBag,
-  Package,
-  CreditCard,
-  Receipt,
-} from 'lucide-react';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ShoppingCart, ArrowUpRight } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useDashboard } from '@/hooks/useDashboard';
-import { PageHeader } from '@/components/common/PageHeader';
-import { SummaryStrip } from '@/components/common/SummaryStrip';
 import { ErrorCard } from '@/components/common/ErrorCard';
 import { InlineAlert } from '@/components/ui/InlineAlert';
-import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { MetricDisplay } from '@/components/ui/MetricDisplay';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { DashboardDateFilter } from '@/components/dashboard/DashboardDateFilter';
 import { DashboardSkeleton } from '@/components/dashboard/DashboardSkeleton';
 import { DataQualityIndicator } from '@/components/dashboard/DataQualityIndicator';
-import { MetricCard } from '@/components/dashboard/MetricCard';
 import { RevenueTrendChart } from '@/components/dashboard/RevenueTrendChart';
 import { InventoryHealthCard } from '@/components/dashboard/InventoryHealthCard';
 import { PaymentOverview } from '@/components/dashboard/PaymentOverview';
 import { TopProductsTable } from '@/components/dashboard/TopProductsTable';
 import { CategoryPerformanceChart } from '@/components/dashboard/CategoryPerformanceChart';
-import { QuickActions } from '@/components/dashboard/QuickActions';
 import { BusinessInsights } from '@/components/dashboard/BusinessInsights';
-import { StockAlertsCard } from '@/components/dashboard/StockAlertsCard';
 import { RecentTransactionsCard } from '@/components/dashboard/RecentTransactionsCard';
 import { ActivityFeedCard } from '@/components/dashboard/ActivityFeedCard';
 import { formatCurrency, formatPercentage, formatDateTime } from '@/utils/formatters';
@@ -33,6 +24,8 @@ import { formatCurrency, formatPercentage, formatDateTime } from '@/utils/format
 export function DashboardPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const [ledgerTab, setLedgerTab] = useState('sales');
+  const [opsTab, setOpsTab] = useState('activity');
 
   const {
     data,
@@ -54,20 +47,32 @@ export function DashboardPage() {
   const timeZone = meta.timeZone || 'Asia/Kolkata';
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Business Overview"
-        description="Monitor your sales, inventory and business performance."
-        status={
-          isRefreshing ? (
-            <Badge variant="info">Refreshing...</Badge>
-          ) : lastUpdatedAt ? (
-            <span className="text-xs text-muted-foreground">
-              Updated {formatDateTime(lastUpdatedAt, timeZone)}
-            </span>
-          ) : null
-        }
-        action={
+    <div className="space-y-5 max-w-[1440px] mx-auto">
+      {/* Contextual Business Overview Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              {isAdmin ? 'Business Overview' : 'Staff Operations'}
+            </h1>
+            {isAdmin && data && !meta.hasUnverifiedCost && (
+              <DataQualityIndicator
+                hasUnverifiedCost={false}
+                unverifiedSalesCount={0}
+                compactWhenVerified
+              />
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {isAdmin
+              ? 'Selected-period financial performance and live inventory health'
+              : `Signed in as ${user?.fullName || 'Staff'} · Personal shift sales and stock alerts`}
+            {lastUpdatedAt ? ` · Updated ${formatDateTime(lastUpdatedAt, timeZone)}` : ''}
+            {isRefreshing ? ' · Refreshing...' : ''}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
           <DashboardDateFilter
             datePreset={datePreset}
             onPresetChange={setDatePreset}
@@ -76,8 +81,14 @@ export function DashboardPage() {
             onRefresh={refresh}
             loading={loading || isRefreshing}
           />
-        }
-      />
+          <Link to="/pos">
+            <Button variant="primary" size="sm" className="h-9">
+              <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Open POS</span>
+            </Button>
+          </Link>
+        </div>
+      </div>
 
       {error && !data && (
         <ErrorCard
@@ -96,199 +107,246 @@ export function DashboardPage() {
       {loading && !data ? (
         <DashboardSkeleton isAdmin={isAdmin} />
       ) : data ? (
-        <div className="space-y-6">
-          {isAdmin && (
-            <DataQualityIndicator
-              hasUnverifiedCost={Boolean(meta.hasUnverifiedCost)}
-              unverifiedSalesCount={meta.unverifiedSalesCount || 0}
-            />
-          )}
-
-          {/* Primary Unified Financial / Operational Overview Strip */}
-          {isAdmin && fin ? (
-            <SummaryStrip
-              ariaLabel="Financial and business KPIs"
-              items={[
-                {
-                  label: 'Net Sales (Excl. Tax)',
-                  value: formatCurrency(fin.periodNetSalesExclTax, true, currency),
-                  growthPct: op.salesGrowthPct,
-                  subtitle: `Payable (incl. tax): ${formatCurrency(
-                    fin.periodTotalPayable,
-                    true,
-                    currency
-                  )} · ${op.periodSalesCount || 0} orders`,
-                },
-                {
-                  label: 'Gross Profit',
-                  value:
-                    fin.periodGrossProfit === null
-                      ? 'Unavailable'
-                      : formatCurrency(fin.periodGrossProfit, true, currency),
-                  growthPct: fin.profitGrowthPct,
-                  tone: 'success',
-                  subtitle:
-                    fin.periodGrossMarginPct === null
-                      ? 'Margin: Unavailable (unverified cost)'
-                      : `Gross Margin: ${formatPercentage(fin.periodGrossMarginPct)}`,
-                },
-                {
-                  label: 'Purchase Expenditure',
-                  value: formatCurrency(fin.periodPurchasesAmount, true, currency),
-                  subtitle: `${fin.periodPurchasesCount || 0} orders · Today: ${formatCurrency(
-                    fin.todayPurchasesAmount,
-                    true,
-                    currency
-                  )}`,
-                },
-                {
-                  label: 'Inventory Cost Value',
-                  value: formatCurrency(fin.inventoryCostValue, true, currency),
-                  subtitle: `Retail Value: ${formatCurrency(
-                    fin.inventoryRetailValue,
-                    true,
-                    currency
-                  )} · ${op.totalActiveProducts || 0} SKUs`,
-                },
-              ]}
-            />
-          ) : (
-            <SummaryStrip
-              ariaLabel="Operational sales and inventory KPIs"
-              items={[
-                {
-                  label: 'My Sales (Today)',
-                  value: formatCurrency(op.todaySalesRevenue, true, currency),
-                  subtitle: `${op.todaySalesCount || 0} completed orders today`,
-                },
-                {
-                  label: 'My Period Sales',
-                  value: formatCurrency(op.periodSalesRevenue, true, currency),
-                  growthPct: op.salesGrowthPct,
-                  subtitle: `${op.periodSalesCount || 0} orders · ${op.periodUnitsSold || 0} units sold`,
-                },
-                {
-                  label: 'Average Order Value',
-                  value: formatCurrency(op.averageOrderValue, true, currency),
-                  subtitle: `Across ${op.periodSalesCount || 0} completed bills`,
-                },
-                {
-                  label: 'Catalog Stock',
-                  value: op.totalActiveProducts ?? 0,
-                  subtitle: `${op.lowStockCount || 0} low stock · ${op.outOfStockCount || 0} out of stock`,
-                },
-              ]}
-            />
-          )}
-
-          {/* Primary Visualization & Inventory Health Row */}
-          <section
-            aria-label="Trend analytics and inventory health"
-            className="grid grid-cols-1 xl:grid-cols-12 gap-5"
-          >
-            <div className="xl:col-span-8">
-              <RevenueTrendChart
-                data={data?.charts?.salesPurchaseTrend || []}
-                isAdmin={isAdmin}
-                currency={currency}
-                granularity={meta.granularity || 'day'}
+        isAdmin && fin ? (
+          /* ================= ADMIN ASYMMETRIC BI WORKSPACE ================= */
+          <div className="space-y-4">
+            {meta.hasUnverifiedCost && (
+              <DataQualityIndicator
+                hasUnverifiedCost={true}
+                unverifiedSalesCount={meta.unverifiedSalesCount || 0}
               />
-            </div>
-            <div className="xl:col-span-4">
-              <InventoryHealthCard
-                operational={op}
-                financial={fin}
-                isAdmin={isAdmin}
-                currency={currency}
-              />
-            </div>
-          </section>
+            )}
 
-          {/* Admin Financial Breakdown & Category Performance */}
-          {isAdmin && fin && (
-            <section
-              aria-label="Receivables and category performance"
-              className="grid grid-cols-1 lg:grid-cols-12 gap-5"
-            >
-              <div className="lg:col-span-6">
-                <PaymentOverview financial={fin} currency={currency} />
+            {/* Row 1: Unified Financial Ledger (8 cols) + Live Inventory Health (4 cols) */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+              <section
+                aria-label="Financial performance overview"
+                className="xl:col-span-8 rounded-[8px] border border-border bg-surface overflow-hidden flex flex-col"
+              >
+                <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border border-b border-border">
+                  <div className="p-4 sm:p-5">
+                    <MetricDisplay
+                      size="hero"
+                      label="Net Sales (Excl. Tax)"
+                      meta={`${op.periodSalesCount || 0} invoices`}
+                      value={formatCurrency(fin.periodNetSalesExclTax, true, currency)}
+                      deltaPct={op.salesGrowthPct}
+                      deltaLabel={`Payable: ${formatCurrency(fin.periodTotalPayable, true, currency)}`}
+                    />
+                  </div>
+                  <div className="p-4 sm:p-5">
+                    <MetricDisplay
+                      size="md"
+                      label="Gross Profit"
+                      tone={fin.periodGrossProfit === null ? 'warning' : 'positive'}
+                      value={
+                        fin.periodGrossProfit === null
+                          ? 'Unavailable'
+                          : formatCurrency(fin.periodGrossProfit, true, currency)
+                      }
+                      deltaPct={fin.profitGrowthPct}
+                      deltaLabel={
+                        fin.periodGrossMarginPct === null
+                          ? 'Unverified historical cost'
+                          : `Margin: ${formatPercentage(fin.periodGrossMarginPct)}`
+                      }
+                    />
+                  </div>
+                  <div className="p-4 sm:p-5">
+                    <MetricDisplay
+                      size="md"
+                      label="Collections & Purchases"
+                      value={formatCurrency(fin.periodCollectedAmount, true, currency)}
+                      deltaLabel={`Due: ${formatCurrency(
+                        fin.periodOutstandingAmount,
+                        true,
+                        currency
+                      )} · Restocked: ${formatCurrency(fin.periodPurchasesAmount, true, currency)}`}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex-1">
+                  <RevenueTrendChart
+                    embedded
+                    data={data?.charts?.salesPurchaseTrend || []}
+                    isAdmin={true}
+                    currency={currency}
+                    granularity={meta.granularity || 'day'}
+                  />
+                </div>
+              </section>
+
+              <div className="xl:col-span-4">
+                <InventoryHealthCard
+                  operational={op}
+                  financial={fin}
+                  lowStockProducts={data?.lowStockProducts || []}
+                  isAdmin={true}
+                  currency={currency}
+                />
               </div>
-              <div className="lg:col-span-6">
+            </div>
+
+            {/* Row 2: Top Performing Products (7 cols) + Clickable Sales/Purchases Ledger (5 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-7">
+                <TopProductsTable
+                  topByRevenue={data?.productPerformance?.topByRevenue || []}
+                  topByQuantity={data?.productPerformance?.topByQuantity || []}
+                  isAdmin={true}
+                  currency={currency}
+                />
+              </div>
+
+              <section className="lg:col-span-5 rounded-[8px] border border-border bg-surface flex flex-col overflow-hidden">
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+                  <SegmentedControl
+                    size="sm"
+                    value={ledgerTab}
+                    onChange={setLedgerTab}
+                    ariaLabel="Recent ledger view"
+                    options={[
+                      { value: 'sales', label: 'Recent Sales' },
+                      { value: 'purchases', label: 'Recent Purchases' },
+                    ]}
+                  />
+                  <Link
+                    to={ledgerTab === 'sales' ? '/sales' : '/purchases'}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    <span>View all</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+                <div className="flex-1">
+                  <RecentTransactionsCard
+                    embedded
+                    items={ledgerTab === 'sales' ? data?.recentSales || [] : data?.recentPurchases || []}
+                    type={ledgerTab === 'sales' ? 'sale' : 'purchase'}
+                    currency={currency}
+                    timeZone={timeZone}
+                  />
+                </div>
+              </section>
+            </div>
+
+            {/* Row 3: Payment & Category Breakdown (6 cols) + Insights / Activity Feed (6 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-6 grid grid-cols-1 gap-4">
+                <PaymentOverview financial={fin} currency={currency} />
                 <CategoryPerformanceChart
                   categories={data?.charts?.categoryBreakdown || []}
                   currency={currency}
                 />
               </div>
-            </section>
-          )}
 
-          {/* Product Performance & Rule-Based Insights */}
-          <section
-            aria-label="Product performance and operational insights"
-            className="grid grid-cols-1 lg:grid-cols-12 gap-5"
-          >
-            <div className="lg:col-span-7">
-              <TopProductsTable
-                topByRevenue={data?.productPerformance?.topByRevenue || []}
-                topByQuantity={data?.productPerformance?.topByQuantity || []}
-                isAdmin={isAdmin}
-                currency={currency}
-              />
+              <div className="lg:col-span-6 flex flex-col gap-4">
+                <div className="flex items-center justify-between">
+                  <SegmentedControl
+                    size="sm"
+                    value={opsTab}
+                    onChange={setOpsTab}
+                    ariaLabel="Operational feed view"
+                    options={[
+                      { value: 'activity', label: 'Activity Feed' },
+                      { value: 'insights', label: 'Business Insights' },
+                    ]}
+                  />
+                </div>
+                <div className="flex-1">
+                  {opsTab === 'activity' ? (
+                    <ActivityFeedCard
+                      activities={data?.recentActivities || []}
+                      timeZone={timeZone}
+                      isAdmin={true}
+                    />
+                  ) : (
+                    <BusinessInsights data={data} isAdmin={true} currency={currency} />
+                  )}
+                </div>
+              </div>
             </div>
-            <div className="lg:col-span-5">
-              <BusinessInsights data={data} isAdmin={isAdmin} currency={currency} />
-            </div>
-          </section>
+          </div>
+        ) : (
+          /* ================= STAFF OPERATIONAL WORKSPACE ================= */
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+              <section
+                aria-label="Personal sales overview"
+                className="xl:col-span-8 rounded-[8px] border border-border bg-surface overflow-hidden flex flex-col"
+              >
+                <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border border-b border-border">
+                  <div className="p-4 sm:p-5">
+                    <MetricDisplay
+                      size="hero"
+                      label="My Period Sales"
+                      meta={`${op.periodSalesCount || 0} bills`}
+                      value={formatCurrency(op.periodSalesRevenue, true, currency)}
+                      deltaPct={op.salesGrowthPct}
+                      deltaLabel={`${op.periodUnitsSold || 0} units sold`}
+                    />
+                  </div>
+                  <div className="p-4 sm:p-5">
+                    <MetricDisplay
+                      size="md"
+                      label="My Sales (Today)"
+                      value={formatCurrency(op.todaySalesRevenue, true, currency)}
+                      deltaLabel={`${op.todaySalesCount || 0} completed orders today`}
+                    />
+                  </div>
+                  <div className="p-4 sm:p-5">
+                    <MetricDisplay
+                      size="md"
+                      label="Average Order Value"
+                      value={formatCurrency(op.averageOrderValue, true, currency)}
+                      deltaLabel={`Across ${op.periodSalesCount || 0} bills`}
+                    />
+                  </div>
+                </div>
 
-          {/* Role-Specific Quick Actions */}
-          <QuickActions isAdmin={isAdmin} />
+                <div className="flex-1">
+                  <RevenueTrendChart
+                    embedded
+                    data={data?.charts?.salesPurchaseTrend || []}
+                    isAdmin={false}
+                    currency={currency}
+                    granularity={meta.granularity || 'day'}
+                  />
+                </div>
+              </section>
 
-          {/* Operational Alerts, Recent Transactions & Activity */}
-          <section
-            aria-label="Stock alerts, recent transactions, and activity"
-            className="grid grid-cols-1 lg:grid-cols-12 gap-5"
-          >
-            <div className="lg:col-span-4">
-              <StockAlertsCard lowStockProducts={data?.lowStockProducts || []} />
+              <div className="xl:col-span-4">
+                <InventoryHealthCard
+                  operational={op}
+                  financial={null}
+                  lowStockProducts={data?.lowStockProducts || []}
+                  isAdmin={false}
+                  currency={currency}
+                />
+              </div>
             </div>
-            <div className="lg:col-span-4">
-              <RecentTransactionsCard
-                title={isAdmin ? 'Recent Sales' : 'My Recent Sales'}
-                items={data?.recentSales || []}
-                type="sale"
-                currency={currency}
-                timeZone={timeZone}
-              />
-            </div>
-            {isAdmin ? (
-              <div className="lg:col-span-4">
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-7">
                 <RecentTransactionsCard
-                  title="Recent Purchases"
-                  items={data?.recentPurchases || []}
-                  type="purchase"
+                  title="My Recent Sales"
+                  items={data?.recentSales || []}
+                  type="sale"
                   currency={currency}
                   timeZone={timeZone}
                 />
               </div>
-            ) : (
-              <div className="lg:col-span-4">
+              <div className="lg:col-span-5">
                 <ActivityFeedCard
                   activities={data?.recentActivities || []}
                   timeZone={timeZone}
                   isAdmin={false}
                 />
               </div>
-            )}
-          </section>
-
-          {isAdmin && (
-            <ActivityFeedCard
-              activities={data?.recentActivities || []}
-              timeZone={timeZone}
-              isAdmin={true}
-            />
-          )}
-        </div>
+            </div>
+          </div>
+        )
       ) : null}
     </div>
   );

@@ -1,20 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { X, AlertCircle } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select, Switch } from '@/components/ui/FormControls';
+import { InlineAlert } from '@/components/ui/InlineAlert';
 
-/**
- * StaffFormModal Component
- * Modal form for registering new staff members or editing existing employee permissions.
- */
 export function StaffFormModal({
   isOpen,
   onClose,
   onSubmit,
   initialData = null,
   isLoading = false,
+  serverError = '',
 }) {
-  const isEditMode = !!initialData;
+  const isEditMode = Boolean(initialData?._id);
 
   const [formData, setFormData] = useState({
     employeeId: '',
@@ -25,10 +24,10 @@ export function StaffFormModal({
     role: 'staff',
     isActive: true,
   });
-
-  const [validationError, setValidationError] = useState(null);
+  const [validationError, setValidationError] = useState('');
 
   useEffect(() => {
+    if (!isOpen) return;
     if (initialData) {
       setFormData({
         employeeId: initialData.employeeId || '',
@@ -50,189 +49,119 @@ export function StaffFormModal({
         isActive: true,
       });
     }
-    setValidationError(null);
+    setValidationError('');
   }, [initialData, isOpen]);
-
-  if (!isOpen) return null;
-
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
-    setValidationError(null);
-  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-
-    if (!formData.fullName.trim()) {
-      setValidationError('Full name is required.');
+    if (!formData.fullName.trim() || !formData.email.trim()) {
+      setValidationError('Full name and email address are required.');
       return;
     }
-
-    if (!formData.email.trim()) {
-      setValidationError('Email address is required.');
-      return;
-    }
-
-    const emailRegex = /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/;
-    if (!emailRegex.test(formData.email.trim())) {
-      setValidationError('Please enter a valid email address.');
-      return;
-    }
-
     if (!isEditMode && (!formData.password || formData.password.length < 6)) {
-      setValidationError('Password must be at least 6 characters long.');
+      setValidationError('Initial password must be at least 6 characters.');
       return;
     }
-
-    if (!formData.phone.trim()) {
-      setValidationError('Phone number is required.');
-      return;
-    }
-
-    onSubmit({
-      ...formData,
-      fullName: formData.fullName.trim(),
-      email: formData.email.trim().toLowerCase(),
-      phone: formData.phone.trim(),
-      employeeId: formData.employeeId.trim().toUpperCase(),
-    });
+    setValidationError('');
+    const payload = { ...formData };
+    if (isEditMode) delete payload.password;
+    onSubmit(payload);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-xs animate-fadeIn">
-      <div className="relative w-full max-w-lg bg-white rounded-[14px] shadow-xl border border-[#E5E7EB] p-[28px] flex flex-col overflow-hidden transition-all duration-180 ease-out">
-        {/* Header */}
-        <div className="mb-5 pb-5 border-b border-[#E5E7EB] flex items-start justify-between bg-white">
-          <div>
-            <h3 className="text-[24px] font-bold text-gray-900 leading-tight">
-              {isEditMode ? 'Edit Staff Profile' : 'Register Staff Account'}
-            </h3>
-            <p className="text-sm text-gray-500 mt-1">
-              {isEditMode ? 'Modify employee information and access role.' : 'Create an internal login account for an employee.'}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+  const errMsg = validationError || serverError;
 
-        {/* Validation Alert */}
-        {validationError && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-[10px] flex items-center space-x-2 text-red-700 text-xs font-medium">
-            <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
-            <span>⚠️ {validationError}</span>
-          </div>
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      size="md"
+      title={isEditMode ? 'Edit Staff Account' : 'Add Staff Account'}
+      description={
+        isEditMode
+          ? 'Update team member role, contact details, or account status.'
+          : 'Create a new staff or admin user account.'
+      }
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
+            Cancel
+          </Button>
+          <Button type="submit" form="staff-account-form" isLoading={isLoading}>
+            {isEditMode ? 'Save Changes' : 'Create Account'}
+          </Button>
+        </>
+      }
+    >
+      <form id="staff-account-form" onSubmit={handleSubmit} className="space-y-4">
+        {errMsg && (
+          <InlineAlert variant="error" title="Validation error">
+            <p>{errMsg}</p>
+          </InlineAlert>
         )}
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="space-y-6 text-sm">
-          <div className="space-y-4">
-            <h4 className="text-base font-semibold text-gray-900 mb-3">Employee Information</h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label="Full Name *"
-                name="fullName"
-                placeholder="Enter full name"
-                value={formData.fullName}
-                onChange={handleChange}
-                required
-              />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Input
+            label="Full Name"
+            required
+            value={formData.fullName}
+            onChange={(e) => setFormData((p) => ({ ...p, fullName: e.target.value }))}
+            placeholder="e.g. Priya Patel"
+          />
+          <Input
+            label="Employee ID"
+            value={formData.employeeId}
+            onChange={(e) => setFormData((p) => ({ ...p, employeeId: e.target.value }))}
+            className="font-mono"
+          />
+        </div>
 
-              <Input
-                label="Employee ID"
-                name="employeeId"
-                placeholder="Enter employee ID"
-                value={formData.employeeId}
-                onChange={handleChange}
-              />
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Input
+            label="Email Address"
+            type="email"
+            required
+            value={formData.email}
+            onChange={(e) => setFormData((p) => ({ ...p, email: e.target.value }))}
+            placeholder="name@company.com"
+          />
+          <Input
+            label="Phone Number"
+            value={formData.phone}
+            onChange={(e) => setFormData((p) => ({ ...p, phone: e.target.value }))}
+            placeholder="+91 98765 43210"
+          />
+        </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label="Email Address *"
-                name="email"
-                type="email"
-                placeholder="Enter email address"
-                value={formData.email}
-                onChange={handleChange}
-                required
-              />
+        {!isEditMode && (
+          <Input
+            label="Initial Password"
+            type="password"
+            required
+            value={formData.password}
+            onChange={(e) => setFormData((p) => ({ ...p, password: e.target.value }))}
+            placeholder="Minimum 6 characters"
+          />
+        )}
 
-              <Input
-                label="Phone Number *"
-                name="phone"
-                placeholder="Enter phone number"
-                value={formData.phone}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            {!isEditMode && (
-              <Input
-                label="Initial Password *"
-                name="password"
-                type="password"
-                placeholder="Enter initial password"
-                value={formData.password}
-                onChange={handleChange}
-                required
-              />
-            )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+          <Select
+            label="Role"
+            value={formData.role}
+            onChange={(e) => setFormData((p) => ({ ...p, role: e.target.value }))}
+            options={[
+              { value: 'staff', label: 'Staff (POS & Sales)' },
+              { value: 'admin', label: 'Admin (Full Access)' },
+            ]}
+          />
+          <div className="pb-1">
+            <Switch
+              label="Account Active"
+              checked={formData.isActive}
+              onCheckedChange={(checked) => setFormData((p) => ({ ...p, isActive: checked }))}
+            />
           </div>
-
-          <div className="space-y-4">
-            <h4 className="text-base font-semibold text-gray-900 mb-3">Permissions & Status</h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  System Role <span className="text-red-500 font-medium ml-1">*</span>
-                </label>
-                <select
-                  name="role"
-                  value={formData.role}
-                  onChange={handleChange}
-                  className="w-full h-[44px] px-[12px] text-sm bg-white border border-gray-300 rounded-[10px] text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-colors duration-150 cursor-pointer"
-                >
-                  <option value="staff">Staff Member (POS & Catalog)</option>
-                  <option value="admin">Administrator (Full Access)</option>
-                </select>
-              </div>
-
-              <div className="flex items-center space-x-2.5 pt-7">
-                <input
-                  type="checkbox"
-                  id="isActive"
-                  name="isActive"
-                  checked={formData.isActive}
-                  onChange={handleChange}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
-                />
-                <label htmlFor="isActive" className="text-sm font-medium text-gray-700 cursor-pointer select-none">
-                  Account Active (Can log in)
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* Modal Footer */}
-          <div className="mt-6 pt-6 border-t border-[#E5E7EB] flex items-center justify-end space-x-3">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" isLoading={isLoading}>
-              {isEditMode ? 'Update Staff Account' : 'Create Staff Account'}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        </div>
+      </form>
+    </Dialog>
   );
 }

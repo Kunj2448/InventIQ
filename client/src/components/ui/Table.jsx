@@ -1,10 +1,16 @@
 import React from 'react';
 import { cn } from '@/utils/cn';
 
-export function Table({ className, ...props }) {
+export function Table({ className, wrapperClassName, framed = false, ...props }) {
   return (
-    <div className="relative w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-[var(--iq-shadow-xs)]">
-      <table className={cn('w-full caption-bottom text-sm border-collapse', className)} {...props} />
+    <div
+      className={cn(
+        'relative w-full overflow-x-auto',
+        framed && 'rounded-[8px] border border-border bg-surface',
+        wrapperClassName
+      )}
+    >
+      <table className={cn('w-full caption-bottom text-[13px] border-collapse', className)} {...props} />
     </div>
   );
 }
@@ -13,7 +19,7 @@ export function TableHeader({ className, ...props }) {
   return (
     <thead
       className={cn(
-        'bg-muted/70 text-muted-foreground font-semibold border-b border-border sticky top-0 z-10',
+        'bg-muted/45 text-muted-foreground font-semibold border-b border-border',
         className
       )}
       {...props}
@@ -33,7 +39,7 @@ export function TableBody({ className, ...props }) {
 export function TableFooter({ className, ...props }) {
   return (
     <tfoot
-      className={cn('border-t border-border bg-muted/50 font-medium text-foreground', className)}
+      className={cn('border-t border-border bg-muted/40 font-medium text-foreground', className)}
       {...props}
     />
   );
@@ -43,7 +49,7 @@ export function TableRow({ className, ...props }) {
   return (
     <tr
       className={cn(
-        'transition-colors duration-150 hover:bg-surface-hover data-[state=selected]:bg-accent/50',
+        'transition-colors duration-100 hover:bg-surface-hover data-[state=selected]:bg-accent/55',
         className
       )}
       {...props}
@@ -56,7 +62,7 @@ export function TableHead({ className, align = 'left', ...props }) {
     <th
       scope="col"
       className={cn(
-        'h-10 px-4 align-middle font-semibold text-xs uppercase tracking-wider text-muted-foreground select-none',
+        'h-9 px-3.5 align-middle font-semibold text-[11px] uppercase tracking-wider text-muted-foreground select-none whitespace-nowrap',
         align === 'right' && 'text-right',
         align === 'center' && 'text-center',
         align === 'left' && 'text-left',
@@ -71,7 +77,7 @@ export function TableCell({ className, align = 'left', numeric = false, ...props
   return (
     <td
       className={cn(
-        'py-3 px-4 align-middle text-foreground text-sm',
+        'py-2.5 px-3.5 align-middle text-foreground text-[13px]',
         numeric && 'tabular-nums text-right',
         align === 'right' && 'text-right',
         align === 'center' && 'text-center',
