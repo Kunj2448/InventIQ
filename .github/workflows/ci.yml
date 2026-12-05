@@ -27,6 +27,16 @@ jobs:
       - name: Install dependencies (npm ci)
         run: npm run install:all
 
+      - name: Build production React bundle
+        env:
+          VITE_API_BASE_URL: /api
+        run: npm run build
+
+      - name: Verify production build artifacts
+        run: |
+          test -f client/dist/index.html
+          test -d client/dist/assets
+
       - name: Start isolated MongoDB 8.0 replica set
         uses: supercharge/mongodb-github-action@1.12.0
         with:
@@ -47,13 +57,3 @@ jobs:
 
       - name: Run production dependency security audits
         run: npm run audit:prod
-
-      - name: Build production React bundle
-        env:
-          VITE_API_BASE_URL: /api
-        run: npm run build
-
-      - name: Verify production build artifacts
-        run: |
-          test -f client/dist/index.html
-          test -d client/dist/assets
