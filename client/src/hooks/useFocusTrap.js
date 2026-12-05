@@ -5,6 +5,11 @@ const FOCUSABLE_SELECTOR =
 
 export function useFocusTrap(isOpen, panelRef, onClose, { lockScroll = true } = {}) {
   const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen || typeof document === 'undefined') return undefined;
@@ -27,7 +32,7 @@ export function useFocusTrap(isOpen, panelRef, onClose, { lockScroll = true } = 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
 
@@ -60,5 +65,5 @@ export function useFocusTrap(isOpen, panelRef, onClose, { lockScroll = true } = 
         previousFocusRef.current.focus();
       }
     };
-  }, [isOpen, panelRef, onClose, lockScroll]);
+  }, [isOpen, panelRef, lockScroll]);
 }

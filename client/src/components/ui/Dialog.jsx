@@ -193,6 +193,11 @@ export function DropdownMenu({ trigger, items = [], align = 'right', className }
 
   useEffect(() => {
     if (!open) return undefined;
+    const triggerEl = containerRef.current?.querySelector('button, [role="button"]');
+    const rafId = requestAnimationFrame(() => {
+      const firstItem = menuRef.current?.querySelector('[role="menuitem"]:not([disabled])');
+      firstItem?.focus();
+    });
     const handleOutside = (e) => {
       if (containerRef.current && !containerRef.current.contains(e.target)) {
         setOpen(false);
@@ -201,6 +206,7 @@ export function DropdownMenu({ trigger, items = [], align = 'right', className }
     const handleKey = (e) => {
       if (e.key === 'Escape') {
         setOpen(false);
+        requestAnimationFrame(() => triggerEl?.focus());
         return;
       }
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && menuRef.current) {
@@ -218,6 +224,7 @@ export function DropdownMenu({ trigger, items = [], align = 'right', className }
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleKey);
     return () => {
+      cancelAnimationFrame(rafId);
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKey);
     };

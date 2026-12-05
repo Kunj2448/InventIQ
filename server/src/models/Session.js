@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 /**
  * Server-Side Revocable Session Schema
  * Stores only SHA-256 hashes of refresh tokens; raw refresh tokens are never persisted.
+ * Supports atomic rotation with a brief concurrent-tab grace window and absolute maxExpiresAt.
  */
 const sessionSchema = new mongoose.Schema(
   {
@@ -10,14 +11,26 @@ const sessionSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
-      index: true,
     },
     refreshTokenHash: {
       type: String,
       required: true,
       unique: true,
     },
+    previousRefreshTokenHash: {
+      type: String,
+      default: null,
+      index: { sparse: true },
+    },
+    previousTokenExpiresAt: {
+      type: Date,
+      default: null,
+    },
     expiresAt: {
+      type: Date,
+      required: true,
+    },
+    maxExpiresAt: {
       type: Date,
       required: true,
     },

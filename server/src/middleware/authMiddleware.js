@@ -32,8 +32,16 @@ const protect = async (req, res, next) => {
     const decoded = jwt.verify(token, secret.trim(), { algorithms: ['HS256'] });
 
     if (decoded.sid) {
-      const session = await Session.findById(decoded.sid).lean();
-      if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+      const now = new Date();
+      const session = await Session.findById(decoded.sid)
+        .select('revokedAt expiresAt maxExpiresAt')
+        .lean();
+      if (
+        !session ||
+        session.revokedAt ||
+        session.expiresAt <= now ||
+        (session.maxExpiresAt && session.maxExpiresAt <= now)
+      ) {
         return sendError(res, 'Session revoked or expired. Please log in again.', 401);
       }
       req.sessionId = String(session._id);

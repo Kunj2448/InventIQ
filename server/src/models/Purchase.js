@@ -175,6 +175,7 @@ const purchaseSchema = new mongoose.Schema(
 );
 
 purchaseSchema.index({ status: 1, purchaseDate: -1 });
+purchaseSchema.index({ supplier: 1, status: 1, purchaseDate: -1 });
 
 const Purchase = mongoose.models.Purchase || mongoose.model('Purchase', purchaseSchema);
 module.exports = Purchase;

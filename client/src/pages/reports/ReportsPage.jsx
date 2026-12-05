@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Download, FileSpreadsheet } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -66,11 +66,13 @@ export function ReportsPage() {
   const [error, setError] = useState(null);
   const [exporting, setExporting] = useState(false);
 
+  const abortRef = useRef(null);
+
   const loadDependencies = useCallback(async () => {
     try {
       const [catRes, supRes] = await Promise.all([
-        categoryService.getCategories({ limit: 100 }),
-        supplierService.getSuppliers({ limit: 100 }),
+        categoryService.getCategoryOptions(),
+        supplierService.getSupplierOptions(),
       ]);
       if (catRes.success && catRes.data?.categories) setCategories(catRes.data.categories);
       if (supRes.success && supRes.data?.suppliers) setSuppliers(supRes.data.suppliers);
@@ -80,6 +82,9 @@ export function ReportsPage() {
   }, []);
 
   const fetchReport = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
@@ -99,6 +104,8 @@ export function ReportsPage() {
       else if (activeTab === 'product') res = await reportService.getProductPerformanceReport(params);
       else if (activeTab === 'supplier') res = await reportService.getSupplierReport(params);
 
+      if (controller.signal.aborted) return;
+
       if (res?.success && res.data) {
         setReportData(res.data.report || []);
         setSummaryData(res.data.summary || null);
@@ -106,9 +113,12 @@ export function ReportsPage() {
         throw new Error(res?.message || 'Failed to generate report');
       }
     } catch (err) {
+      if (controller.signal.aborted || err?.name === 'CanceledError' || err?.name === 'AbortError') return;
       setError(err?.response?.data?.message || err?.message || 'Error generating report');
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) {
+        setLoading(false);
+      }
     }
   }, [activeTab, datePreset, startDate, endDate, categoryFilter, supplierFilter]);
 
@@ -118,6 +128,7 @@ export function ReportsPage() {
 
   useEffect(() => {
     fetchReport();
+    return () => abortRef.current?.abort();
   }, [fetchReport]);
 
   const handleExport = async (format) => {

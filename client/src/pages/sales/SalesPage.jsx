@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Plus,
@@ -14,7 +14,9 @@ import { TableToolbar } from '@/components/common/TableToolbar';
 import { DataTable } from '@/components/common/DataTable';
 import { RecordPaymentModal } from '@/components/common/RecordPaymentModal';
 import { SaleDetailsDrawer } from '@/components/sales/SaleDetailsDrawer';
-import { ReceiptModal } from '@/components/sales/ReceiptModal';
+const ReceiptModal = lazy(() =>
+  import('@/components/sales/ReceiptModal').then((m) => ({ default: m.ReceiptModal }))
+);
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/FormControls';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
@@ -569,11 +571,15 @@ export function SalesPage() {
         }}
       />
 
-      <ReceiptModal
-        isOpen={Boolean(receiptSale)}
-        onClose={() => setReceiptSale(null)}
-        sale={receiptSale}
-      />
+      {receiptSale && (
+        <Suspense fallback={null}>
+          <ReceiptModal
+            isOpen={Boolean(receiptSale)}
+            onClose={() => setReceiptSale(null)}
+            sale={receiptSale}
+          />
+        </Suspense>
+      )}
 
       <RecordPaymentModal
         isOpen={Boolean(paymentSale)}

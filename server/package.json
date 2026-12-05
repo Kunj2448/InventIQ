@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
+    "dev": "node --watch src/server.js",
     "test": "vitest run",
     "seed:admin": "node src/scripts/seedAdmin.js",
     "seed:dev": "node src/seedDatabase.js",
@@ -33,7 +33,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14",
     "supertest": "^7.3.2",
     "vitest": "^5.1.2"
   }

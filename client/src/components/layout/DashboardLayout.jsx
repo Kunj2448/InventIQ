@@ -1,17 +1,31 @@
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { SidebarProvider } from '@/context/SidebarContext';
 import { Sidebar } from '@/components/common/Sidebar';
 import { TopNavbar } from '@/components/common/TopNavbar';
 import { MobileNavigation } from '@/components/layout/MobileNavigation';
-import { CommandPalette } from '@/components/layout/CommandPalette';
 import { RouteLoader } from '@/components/common/RouteLoader';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
+
+const CommandPalette = lazy(() =>
+  import('@/components/layout/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
 
 function AppShellContent() {
   const [commandOpen, setCommandOpen] = useState(false);
   const location = useLocation();
   const isPosTerminal = location.pathname === '/pos';
+
+  useEffect(() => {
+    const handleGlobalKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    document.addEventListener('keydown', handleGlobalKeyDown);
+    return () => document.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
 
   return (
     <div className="min-h-screen bg-background text-foreground flex">
@@ -40,7 +54,11 @@ function AppShellContent() {
         </main>
       </div>
 
-      <CommandPalette isOpen={commandOpen} onOpenChange={setCommandOpen} />
+      {commandOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette isOpen={commandOpen} onOpenChange={setCommandOpen} />
+        </Suspense>
+      )}
     </div>
   );
 }

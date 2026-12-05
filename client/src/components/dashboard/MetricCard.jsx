@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 
 export function MetricCard({ title, value, subtitle, growthPct, icon: Icon, loading = false }) {
@@ -31,7 +32,7 @@ export function MetricCard({ title, value, subtitle, growthPct, icon: Icon, load
         </p>
         {growthPct !== null && growthPct !== undefined && (
           <span
-            className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-sm tabular-nums ${
+            className={`inline-flex items-center gap-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-sm tabular-nums ${
               growthPct > 0
                 ? 'bg-[var(--iq-success-bg)] text-[var(--iq-success)]'
                 : growthPct < 0
@@ -39,6 +40,8 @@ export function MetricCard({ title, value, subtitle, growthPct, icon: Icon, load
                 : 'bg-muted text-muted-foreground'
             }`}
           >
+            {growthPct > 0 && <ArrowUpRight className="h-3 w-3" aria-hidden="true" />}
+            {growthPct < 0 && <ArrowDownRight className="h-3 w-3" aria-hidden="true" />}
             {growthPct > 0 ? `+${growthPct}%` : `${growthPct}%`}
           </span>
         )}

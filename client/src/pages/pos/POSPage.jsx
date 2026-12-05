@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo, Suspense, lazy } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -25,7 +25,9 @@ import { Dialog, Drawer } from '@/components/ui/Dialog';
 import { InlineAlert } from '@/components/ui/InlineAlert';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { SearchableSelect } from '@/components/common/SearchableSelect';
-import { ReceiptModal } from '@/components/sales/ReceiptModal';
+const ReceiptModal = lazy(() =>
+  import('@/components/sales/ReceiptModal').then((m) => ({ default: m.ReceiptModal }))
+);
 import { ThemeSwitcher } from '@/components/layout/ThemeSwitcher';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useBusinessIdentity } from '@/hooks/useBusinessIdentity';
@@ -315,10 +317,12 @@ export function POSPage() {
     }
   }, [cart, totals, paymentStatus, paymentMethod, cashTendered, paidAmountInput]);
 
-  // Terminal keyboard shortcuts: F2 search, F4 barcode, Ctrl/Cmd+Enter checkout
+  // Terminal keyboard shortcuts: F2 or / search, F4 barcode, Ctrl/Cmd+Enter checkout
   useEffect(() => {
     const handleKeys = (e) => {
-      if (e.key === 'F2') {
+      const tag = e.target?.tagName?.toLowerCase();
+      const isTextInput = tag === 'input' || tag === 'textarea' || tag === 'select';
+      if (e.key === 'F2' || (e.key === '/' && !isTextInput && !e.ctrlKey && !e.metaKey)) {
         e.preventDefault();
         searchInputRef.current?.focus();
       } else if (e.key === 'F4') {
@@ -1025,11 +1029,18 @@ export function POSPage() {
       </Dialog>
 
       {/* Receipt Preview */}
-      <ReceiptModal
-        saleId={receiptSaleId}
-        isOpen={Boolean(receiptSaleId)}
-        onClose={() => setReceiptSaleId(null)}
-      />
+      {receiptSaleId && (
+        <Suspense fallback={null}>
+          <ReceiptModal
+            saleId={receiptSaleId}
+            isOpen={Boolean(receiptSaleId)}
+            onClose={() => {
+              setReceiptSaleId(null);
+              requestAnimationFrame(() => searchInputRef.current?.focus());
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

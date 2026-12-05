@@ -97,6 +97,7 @@ const inventoryLogSchema = new mongoose.Schema(
 
 inventoryLogSchema.index({ product: 1, createdAt: -1 });
 inventoryLogSchema.index({ type: 1, createdAt: -1 });
+inventoryLogSchema.index({ createdAt: -1 });
 inventoryLogSchema.index({ operationId: 1, product: 1, type: 1 }, { unique: true });
 
 // Enforce append-only immutability on InventoryLog

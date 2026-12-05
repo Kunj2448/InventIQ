@@ -165,13 +165,18 @@ const login = async (req, res, next) => {
 
     const sessionTimeoutMinutes = Math.max(5, Number(policies.sessionTimeoutMinutes) || 60);
     const sessionTtlMs = sessionTimeoutMinutes * 60 * 1000;
+    const maxSessionMs = Math.max(sessionTtlMs * 12, 24 * 60 * 60 * 1000);
+    const nowMs = Date.now();
+    const maxExpiresAt = new Date(nowMs + maxSessionMs);
+    const expiresAt = new Date(Math.min(nowMs + sessionTtlMs, maxExpiresAt.getTime()));
     const rawRefreshToken = generateOpaqueToken(48);
     const csrfToken = generateOpaqueToken(32);
 
     const session = await Session.create({
       user: user._id,
       refreshTokenHash: hashToken(rawRefreshToken),
-      expiresAt: new Date(Date.now() + sessionTtlMs),
+      expiresAt,
+      maxExpiresAt,
       userAgent: String(req.headers['user-agent'] || '').slice(0, 256),
       ip: String(req.ip || '').slice(0, 64),
     });
@@ -224,9 +229,12 @@ const login = async (req, res, next) => {
 
 /**
  * @desc    Rotate Refresh Token & Issue Fresh Short-Lived Access Token
+ *          Uses atomic findOneAndUpdate + 15s concurrent-tab grace window + replay detection.
  * @route   POST /api/auth/refresh
  * @access  Cookie-authenticated (Refresh Cookie)
  */
+const CONCURRENT_REFRESH_GRACE_MS = 15 * 1000;
+
 const refresh = async (req, res, next) => {
   try {
     const isProduction = process.env.NODE_ENV === 'production';
@@ -239,77 +247,135 @@ const refresh = async (req, res, next) => {
     }
 
     const tokenHash = hashToken(rawRefresh);
-    const session = await Session.findOne({ refreshTokenHash: tokenHash });
-
-    if (!session) {
-      clearAuthCookies(res, isProduction);
-      return sendError(res, 'Invalid refresh session. Please log in again.', 401);
-    }
-
-    // Refresh-token reuse / revoked-session detection
-    if (session.revokedAt) {
-      await Session.updateMany(
-        { user: session.user, revokedAt: null },
-        { $set: { revokedAt: new Date(), revokedReason: 'refresh_reuse_detected' } }
-      );
-      clearAuthCookies(res, isProduction);
-      await logSecurityEvent({
-        actor: { _id: session.user, role: 'system', fullName: 'SessionMonitor' },
-        action: 'SESSION_REVOKED',
-        moduleName: 'auth',
-        description: 'Revoked all user sessions after replayed/revoked refresh token attempt',
-        targetId: session.user,
-        metadata: { sessionId: String(session._id), ip: req.ip },
-      });
-      return sendError(res, 'Session revoked. Please log in again.', 401);
-    }
-
-    if (session.expiresAt <= new Date()) {
-      session.revokedAt = new Date();
-      session.revokedReason = 'expired';
-      await session.save();
-      clearAuthCookies(res, isProduction);
-      return sendError(res, 'Session expired. Please log in again.', 401);
-    }
-
-    const user = await User.findById(session.user);
-    if (!user || !user.isActive) {
-      session.revokedAt = new Date();
-      session.revokedReason = !user ? 'user_deleted' : 'user_deactivated';
-      await session.save();
-      clearAuthCookies(res, isProduction);
-      return sendError(res, 'Account unavailable or deactivated.', !user ? 401 : 403);
-    }
-
+    const now = new Date();
     const policies = await getSecurityPolicies();
     const sessionTimeoutMinutes = Math.max(5, Number(policies.sessionTimeoutMinutes) || 60);
     const sessionTtlMs = sessionTimeoutMinutes * 60 * 1000;
 
     const nextRefreshToken = generateOpaqueToken(48);
+    const nextRefreshHash = hashToken(nextRefreshToken);
     const nextCsrfToken = generateOpaqueToken(32);
 
-    session.refreshTokenHash = hashToken(nextRefreshToken);
-    session.expiresAt = new Date(Date.now() + sessionTtlMs);
-    session.lastUsedAt = new Date();
-    await session.save();
+    // 1. Atomic rotation if tokenHash matches active, unexpired session
+    const rotatedSession = await Session.findOneAndUpdate(
+      {
+        refreshTokenHash: tokenHash,
+        revokedAt: null,
+        expiresAt: { $gt: now },
+        maxExpiresAt: { $gt: now },
+      },
+      {
+        $set: {
+          refreshTokenHash: nextRefreshHash,
+          previousRefreshTokenHash: tokenHash,
+          previousTokenExpiresAt: new Date(now.getTime() + CONCURRENT_REFRESH_GRACE_MS),
+          lastUsedAt: now,
+        },
+      },
+      { returnDocument: 'before' }
+    );
 
-    const accessToken = generateToken(user._id, user.role, {
-      expiresIn: '15m',
-      sessionId: session._id,
+    if (rotatedSession) {
+      const user = await User.findById(rotatedSession.user);
+      if (!user || !user.isActive) {
+        await Session.updateOne(
+          { _id: rotatedSession._id },
+          { $set: { revokedAt: now, revokedReason: !user ? 'user_deleted' : 'user_deactivated' } }
+        );
+        clearAuthCookies(res, isProduction);
+        return sendError(res, 'Account unavailable or deactivated.', !user ? 401 : 403);
+      }
+
+      // Clamp sliding expiresAt to absolute maxExpiresAt
+      const boundedExpiresAt = new Date(
+        Math.min(now.getTime() + sessionTtlMs, rotatedSession.maxExpiresAt.getTime())
+      );
+      await Session.updateOne({ _id: rotatedSession._id }, { $set: { expiresAt: boundedExpiresAt } });
+
+      const accessToken = generateToken(user._id, user.role, {
+        expiresIn: '15m',
+        sessionId: rotatedSession._id,
+      });
+
+      setAuthCookies(res, {
+        accessToken,
+        refreshToken: nextRefreshToken,
+        csrfToken: nextCsrfToken,
+        isProduction,
+        sessionTtlMs: Math.max(60000, boundedExpiresAt.getTime() - now.getTime()),
+      });
+
+      return sendSuccess(res, 'Session refreshed successfully', {
+        user,
+        csrfToken: nextCsrfToken,
+      });
+    }
+
+    // 2. Did not rotate: check concurrent-tab grace window, replay, or expiration
+    const existing = await Session.findOne({
+      $or: [{ refreshTokenHash: tokenHash }, { previousRefreshTokenHash: tokenHash }],
     });
 
-    setAuthCookies(res, {
-      accessToken,
-      refreshToken: nextRefreshToken,
-      csrfToken: nextCsrfToken,
-      isProduction,
-      sessionTtlMs,
-    });
+    if (!existing) {
+      clearAuthCookies(res, isProduction);
+      return sendError(res, 'Invalid refresh session. Please log in again.', 401);
+    }
 
-    return sendSuccess(res, 'Session refreshed successfully', {
-      user,
-      csrfToken: nextCsrfToken,
+    // Concurrent tab grace window: previous token used within 15s of rotation on active session
+    if (
+      existing.previousRefreshTokenHash === tokenHash &&
+      !existing.revokedAt &&
+      existing.previousTokenExpiresAt &&
+      existing.previousTokenExpiresAt > now &&
+      existing.expiresAt > now &&
+      existing.maxExpiresAt > now
+    ) {
+      const user = await User.findById(existing.user);
+      if (!user || !user.isActive) {
+        clearAuthCookies(res, isProduction);
+        return sendError(res, 'Account unavailable or deactivated.', !user ? 401 : 403);
+      }
+      const accessToken = generateToken(user._id, user.role, {
+        expiresIn: '15m',
+        sessionId: existing._id,
+      });
+      setAuthCookies(res, {
+        accessToken,
+        refreshToken: null,
+        csrfToken: nextCsrfToken,
+        isProduction,
+        sessionTtlMs: Math.max(60000, existing.expiresAt.getTime() - now.getTime()),
+      });
+      return sendSuccess(res, 'Session synchronized', {
+        user,
+        csrfToken: nextCsrfToken,
+      });
+    }
+
+    // Expired idle or absolute lifetime
+    if (!existing.revokedAt && (existing.expiresAt <= now || existing.maxExpiresAt <= now)) {
+      existing.revokedAt = now;
+      existing.revokedReason = 'expired';
+      await existing.save();
+      clearAuthCookies(res, isProduction);
+      return sendError(res, 'Session expired. Please log in again.', 401);
+    }
+
+    // Revoked session or stale rotated refresh token replay -> revoke all active sessions for user
+    await Session.updateMany(
+      { user: existing.user, revokedAt: null },
+      { $set: { revokedAt: now, revokedReason: 'refresh_reuse_detected' } }
+    );
+    clearAuthCookies(res, isProduction);
+    await logSecurityEvent({
+      actor: { _id: existing.user, role: 'system', fullName: 'SessionMonitor' },
+      action: 'SESSION_REVOKED',
+      moduleName: 'auth',
+      description: 'Revoked all user sessions after replayed/revoked refresh token attempt',
+      targetId: existing.user,
+      metadata: { sessionId: String(existing._id), ip: req.ip },
     });
+    return sendError(res, 'Session revoked. Please log in again.', 401);
   } catch (error) {
     next(error);
   }

@@ -19,12 +19,17 @@ export function NotificationPanel() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const panelRef = useRef(null);
+  const triggerRef = useRef(null);
+  const abortRef = useRef(null);
 
   const fetchNotifications = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
-      const res = await notificationService.getNotifications({ limit: 8 });
+      const res = await notificationService.getNotifications({ limit: 8 }, controller.signal);
       if (res?.success && res?.data) {
         setNotifications(res.data.notifications || []);
         setUnreadCount(res.data.unreadCount ?? 0);
@@ -32,9 +37,12 @@ export function NotificationPanel() {
         throw new Error(res?.message || 'Failed to load notifications');
       }
     } catch (err) {
+      if (err?.name === 'CanceledError' || err?.name === 'AbortError') return;
       setError(err?.response?.data?.message || err?.message || 'Unable to load notifications');
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -42,7 +50,10 @@ export function NotificationPanel() {
     fetchNotifications();
     const handleSync = () => fetchNotifications();
     window.addEventListener('inventiq:notifications-updated', handleSync);
-    return () => window.removeEventListener('inventiq:notifications-updated', handleSync);
+    return () => {
+      abortRef.current?.abort();
+      window.removeEventListener('inventiq:notifications-updated', handleSync);
+    };
   }, [fetchNotifications]);
 
   useEffect(() => {
@@ -53,7 +64,10 @@ export function NotificationPanel() {
       }
     };
     const handleEsc = (e) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        requestAnimationFrame(() => triggerRef.current?.focus());
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
@@ -106,6 +120,7 @@ export function NotificationPanel() {
   return (
     <div ref={panelRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={handleToggle}
         aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}

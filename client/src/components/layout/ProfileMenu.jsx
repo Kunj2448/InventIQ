@@ -9,22 +9,43 @@ export function ProfileMenu() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
+  const triggerRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
+    const rafId = requestAnimationFrame(() => {
+      const firstItem = menuRef.current?.querySelector('[role="menuitem"]:not([disabled])');
+      firstItem?.focus();
+    });
     const handleOutside = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
         setOpen(false);
       }
     };
-    const handleEsc = (e) => {
-      if (e.key === 'Escape') setOpen(false);
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        requestAnimationFrame(() => triggerRef.current?.focus());
+        return;
+      }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && menuRef.current) {
+        e.preventDefault();
+        const items = Array.from(menuRef.current.querySelectorAll('[role="menuitem"]:not([disabled])'));
+        if (items.length === 0) return;
+        const idx = items.indexOf(document.activeElement);
+        const nextIdx =
+          e.key === 'ArrowDown'
+            ? (idx + 1) % items.length
+            : (idx - 1 + items.length) % items.length;
+        items[nextIdx].focus();
+      }
     };
     document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEsc);
+    document.addEventListener('keydown', handleKey);
     return () => {
+      cancelAnimationFrame(rafId);
       document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEsc);
+      document.removeEventListener('keydown', handleKey);
     };
   }, [open]);
 
@@ -39,6 +60,7 @@ export function ProfileMenu() {
   return (
     <div ref={menuRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-label="User profile menu"

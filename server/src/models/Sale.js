@@ -224,6 +224,7 @@ const saleSchema = new mongoose.Schema(
 
 saleSchema.index({ status: 1, saleDate: -1 });
 saleSchema.index({ soldBy: 1, saleDate: -1 });
+saleSchema.index({ soldBy: 1, status: 1, saleDate: -1 });
 
 const Sale = mongoose.models.Sale || mongoose.model('Sale', saleSchema);
 module.exports = Sale;

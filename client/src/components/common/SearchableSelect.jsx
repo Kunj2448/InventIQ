@@ -42,8 +42,22 @@ export function SearchableSelect({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [open]);
 
+  const cacheRef = useRef({ key: null, ts: 0, items: null });
+
   useEffect(() => {
     if (!open || !fetchOptions) return undefined;
+    const now = Date.now();
+    if (
+      !debouncedQuery &&
+      cacheRef.current.key === fetchOptions &&
+      cacheRef.current.items &&
+      now - cacheRef.current.ts < 30000
+    ) {
+      setOptions(cacheRef.current.items);
+      setActiveIndex(-1);
+      return undefined;
+    }
+
     const controller = new AbortController();
     let active = true;
     setLoading(true);
@@ -51,7 +65,11 @@ export function SearchableSelect({
     fetchOptions(debouncedQuery, controller.signal)
       .then((items) => {
         if (active) {
-          setOptions(Array.isArray(items) ? items : []);
+          const normalized = Array.isArray(items) ? items : [];
+          if (!debouncedQuery) {
+            cacheRef.current = { key: fetchOptions, ts: Date.now(), items: normalized };
+          }
+          setOptions(normalized);
           setActiveIndex(-1);
         }
       })
