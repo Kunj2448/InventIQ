@@ -8,10 +8,12 @@ process.env.MONGODB_TEST_URI =
 process.env.JWT_SECRET = 'test_only_jwt_secret_for_automated_suite_32chars';
 process.env.CLIENT_URL = 'https://app.inventiq.test';
 
+const { spawnSync } = require('child_process');
+const path = require('path');
 const { loadEnvConfig } = require('../src/config/env');
 const { connectDB, disconnectDB } = require('../src/config/db');
 const { createApp } = require('../src/app');
-const { rotateAccountPassword, validateStrongPassword } = require('../src/scripts/rotatePasswords');
+const { rotateAccountPassword, validateStrongPassword, validateCliArgs } = require('../src/scripts/rotatePasswords');
 
 const User = require('../src/models/User');
 const Session = require('../src/models/Session');
@@ -354,5 +356,40 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
     } finally {
       process.env.NODE_ENV = savedEnv;
     }
+  });
+
+  it('validates rotatePasswords CLI arguments without tripping on script path and rejects non-TTY or password flags', () => {
+    expect(validateCliArgs([])).toEqual({ requestedEmail: null });
+    expect(validateCliArgs(['--email', 'Admin@InventIQ.com'])).toEqual({ requestedEmail: 'admin@inventiq.com' });
+    expect(validateCliArgs(['--email=staff@inventiq.com'])).toEqual({ requestedEmail: 'staff@inventiq.com' });
+
+    expect(() => validateCliArgs(['--password', 'secret'])).toThrow(/never be passed as command-line arguments/i);
+    expect(() => validateCliArgs(['--pwd=secret'])).toThrow(/never be passed as command-line arguments/i);
+    expect(() => validateCliArgs(['BareSecret123!'])).toThrow(/Unexpected command-line argument/i);
+
+    const scriptPath = path.resolve(__dirname, '../src/scripts/rotatePasswords.js');
+
+    // Normal CLI invocation under non-TTY piped stdin reaches TTY guard (not argv[1] false positive)
+    const normalNonTty = spawnSync(process.execPath, [scriptPath], {
+      input: '',
+      encoding: 'utf8',
+      env: { ...process.env, MONGODB_URI: process.env.MONGODB_TEST_URI },
+    });
+    expect(normalNonTty.status).toBe(1);
+    expect(normalNonTty.stderr).toMatch(/Interactive TTY terminal is required/i);
+    expect(normalNonTty.stderr).not.toMatch(/command-line arguments/i);
+
+    // Passing password flag still fails immediately with argument error
+    const withPassFlag = spawnSync(process.execPath, [scriptPath, '--password', 'x'], {
+      input: '',
+      encoding: 'utf8',
+      env: { ...process.env, MONGODB_URI: process.env.MONGODB_TEST_URI },
+    });
+    expect(withPassFlag.status).toBe(1);
+    expect(withPassFlag.stderr).toMatch(/never be passed as command-line arguments/i);
+
+    // Root package.json forwards --email directly without nested npm prefix dropping flags
+    const rootPkg = require('../../package.json');
+    expect(rootPkg.scripts['db:rotate-passwords']).toBe('node server/src/scripts/rotatePasswords.js');
   });
 });
