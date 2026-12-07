@@ -7,7 +7,7 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "install:all": "npm --prefix server ci && npm --prefix client ci",
+    "install:all": "npm --prefix server ci --include=dev && npm --prefix client ci --include=dev",
     "dev": "npx concurrently -n server,client -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
