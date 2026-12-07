@@ -9,6 +9,7 @@
     "dev": "node --watch src/server.js",
     "test": "vitest run",
     "seed:admin": "node src/scripts/seedAdmin.js",
+    "rotate:passwords": "node src/scripts/rotatePasswords.js",
     "seed:dev": "node src/seedDatabase.js",
     "migrate:financials": "node src/scripts/migrateHistoricalFinancials.js"
   },

@@ -75,7 +75,7 @@ Copy-Item server/.env.example server/.env
 Copy-Item client/.env.example client/.env
 
 # 3. Initialize database indexes and singleton settings
-node --env-file=server/.env server/src/scripts/initProductionDb.js
+npm run db:init
 
 # 4. Run development servers (Express :5000 + Vite :5173 with /api proxy)
 npm run dev

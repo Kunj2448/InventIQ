@@ -11,8 +11,10 @@ process.env.CLIENT_URL = 'https://app.inventiq.test';
 const { loadEnvConfig } = require('../src/config/env');
 const { connectDB, disconnectDB } = require('../src/config/db');
 const { createApp } = require('../src/app');
+const { rotateAccountPassword, validateStrongPassword } = require('../src/scripts/rotatePasswords');
 
 const User = require('../src/models/User');
+const Session = require('../src/models/Session');
 const Category = require('../src/models/Category');
 const Supplier = require('../src/models/Supplier');
 const Product = require('../src/models/Product');
@@ -204,6 +206,153 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
       expect(() => loadEnvConfig()).toThrow(/Wildcard/i);
     } finally {
       process.env = saved;
+    }
+  });
+
+  it('enforces strong password rotation, revokes existing sessions, and preserves references', async () => {
+    const legacyStaff = await User.create({
+      employeeId: 'EMP-2001',
+      fullName: 'Rotation Test User',
+      email: 'rotate.staff@inventiq.test',
+      password: 'OldWeakPassword1!',
+      phone: '+91 90000 00001',
+      role: 'staff',
+    });
+
+    const sale = await Sale.create({
+      invoiceNumber: 'INV-ROT-001',
+      customerName: 'Walk-in',
+      soldBy: legacyStaff._id,
+      items: [
+        {
+          product: prod._id,
+          productNameSnapshot: prod.productName,
+          skuSnapshot: prod.sku,
+          unitSnapshot: 'pcs',
+          quantity: 1,
+          sellingPrice: 200,
+          costPrice: 100,
+          subtotal: 200,
+          cogs: 100,
+          grossProfit: 100,
+          costStatus: 'verified',
+        },
+      ],
+      grossAmount: 200,
+      taxAmount: 0,
+      totalAmount: 200,
+      totalCogs: 100,
+      totalGrossProfit: 100,
+      paymentMethod: 'cash',
+      paymentStatus: 'paid',
+      paidAmount: 200,
+      status: 'completed',
+    });
+
+    // Establish active session using old password
+    const oldLogin = await request(app).post('/api/auth/login').send({
+      email: 'rotate.staff@inventiq.test',
+      password: 'OldWeakPassword1!',
+    });
+    expect(oldLogin.status).toBe(200);
+    const oldCookies = oldLogin.headers['set-cookie'];
+
+    // Weak / short / email-containing / >72-byte candidates rejected
+    expect(validateStrongPassword('admin123', 'rotate.staff@inventiq.test')).toMatch(/12 characters/i);
+    expect(validateStrongPassword('Short1!a', 'rotate.staff@inventiq.test')).toMatch(/12 characters/i);
+    expect(validateStrongPassword('RotatePass!123', 'rotate.staff@inventiq.test')).toMatch(/email prefix/i);
+    expect(validateStrongPassword('A1!' + 'x'.repeat(72), 'user@inventiq.test')).toMatch(/72 UTF-8 bytes/i);
+
+    const newSecret = 'V3ryStr0ng!ProdKey#2026';
+    const rotated = await rotateAccountPassword({
+      email: 'rotate.staff@inventiq.test',
+      newPassword: newSecret,
+    });
+
+    expect(rotated.userId).toBe(String(legacyStaff._id));
+    expect(rotated.employeeId).toBe('EMP-2001');
+    expect(rotated.role).toBe('staff');
+    expect(rotated.revokedSessions).toBeGreaterThanOrEqual(1);
+    expect(rotated.verified).toBe(true);
+
+    // Existing session cookies are revoked and rejected
+    const activeSessions = await Session.countDocuments({ user: legacyStaff._id, revokedAt: null });
+    expect(activeSessions).toBe(0);
+    const staleMe = await request(app).get('/api/auth/me').set('Cookie', oldCookies);
+    expect(staleMe.status).toBe(401);
+
+    // Old password is rejected; new password logs in cleanly
+    const failedOld = await request(app).post('/api/auth/login').send({
+      email: 'rotate.staff@inventiq.test',
+      password: 'OldWeakPassword1!',
+    });
+    expect(failedOld.status).toBe(401);
+
+    const goodNew = await request(app).post('/api/auth/login').send({
+      email: 'rotate.staff@inventiq.test',
+      password: newSecret,
+    });
+    expect(goodNew.status).toBe(200);
+
+    // Account ID, employeeId, role, and historical Sale reference remain preserved
+    const reloadedUser = await User.findById(legacyStaff._id);
+    expect(reloadedUser.employeeId).toBe('EMP-2001');
+    expect(reloadedUser.role).toBe('staff');
+    const reloadedSale = await Sale.findById(sale._id);
+    expect(String(reloadedSale.soldBy)).toBe(String(legacyStaff._id));
+  });
+
+  it('issues Secure HttpOnly cookies behind Render TLS reverse proxy and serves route refreshes', async () => {
+    const prodApp = createApp({
+      nodeEnv: 'production',
+      isProduction: true,
+      isTest: false,
+      port: 10000,
+      mongoUri: 'mongodb+srv://cluster.example.mongodb.net/inventiq',
+      jwtSecret: 'prod_only_secret_at_least_32_characters_long',
+      allowedOrigins: ['https://inventiq.onrender.com'],
+      trustProxyHops: 1,
+      allowDemoSeed: false,
+    });
+
+    const savedEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const loginRes = await request(prodApp)
+        .post('/api/auth/login')
+        .set('Origin', 'https://inventiq.onrender.com')
+        .set('X-Forwarded-Proto', 'https')
+        .send({ email: 'p14admin@inventiq.test', password: 'Password@123' });
+
+      expect(loginRes.status).toBe(200);
+      const setCookies = loginRes.headers['set-cookie'] || [];
+      const accessCookie = setCookies.find((c) => c.startsWith('inventiq_access='));
+      const refreshCookie = setCookies.find((c) => c.startsWith('inventiq_refresh='));
+      const csrfCookie = setCookies.find((c) => c.startsWith('inventiq_csrf='));
+
+      expect(accessCookie).toContain('HttpOnly');
+      expect(accessCookie).toContain('Secure');
+      expect(accessCookie).toContain('SameSite=Lax');
+      expect(accessCookie).toContain('Path=/api');
+
+      expect(refreshCookie).toContain('HttpOnly');
+      expect(refreshCookie).toContain('Secure');
+      expect(refreshCookie).toContain('SameSite=Strict');
+      expect(refreshCookie).toContain('Path=/api/auth');
+
+      expect(csrfCookie).not.toContain('HttpOnly');
+      expect(csrfCookie).toContain('Secure');
+      expect(csrfCookie).toContain('SameSite=Lax');
+      expect(csrfCookie).toContain('Path=/');
+
+      // Deep-link refresh on multiple React Router routes serves SPA HTML
+      for (const route of ['/dashboard', '/products', '/pos', '/reports', '/settings']) {
+        const res = await request(prodApp).get(route).set('X-Forwarded-Proto', 'https');
+        expect(res.status).toBe(200);
+        expect(res.headers['content-type']).toContain('text/html');
+      }
+    } finally {
+      process.env.NODE_ENV = savedEnv;
     }
   });
 });

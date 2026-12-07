@@ -7,7 +7,7 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "install:all": "npm --prefix server ci && npm --prefix client install --no-package-lock --no-audit --no-fund",
+    "install:all": "npm --prefix server ci && npm --prefix client ci",
     "dev": "npx concurrently -n server,client -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
@@ -20,7 +20,8 @@
     "test:client": "npm --prefix client test",
     "audit:prod": "npm --prefix server audit --omit=dev && npm --prefix client audit --omit=dev",
     "db:init": "node server/src/scripts/initProductionDb.js",
-    "db:seed:admin": "npm --prefix server run seed:admin"
+    "db:seed:admin": "npm --prefix server run seed:admin",
+    "db:rotate-passwords": "npm --prefix server run rotate:passwords"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

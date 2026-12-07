@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const dotenv = require('dotenv');
 const { connectDB, disconnectDB } = require('../config/db');
 
@@ -15,6 +17,12 @@ const IdempotencyRecord = require('../models/IdempotencyRecord');
 const Setting = require('../models/Setting');
 
 dotenv.config();
+if (!process.env.MONGODB_URI) {
+  const serverEnv = path.resolve(__dirname, '../../.env');
+  if (fs.existsSync(serverEnv)) {
+    dotenv.config({ path: serverEnv });
+  }
+}
 
 const MODELS = [
   User,

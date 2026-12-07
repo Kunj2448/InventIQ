@@ -1,9 +1,17 @@
+const fs = require('fs');
+const path = require('path');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
-const connectDB = require('../config/db');
+const { connectDB, disconnectDB } = require('../config/db');
 const User = require('../models/User');
 
 dotenv.config();
+if (!process.env.MONGODB_URI) {
+  const serverEnv = path.resolve(__dirname, '../../.env');
+  if (fs.existsSync(serverEnv)) {
+    dotenv.config({ path: serverEnv });
+  }
+}
 
 /**
  * Explicit initial Admin provisioning script.
@@ -40,12 +48,12 @@ async function seedInitialAdmin() {
   });
 
   console.log(`✅ Initial Admin account provisioned for ${admin.email}.`);
-  await mongoose.disconnect();
+  await disconnectDB();
   process.exit(0);
 }
 
 seedInitialAdmin().catch(async (err) => {
   console.error('❌ Failed to provision initial Admin:', err.message);
-  await mongoose.disconnect().catch(() => {});
+  await disconnectDB().catch(() => {});
   process.exit(1);
 });
