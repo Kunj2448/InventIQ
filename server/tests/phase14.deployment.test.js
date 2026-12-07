@@ -176,6 +176,12 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
     expect(spaRes.headers['content-type']).toContain('text/html');
     expect(spaRes.headers['cache-control']).toContain('no-store');
     expect(spaRes.headers['strict-transport-security']).toContain('max-age=31536000');
+    expect(spaRes.text).toContain('src="/theme-init.js"');
+
+    // External theme-init script is served from 'self' to satisfy strict script-src 'self' CSP
+    const themeScriptRes = await request(prodApp).get('/theme-init.js');
+    expect(themeScriptRes.status).toBe(200);
+    expect(themeScriptRes.headers['content-type']).toMatch(/javascript/);
 
     // Unknown /api route returns JSON 404 instead of SPA HTML
     const api404 = await request(prodApp).get('/api/does-not-exist');
