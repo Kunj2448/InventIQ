@@ -45,7 +45,7 @@ function loadEnvConfig() {
   });
 
   // Prevent production database user credentials from being used in non-production environments
-  if (!isLiveProduction && /:\/\/inventiq_app:/i.test(trimmedUri)) {
+  if (!isLiveProduction && /:\/\/inventiq_app[:@]/i.test(trimmedUri)) {
     throw new Error(`Refusing to use production database user "inventiq_app" in "${appEnv}" environment.`);
   }
 

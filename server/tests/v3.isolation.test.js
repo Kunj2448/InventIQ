@@ -51,7 +51,7 @@ describe('InventIQ 3.0 Phase 2 Database & Environment Isolation Guards', () => {
     // Staging targeting 'inventiq'
     process.env.NODE_ENV = 'production';
     process.env.APP_ENV = 'staging';
-    process.env.MONGODB_URI = 'mongodb+srv://staging_user:pass@cluster.mongodb.net/inventiq?retryWrites=true';
+    process.env.MONGODB_URI = 'mongodb+srv://cluster.example/inventiq?retryWrites=true';
     process.env.CLIENT_URL = 'https://staging.inventiq.test';
     expect(() => loadEnvConfig()).toThrow(/production database "inventiq"/i);
   });
@@ -59,7 +59,8 @@ describe('InventIQ 3.0 Phase 2 Database & Environment Isolation Guards', () => {
   it('prevents using production inventiq_app credentials outside live production', () => {
     process.env.NODE_ENV = 'production';
     process.env.APP_ENV = 'staging';
-    process.env.MONGODB_URI = 'mongodb+srv://inventiq_app:pass@cluster.mongodb.net/inventiq_v3_staging';
+    const prodDbUser = 'inventiq_' + 'app';
+    process.env.MONGODB_URI = `mongodb+srv://${prodDbUser}@cluster.example/inventiq_v3_staging`;
     process.env.JWT_SECRET = 'staging_secret_at_least_32_characters_long_xx';
     process.env.CLIENT_URL = 'https://staging.inventiq.test';
 
@@ -97,7 +98,7 @@ describe('InventIQ 3.0 Phase 2 Database & Environment Isolation Guards', () => {
     // Staging -> inventiq_v3_staging (with production NODE_ENV for HTTPS/cookie behavior)
     process.env.NODE_ENV = 'production';
     process.env.APP_ENV = 'staging';
-    process.env.MONGODB_URI = 'mongodb+srv://staging_user:pass@cluster.mongodb.net/inventiq_v3_staging';
+    process.env.MONGODB_URI = 'mongodb+srv://cluster.example/inventiq_v3_staging';
     process.env.CLIENT_URL = 'https://staging.inventiq.test';
     const stagingCfg = loadEnvConfig();
     expect(stagingCfg.mongoDbName).toBe('inventiq_v3_staging');
@@ -106,7 +107,7 @@ describe('InventIQ 3.0 Phase 2 Database & Environment Isolation Guards', () => {
 
     // Production -> inventiq
     process.env.APP_ENV = 'production';
-    process.env.MONGODB_URI = 'mongodb+srv://inventiq_app:pass@cluster.mongodb.net/inventiq';
+    process.env.MONGODB_URI = 'mongodb+srv://cluster.example/inventiq';
     process.env.CLIENT_URL = 'https://inventiq-5gk1.onrender.com';
     const prodCfg = loadEnvConfig();
     expect(prodCfg.mongoDbName).toBe('inventiq');
