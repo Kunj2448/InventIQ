@@ -6,6 +6,7 @@ const ActivityLog = require('../models/ActivityLog');
  */
 async function logSecurityEvent({
   actor = null,
+  companyId = null,
   action,
   moduleName = 'auth',
   description,
@@ -15,13 +16,27 @@ async function logSecurityEvent({
 }) {
   try {
     const safeMetadata = { ...metadata };
-    for (const sensitiveKey of ['password', 'newPassword', 'currentPassword', 'token', 'refreshToken', 'cookie', 'authorization']) {
+    for (const sensitiveKey of [
+      'password',
+      'newPassword',
+      'currentPassword',
+      'token',
+      'refreshToken',
+      'accessToken',
+      'verificationToken',
+      'mfaSecret',
+      'recoveryCode',
+      'connectionCode',
+      'cookie',
+      'authorization',
+    ]) {
       if (sensitiveKey in safeMetadata) {
         delete safeMetadata[sensitiveKey];
       }
     }
 
     const doc = {
+      companyId: companyId || null,
       user: actor?._id || actor || null,
       userName: actor?.fullName || safeMetadata.email || 'System',
       userRole: actor?.role || safeMetadata.role || 'system',

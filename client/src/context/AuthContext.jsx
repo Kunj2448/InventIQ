@@ -1,35 +1,111 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import authService from '@/services/authService';
 
+export const ACCESS_STATES = Object.freeze({
+  ACCOUNT_DISABLED: 'ACCOUNT_DISABLED',
+  EMAIL_VERIFICATION_REQUIRED: 'EMAIL_VERIFICATION_REQUIRED',
+  MFA_ENROLLMENT_REQUIRED: 'MFA_ENROLLMENT_REQUIRED',
+  MFA_VERIFICATION_REQUIRED: 'MFA_VERIFICATION_REQUIRED',
+  PLATFORM_READY: 'PLATFORM_READY',
+  COMPANY_ONBOARDING_REQUIRED: 'COMPANY_ONBOARDING_REQUIRED',
+  COMPANY_CONNECTION_REQUIRED: 'COMPANY_CONNECTION_REQUIRED',
+  CONNECTION_PENDING: 'CONNECTION_PENDING',
+  COMPANY_SUSPENDED: 'COMPANY_SUSPENDED',
+  MEMBERSHIP_SUSPENDED: 'MEMBERSHIP_SUSPENDED',
+  COMPANY_ADMIN_READY: 'COMPANY_ADMIN_READY',
+  STAFF_READY: 'STAFF_READY',
+});
+
+export function resolveDefaultRouteForAccessState(accessState) {
+  switch (accessState) {
+    case ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED:
+      return '/verify-email';
+    case ACCESS_STATES.MFA_ENROLLMENT_REQUIRED:
+      return '/mfa/setup';
+    case ACCESS_STATES.MFA_VERIFICATION_REQUIRED:
+      return '/mfa/verify';
+    case ACCESS_STATES.PLATFORM_READY:
+      return '/platform';
+    case ACCESS_STATES.COMPANY_ONBOARDING_REQUIRED:
+      return '/onboarding/company';
+    case ACCESS_STATES.COMPANY_CONNECTION_REQUIRED:
+    case ACCESS_STATES.CONNECTION_PENDING:
+      return '/connect';
+    case ACCESS_STATES.COMPANY_SUSPENDED:
+    case ACCESS_STATES.MEMBERSHIP_SUSPENDED:
+    case ACCESS_STATES.ACCOUNT_DISABLED:
+      return '/workspace-status';
+    case ACCESS_STATES.COMPANY_ADMIN_READY:
+    case ACCESS_STATES.STAFF_READY:
+    default:
+      return '/dashboard';
+  }
+}
+
+function normalizeAuthPayload(data = {}) {
+  const userData = data.user || null;
+  if (!userData) {
+    return { user: null, accessState: null, workspace: null, permissions: [] };
+  }
+  // Support both full v3.0 payload (explicit accessState) and legacy unit-test mocks
+  const accessState =
+    data.accessState ||
+    (userData.role === 'admin' ? ACCESS_STATES.COMPANY_ADMIN_READY : ACCESS_STATES.STAFF_READY);
+
+  return {
+    user: userData,
+    accessState,
+    workspace: data.workspace || null,
+    permissions: Array.isArray(data.permissions) ? data.permissions : [],
+  };
+}
+
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [accessState, setAccessState] = useState(null);
+  const [workspace, setWorkspace] = useState(null);
+  const [permissions, setPermissions] = useState([]);
   const [authLoading, setAuthLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Restore authenticated session via HttpOnly cookie on initial app render
+  const applyAuthData = useCallback((data) => {
+    const normalized = normalizeAuthPayload(data);
+    setUser(normalized.user);
+    setAccessState(normalized.accessState);
+    setWorkspace(normalized.workspace);
+    setPermissions(normalized.permissions);
+    return normalized;
+  }, []);
+
+  const clearAuthData = useCallback(() => {
+    setUser(null);
+    setAccessState(null);
+    setWorkspace(null);
+    setPermissions([]);
+  }, []);
+
   const initAuth = useCallback(async () => {
     try {
       const res = await authService.getMe();
       if (res.success && res.data?.user) {
-        setUser(res.data.user);
+        applyAuthData(res.data);
       } else {
-        setUser(null);
+        clearAuthData();
       }
     } catch {
-      setUser(null);
+      clearAuthData();
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [applyAuthData, clearAuthData]);
 
   useEffect(() => {
     initAuth();
   }, [initAuth]);
 
-  // Re-verify session if browser restores page from Back-Forward Cache (bfcache)
   useEffect(() => {
     const handlePageShow = (event) => {
       if (event.persisted) {
@@ -40,46 +116,47 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('pageshow', handlePageShow);
   }, [initAuth]);
 
-  // Listen for centralized 401 expiration events from Axios interceptor
   useEffect(() => {
     const handleAuthExpired = () => {
-      setUser(null);
+      clearAuthData();
       setError('Your session has expired. Please sign in again.');
     };
 
     window.addEventListener('inventiq:auth-expired', handleAuthExpired);
     return () => window.removeEventListener('inventiq:auth-expired', handleAuthExpired);
-  }, []);
+  }, [clearAuthData]);
 
-  /**
-   * User Login Handler (HttpOnly cookie session established by server)
-   */
-  const login = useCallback(async (email, password) => {
-    setError(null);
-    setActionLoading(true);
-    try {
-      const response = await authService.login({ email, password });
-      if (response.success && response.data?.user) {
-        const { user: userData } = response.data;
-        setUser(userData);
-        return { success: true, user: userData };
+  const login = useCallback(
+    async (email, password) => {
+      setError(null);
+      setActionLoading(true);
+      try {
+        const response = await authService.login({ email, password });
+        if (response.success && response.data?.user) {
+          const normalized = applyAuthData(response.data);
+          return {
+            success: true,
+            user: normalized.user,
+            accessState: normalized.accessState,
+            workspace: normalized.workspace,
+            permissions: normalized.permissions,
+          };
+        }
+        throw new Error(response.message || 'Login failed');
+      } catch (err) {
+        let errorMessage = err.response?.data?.message || err.message || 'Authentication failed';
+        if (err.code === 'ERR_NETWORK' || err.message === 'Network Error' || err.code === 'ECONNABORTED') {
+          errorMessage = 'Unable to reach the server. Please check your connection and try again.';
+        }
+        setError(errorMessage);
+        return { success: false, message: errorMessage };
+      } finally {
+        setActionLoading(false);
       }
-      throw new Error(response.message || 'Login failed');
-    } catch (err) {
-      let errorMessage = err.response?.data?.message || err.message || 'Authentication failed';
-      if (err.code === 'ERR_NETWORK' || err.message === 'Network Error' || err.code === 'ECONNABORTED') {
-        errorMessage = 'Unable to reach the server. Please check your connection and try again.';
-      }
-      setError(errorMessage);
-      return { success: false, message: errorMessage };
-    } finally {
-      setActionLoading(false);
-    }
-  }, []);
+    },
+    [applyAuthData]
+  );
 
-  /**
-   * Admin Registration Handler (Admin creating a new account without switching session)
-   */
   const register = useCallback(async (userData) => {
     setError(null);
     setActionLoading(true);
@@ -98,23 +175,44 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  /**
-   * Logout Handler (revokes server-side session & clears HttpOnly cookies)
-   */
   const logout = useCallback(async () => {
     await authService.logout();
-    setUser(null);
+    clearAuthData();
     setError(null);
-  }, []);
+  }, [clearAuthData]);
+
+  const logoutAll = useCallback(async () => {
+    await authService.logoutAll();
+    clearAuthData();
+    setError(null);
+  }, [clearAuthData]);
 
   const clearError = useCallback(() => setError(null), []);
+
+  const hasPermission = useCallback(
+    (perm) => permissions.includes(perm),
+    [permissions]
+  );
 
   const value = useMemo(
     () => ({
       user,
+      accessState,
+      workspace,
+      permissions,
+      defaultRoute: resolveDefaultRouteForAccessState(accessState),
       isAuthenticated: Boolean(user),
-      isAdmin: user?.role === 'admin',
-      isStaff: user?.role === 'staff',
+      isAdmin:
+        accessState === ACCESS_STATES.COMPANY_ADMIN_READY ||
+        (!accessState && user?.role === 'admin') ||
+        (workspace?.companyRole === 'company_admin') ||
+        user?.role === 'admin',
+      isStaff:
+        accessState === ACCESS_STATES.STAFF_READY ||
+        workspace?.companyRole === 'staff' ||
+        user?.role === 'staff',
+      isSuperAdmin: user?.platformRole === 'super_admin' && accessState === ACCESS_STATES.PLATFORM_READY,
+      hasPermission,
       loading: authLoading,
       authLoading,
       actionLoading,
@@ -123,10 +221,26 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
+      logoutAll,
       clearError,
       refreshUser: initAuth,
     }),
-    [user, authLoading, actionLoading, error, login, register, logout, clearError, initAuth]
+    [
+      user,
+      accessState,
+      workspace,
+      permissions,
+      hasPermission,
+      authLoading,
+      actionLoading,
+      error,
+      login,
+      register,
+      logout,
+      logoutAll,
+      clearError,
+      initAuth,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

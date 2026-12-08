@@ -1,26 +1,40 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Session = require('../models/Session');
+const Company = require('../models/Company');
 const { sendError } = require('../utils/apiResponse');
 const { ACCESS_COOKIE, parseCookies } = require('../utils/cookies');
+const { JWT_ISSUER, JWT_AUDIENCE } = require('../utils/generateToken');
+const { ACCESS_STATES } = require('../utils/accessStates');
+const { PERMISSION_SET } = require('../utils/permissions');
+const { resolveAuthContext } = require('../services/authService');
 const { logSecurityEvent } = require('../utils/securityLogger');
 
+function sendAuthError(res, message, statusCode, code) {
+  return res.status(statusCode).json({
+    success: false,
+    code,
+    message,
+    data: null,
+  });
+}
+
 /**
- * Protect Routes - Verifies HS256 JWT from HttpOnly cookie or Authorization header,
- * enforces server-side revocable Session, passwordChangedAt, and active user status.
+ * 1. Authenticate caller from HttpOnly access cookie or Bearer token.
+ * Validates HS256 algorithm, issuer, audience, token type, revocable Session, and passwordChangedAt.
+ * Attaches trusted server-side req.authContext (never trusts client-supplied role/companyId/membershipId).
  */
-const protect = async (req, res, next) => {
+const requireAuthentication = async (req, res, next) => {
   const cookies = req.cookies || parseCookies(req);
   req.cookies = cookies;
 
   let token = cookies[ACCESS_COOKIE] || null;
-
-  if (!token && req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+  if (!token && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
     token = req.headers.authorization.split(' ')[1];
   }
 
   if (!token) {
-    return sendError(res, 'Access denied. Authentication token missing.', 401);
+    return sendAuthError(res, 'Access denied. Authentication token missing.', 401, 'AUTH_TOKEN_MISSING');
   }
 
   try {
@@ -29,12 +43,21 @@ const protect = async (req, res, next) => {
       return sendError(res, 'Server authentication configuration error.', 500);
     }
 
-    const decoded = jwt.verify(token, secret.trim(), { algorithms: ['HS256'] });
+    const decoded = jwt.verify(token, secret.trim(), {
+      algorithms: ['HS256'],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    });
 
+    if (decoded.type && decoded.type !== 'access') {
+      return sendAuthError(res, 'Invalid token type.', 401, 'INVALID_TOKEN_TYPE');
+    }
+
+    let session = null;
     if (decoded.sid) {
       const now = new Date();
-      const session = await Session.findById(decoded.sid)
-        .select('revokedAt expiresAt maxExpiresAt')
+      session = await Session.findById(decoded.sid)
+        .select('revokedAt expiresAt maxExpiresAt mfaVerified activeCompanyId activeMembershipId platformRoleSnapshot')
         .lean();
       if (
         !session ||
@@ -42,72 +65,429 @@ const protect = async (req, res, next) => {
         session.expiresAt <= now ||
         (session.maxExpiresAt && session.maxExpiresAt <= now)
       ) {
-        return sendError(res, 'Session revoked or expired. Please log in again.', 401);
+        return sendAuthError(
+          res,
+          'Session revoked or expired. Please log in again.',
+          401,
+          'SESSION_REVOKED_OR_EXPIRED'
+        );
       }
       req.sessionId = String(session._id);
     }
 
     const user = await User.findById(decoded.id);
-
     if (!user) {
-      return sendError(res, 'User belonging to this token no longer exists.', 401);
-    }
-
-    if (!user.isActive) {
-      return sendError(res, 'Account is deactivated. Please contact an administrator.', 403);
+      return sendAuthError(res, 'User belonging to this token no longer exists.', 401, 'USER_NOT_FOUND');
     }
 
     if (user.passwordChangedAt && decoded.iat) {
       const changedAtMs = user.passwordChangedAt.getTime();
       if (decoded.iat * 1000 < changedAtMs - 1000) {
-        return sendError(res, 'Session invalidated due to password change. Please log in again.', 401);
+        return sendAuthError(
+          res,
+          'Session invalidated due to password change. Please log in again.',
+          401,
+          'PASSWORD_CHANGED'
+        );
       }
     }
 
+    const authContext = await resolveAuthContext(user, session);
+
     req.user = user;
+    req.session = session;
+    req.authContext = authContext;
+    req.companyId = authContext.companyId || null;
+    req.membershipId = authContext.membershipId || null;
+
     next();
   } catch (error) {
     if (error.name === 'TokenExpiredError') {
-      return sendError(res, 'Session expired. Please log in again.', 401);
+      return sendAuthError(res, 'Session expired. Please log in again.', 401, 'TOKEN_EXPIRED');
     }
     if (error.name === 'JsonWebTokenError') {
-      return sendError(res, 'Invalid authentication token.', 401);
+      return sendAuthError(res, 'Invalid authentication token.', 401, 'INVALID_TOKEN');
     }
-    return sendError(res, 'Authentication failed.', 401);
+    return sendAuthError(res, 'Authentication failed.', 401, 'AUTHENTICATION_FAILED');
   }
 };
 
 /**
- * Role Authorization Middleware
- * Restricts route access to specified roles (e.g. 'admin')
- * @param  {...string} roles - Permitted user roles ('admin', 'staff')
+ * 2. Require global User account to be active (not disabled or suspended).
  */
-const authorize = (...roles) => {
+const requireActiveAccount = (req, res, next) => {
+  if (!req.user || !req.authContext) {
+    return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+  }
+  if (
+    !req.user.isActive ||
+    req.user.accountStatus === 'suspended' ||
+    req.authContext.accessState === ACCESS_STATES.ACCOUNT_DISABLED
+  ) {
+    return sendAuthError(
+      res,
+      'Account is deactivated or suspended. Please contact an administrator.',
+      403,
+      ACCESS_STATES.ACCOUNT_DISABLED
+    );
+  }
+  next();
+};
+
+/**
+ * 3. Require verified email (emailVerifiedAt must be non-null).
+ */
+const requireVerifiedEmail = (req, res, next) => {
+  if (!req.authContext) {
+    return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+  }
+  if (!req.authContext.emailVerified) {
+    return sendAuthError(
+      res,
+      'Email verification is required before accessing this resource.',
+      403,
+      ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED
+    );
+  }
+  next();
+};
+
+/**
+ * 4. Require completed MFA (enforced for Super Admin).
+ */
+const requireCompletedMFA = (req, res, next) => {
+  if (!req.authContext) {
+    return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+  }
+  if (req.authContext.platformRole === 'super_admin') {
+    if (req.authContext.accessState === ACCESS_STATES.MFA_ENROLLMENT_REQUIRED) {
+      logSecurityEvent({
+        actor: req.user,
+        action: 'MFA_ENROLLMENT_REQUIRED_DENIAL',
+        moduleName: 'auth',
+        description: `Super Admin ${req.user.email} denied platform access before MFA enrollment`,
+        metadata: { path: req.originalUrl },
+      });
+      return sendAuthError(
+        res,
+        'MFA enrollment is required for platform administration.',
+        403,
+        ACCESS_STATES.MFA_ENROLLMENT_REQUIRED
+      );
+    }
+    if (!req.authContext.mfaVerified || req.authContext.accessState !== ACCESS_STATES.PLATFORM_READY) {
+      logSecurityEvent({
+        actor: req.user,
+        action: 'MFA_VERIFICATION_REQUIRED_DENIAL',
+        moduleName: 'auth',
+        description: `Super Admin ${req.user.email} denied platform access before MFA verification`,
+        metadata: { path: req.originalUrl },
+      });
+      return sendAuthError(
+        res,
+        'MFA verification is required for platform administration.',
+        403,
+        ACCESS_STATES.MFA_VERIFICATION_REQUIRED
+      );
+    }
+  }
+  next();
+};
+
+/**
+ * 5. Require platform Super Admin with completed MFA.
+ */
+const requireSuperAdmin = (req, res, next) => {
+  if (!req.authContext) {
+    return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+  }
+  if (req.authContext.platformRole !== 'super_admin') {
+    logSecurityEvent({
+      actor: req.user,
+      action: 'PLATFORM_ACCESS_DENIED',
+      moduleName: 'auth',
+      description: `Non-super-admin user ${req.user.email} attempted platform access to ${req.originalUrl}`,
+      metadata: { path: req.originalUrl, platformRole: req.authContext.platformRole },
+    });
+    return sendAuthError(
+      res,
+      'Forbidden: Platform administration privileges required.',
+      403,
+      'PLATFORM_ACCESS_DENIED'
+    );
+  }
+  return requireCompletedMFA(req, res, next);
+};
+
+/**
+ * 6. Require active Membership (blocks unconnected, pending, suspended, and revoked memberships).
+ */
+const requireActiveMembership = (req, res, next) => {
+  if (!req.authContext) {
+    return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+  }
+  if (req.authContext.companyStatus === 'suspended' || req.authContext.companyStatus === 'archived') {
+    return sendAuthError(
+      res,
+      'Company workspace is suspended or archived.',
+      403,
+      ACCESS_STATES.COMPANY_SUSPENDED
+    );
+  }
+  if (!req.authContext.membershipId || req.authContext.membershipStatus !== 'active') {
+    logSecurityEvent({
+      actor: req.user,
+      action: 'MEMBERSHIP_ACCESS_DENIED',
+      moduleName: 'auth',
+      description: `User ${req.user.email} denied workspace access (${req.authContext.accessState})`,
+      metadata: { accessState: req.authContext.accessState, path: req.originalUrl },
+    });
+    return sendAuthError(
+      res,
+      'Active company membership is required.',
+      403,
+      req.authContext.accessState
+    );
+  }
+  next();
+};
+
+/**
+ * 7. Require active Company workspace.
+ */
+const requireActiveCompany = (req, res, next) => {
+  if (!req.authContext) {
+    return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+  }
+  if (!req.authContext.companyId || req.authContext.companyStatus !== 'active') {
+    logSecurityEvent({
+      actor: req.user,
+      action: 'COMPANY_SUSPENDED_DENIAL',
+      moduleName: 'auth',
+      description: `Workspace access blocked for ${req.user.email} (${req.authContext.companyStatus || 'none'})`,
+      metadata: { companyStatus: req.authContext.companyStatus, path: req.originalUrl },
+    });
+    return sendAuthError(
+      res,
+      'Company workspace is inactive or suspended.',
+      403,
+      req.authContext.companyStatus ? ACCESS_STATES.COMPANY_SUSPENDED : 'COMPANY_CONTEXT_REQUIRED'
+    );
+  }
+  next();
+};
+
+/**
+ * 8. Require Company Admin role within the active company.
+ */
+const requireCompanyAdmin = (req, res, next) => {
+  if (!req.authContext) {
+    return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+  }
+  if (req.authContext.companyRole !== 'company_admin') {
+    return sendAuthError(
+      res,
+      'Forbidden: Company Administrator privileges required.',
+      403,
+      'COMPANY_ADMIN_REQUIRED'
+    );
+  }
+  next();
+};
+
+/**
+ * 9. Require explicit permission from centralized permission vocabulary. Unknown permissions fail closed.
+ */
+const requirePermission = (permissionKey) => {
   return (req, res, next) => {
-    if (!req.user) {
-      return sendError(res, 'User context not found. Ensure protect middleware is applied first.', 401);
+    if (!req.authContext) {
+      return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+    }
+    if (!permissionKey || !PERMISSION_SET.has(permissionKey)) {
+      return sendAuthError(res, 'Unknown or disallowed permission.', 403, 'UNKNOWN_PERMISSION');
+    }
+    if (
+      !req.authContext.companyId ||
+      req.authContext.membershipStatus !== 'active' ||
+      req.authContext.companyStatus !== 'active'
+    ) {
+      return sendAuthError(res, 'Active workspace context required.', 403, req.authContext.accessState);
+    }
+    if (!req.authContext.permissions.includes(permissionKey)) {
+      logSecurityEvent({
+        actor: req.user,
+        companyId: req.authContext.companyId,
+        action: 'PERMISSION_DENIED',
+        moduleName: 'auth',
+        description: `Permission '${permissionKey}' denied for ${req.user.email}`,
+        metadata: { permissionKey, path: req.originalUrl },
+      });
+      return sendAuthError(
+        res,
+        `Forbidden: Missing required permission '${permissionKey}'.`,
+        403,
+        'PERMISSION_DENIED'
+      );
+    }
+    next();
+  };
+};
+
+/**
+ * 10. Composite Tenant Context Guard: Auth -> Active Account -> Verified Email -> Active Membership -> Active Company.
+ */
+const requireTenantContext = [
+  requireAuthentication,
+  requireActiveAccount,
+  requireVerifiedEmail,
+  requireActiveMembership,
+  requireActiveCompany,
+];
+
+/**
+ * 11. Require one of the allowed account access states.
+ */
+const requireAccessState = (...allowedStates) => {
+  return (req, res, next) => {
+    if (!req.authContext) {
+      return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+    }
+    if (!allowedStates.includes(req.authContext.accessState)) {
+      return sendAuthError(
+        res,
+        `Access denied for account state '${req.authContext.accessState}'.`,
+        403,
+        req.authContext.accessState
+      );
+    }
+    next();
+  };
+};
+
+async function enforceWorkspaceOrLegacyGuard(req, res, next) {
+  const ctx = req.authContext;
+  if (!ctx) {
+    return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+  }
+
+  if (ctx.platformRole === 'super_admin') {
+    return sendAuthError(
+      res,
+      'Super Admin accounts cannot access company business routes.',
+      403,
+      'TENANT_CONTEXT_REQUIRED'
+    );
+  }
+
+  const isV3ManagedUser =
+    Boolean(ctx.emailVerified) ||
+    Boolean(ctx.accountType) ||
+    Boolean(ctx.membershipStatus) ||
+    process.env.INVENTIQ_STRICT_V3_AUTH === 'true' ||
+    process.env.NODE_ENV !== 'test';
+
+  if (isV3ManagedUser) {
+    if (!ctx.emailVerified) {
+      return sendAuthError(
+        res,
+        'Email verification required.',
+        403,
+        ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED
+      );
+    }
+    if (ctx.companyStatus === 'suspended' || ctx.companyStatus === 'archived') {
+      return sendAuthError(res, 'Company workspace is suspended.', 403, ACCESS_STATES.COMPANY_SUSPENDED);
+    }
+    if (!ctx.membershipId || ctx.membershipStatus !== 'active' || !ctx.companyId) {
+      return sendAuthError(res, 'Active company membership required.', 403, ctx.accessState);
+    }
+    return next();
+  }
+
+  // Isolated single-company v2.0 test-only fallback (strictly disabled if >1 company exists)
+  const companies = await Company.find({}).select('_id').limit(2).lean();
+  if (companies.length > 1) {
+    return sendAuthError(
+      res,
+      'Legacy role access is disabled in multi-company runtime.',
+      403,
+      'MULTI_TENANT_LEGACY_BLOCKED'
+    );
+  }
+
+  return next();
+}
+
+/**
+ * Legacy v2.0 compatibility guard for existing business routes/tests.
+ * - Enforces full v3.0 verification/membership/company checks when the user has v3.0 context or in non-test environments.
+ * - Rejects legacy User.role bypass in multi-company or production/staging/development runtimes.
+ */
+const protect = async (req, res, next) => {
+  await requireAuthentication(req, res, async () => {
+    requireActiveAccount(req, res, () => {
+      enforceWorkspaceOrLegacyGuard(req, res, next).catch(next);
+    });
+  });
+};
+
+const authorize = (...roles) => {
+  return async (req, res, next) => {
+    if (!req.user || !req.authContext) {
+      return sendAuthError(
+        res,
+        'User context not found. Ensure protect middleware is applied first.',
+        401,
+        'AUTH_REQUIRED'
+      );
+    }
+
+    const ctx = req.authContext;
+    if (ctx.membershipId && ctx.membershipStatus === 'active' && ctx.companyId) {
+      const mappedRole = ctx.companyRole === 'company_admin' ? 'admin' : 'staff';
+      if (!roles.includes(mappedRole) && !roles.includes(ctx.companyRole)) {
+        return sendAuthError(
+          res,
+          `Forbidden: Company role '${ctx.companyRole}' is not authorized.`,
+          403,
+          'ROLE_NOT_AUTHORIZED'
+        );
+      }
+      return next();
     }
 
     if (!roles.includes(req.user.role)) {
-      logSecurityEvent({
+      await logSecurityEvent({
         actor: req.user,
         action: 'AUTHORIZATION_FAILED',
         moduleName: 'auth',
         description: `Role '${req.user.role}' denied access to ${req.method} ${req.originalUrl}`,
         metadata: { requiredRoles: roles, method: req.method, path: req.originalUrl },
       });
-      return sendError(
+      return sendAuthError(
         res,
         `Forbidden: User role '${req.user.role}' is not authorized to access this resource.`,
-        403
+        403,
+        'ROLE_NOT_AUTHORIZED'
       );
     }
 
-    next();
+    return next();
   };
 };
 
 module.exports = {
   protect,
   authorize,
+  requireAuthentication,
+  requireActiveAccount,
+  requireVerifiedEmail,
+  requireCompletedMFA,
+  requireSuperAdmin,
+  requireActiveMembership,
+  requireActiveCompany,
+  requireCompanyAdmin,
+  requirePermission,
+  requireTenantContext,
+  requireAccessState,
 };

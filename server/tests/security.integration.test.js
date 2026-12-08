@@ -285,11 +285,8 @@ describe('InventIQ Security, Auth, RBAC & Lifecycle Integration Tests', () => {
         .send({ email: 'disabled@test.inventiq.local', password: 'DisabledPassword123!' });
       expect(disabledLogin.status).toBe(403);
 
-      const disabledToken = jwt.sign(
-        { id: disabledUser._id.toString(), role: 'staff' },
-        envConfig.jwtSecret,
-        { expiresIn: '1h' }
-      );
+      const generateToken = require('../src/utils/generateToken');
+      const disabledToken = generateToken(disabledUser._id.toString(), 'staff', '1h');
       const disabledMe = await request(app)
         .get('/api/auth/me')
         .set('Authorization', `Bearer ${disabledToken}`);

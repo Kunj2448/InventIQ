@@ -44,6 +44,17 @@ export const authService = {
     }
   },
 
+  async logoutAll() {
+    try {
+      const response = await API.post('/auth/logout-all');
+      return response.data;
+    } catch {
+      return { success: true };
+    } finally {
+      setInMemoryCsrfToken(null);
+    }
+  },
+
   async getMe() {
     const response = await API.get('/auth/me');
     return response.data;

@@ -5,10 +5,16 @@ const {
   login,
   refresh,
   logout,
+  logoutAll,
   getCsrfToken,
   getMe,
 } = require('../controllers/authController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const {
+  protect,
+  authorize,
+  requireAuthentication,
+  requireActiveAccount,
+} = require('../middleware/authMiddleware');
 const { validateBody } = require('../middleware/validateMiddleware');
 const { loginSchema, registerSchema } = require('../validators/authValidators');
 
@@ -32,6 +38,7 @@ router.post('/register', protect, authorize('admin'), validateBody(registerSchem
 router.post('/login', authLimiter, validateBody(loginSchema), login);
 router.post('/refresh', authLimiter, refresh);
 router.post('/logout', logout);
-router.get('/me', protect, getMe);
+router.post('/logout-all', requireAuthentication, requireActiveAccount, logoutAll);
+router.get('/me', requireAuthentication, requireActiveAccount, getMe);
 
 module.exports = router;

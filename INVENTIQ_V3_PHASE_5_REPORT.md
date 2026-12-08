@@ -1,0 +1,15 @@
+# InventIQ 3.0 — Phase 5 Report: Secure Authentication, Account States & Role Architecture
+
+## 1. Executive Summary
+
+Phase 5 implements the complete multi-tenant authentication, access-state resolution, and role/permission middleware foundation across both backend (`server/`) and frontend (`client/`) on `feat/inventiq-3.0-saas`.
+
+## 2. Key Deliverables
+
+- **Access State Resolver:** [accessStates.js](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/server/src/utils/accessStates.js) (12 deterministic states with strict precedence).
+- **Centralized Auth Service:** [authService.js](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/server/src/services/authService.js) (credential verification, constant-time dummy hash comparison, lockout, `resolveAuthContext`, atomic refresh rotation with 15s grace window & replay revocation, `revokeSessionById`, `revokeAllUserSessions`, sanitized auth response builder).
+- **JWT & Session Hardening:** [generateToken.js](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/server/src/utils/generateToken.js) (`issuer: 'inventiq'`, `audience: 'inventiq-api'`, `type: 'access'`), [Session.js](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/server/src/models/Session.js) (`mfaVerified`, `activeCompanyId`, `activeMembershipId`, `tokenFamilyId`).
+- **Authorization Middleware & Routes:** [authMiddleware.js](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/server/src/middleware/authMiddleware.js), [authController.js](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/server/src/controllers/authController.js), [authRoutes.js](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/server/src/routes/authRoutes.js) (`POST /api/auth/logout-all`, `GET /api/auth/me` returning full `{ user, accessState, workspace, permissions }`).
+- **Frontend Auth & Route Guards:** [AuthContext.jsx](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/client/src/context/AuthContext.jsx), [ProtectedRoute.jsx](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/client/src/routes/ProtectedRoute.jsx), [AppRoutes.jsx](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/client/src/routes/AppRoutes.jsx), [LoginPage.jsx](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/client/src/pages/auth/LoginPage.jsx), [AccessStatePlaceholderPage.jsx](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/client/src/pages/auth/AccessStatePlaceholderPage.jsx).
+- **Tests:** [v3.auth.test.js](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/server/tests/v3.auth.test.js) and [Phase5AuthV3.test.jsx](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/client/src/tests/Phase5AuthV3.test.jsx).
+- **Documentation:** [INVENTIQ_V3_AUTH_ARCHITECTURE.md](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/INVENTIQ_V3_AUTH_ARCHITECTURE.md), [INVENTIQ_V3_ACCESS_POLICY.md](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/INVENTIQ_V3_ACCESS_POLICY.md), and [INVENTIQ_V3_PHASE_5_REPORT.md](file:///c:/Users/Kunj%20Vaghani/OneDrive/Desktop/InventIQ/INVENTIQ_V3_PHASE_5_REPORT.md).

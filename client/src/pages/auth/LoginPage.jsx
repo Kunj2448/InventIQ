@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Lock, Mail, ArrowRight, Eye, EyeOff, AlertCircle, Boxes } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, resolveDefaultRouteForAccessState } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
@@ -29,7 +29,11 @@ export function LoginPage() {
     setIsSubmitting(false);
 
     if (result.success) {
-      navigate(from, { replace: true });
+      const target =
+        result.accessState && !['COMPANY_ADMIN_READY', 'STAFF_READY'].includes(result.accessState)
+          ? resolveDefaultRouteForAccessState(result.accessState)
+          : from;
+      navigate(target, { replace: true });
     }
   };
 

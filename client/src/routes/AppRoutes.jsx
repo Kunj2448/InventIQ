@@ -3,6 +3,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
+import { ACCESS_STATES } from '@/context/AuthContext';
+import { AccessStatePlaceholderPage } from '@/pages/auth/AccessStatePlaceholderPage';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { RouteLoader } from '@/components/common/RouteLoader';
 
@@ -77,8 +79,163 @@ export function AppRoutes() {
         />
       </Route>
 
-      {/* Protected Application Routes */}
+      {/* Access-State & Account Routes (Phase 5 Foundation) */}
+      <Route
+        element={
+          <ProtectedRoute allowedAccessStates={[ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED]} />
+        }
+      >
+        <Route
+          path="/verify-email"
+          element={
+            <AccessStatePlaceholderPage
+              title="Email Verification Required"
+              description="Please verify your email address before accessing your InventIQ workspace."
+            />
+          }
+        />
+      </Route>
+
+      <Route
+        element={
+          <ProtectedRoute
+            allowedAccessStates={[ACCESS_STATES.MFA_ENROLLMENT_REQUIRED]}
+          />
+        }
+      >
+        <Route
+          path="/mfa/setup"
+          element={
+            <AccessStatePlaceholderPage
+              title="MFA Enrollment Required"
+              description="Platform administration requires TOTP multi-factor authentication setup."
+            />
+          }
+        />
+      </Route>
+
+      <Route
+        element={
+          <ProtectedRoute
+            allowedAccessStates={[ACCESS_STATES.MFA_VERIFICATION_REQUIRED]}
+          />
+        }
+      >
+        <Route
+          path="/mfa/verify"
+          element={
+            <AccessStatePlaceholderPage
+              title="MFA Verification Required"
+              description="Enter your TOTP verification code to access the platform console."
+            />
+          }
+        />
+      </Route>
+
+      <Route element={<ProtectedRoute allowedAccessStates={[ACCESS_STATES.PLATFORM_READY]} />}>
+        <Route
+          path="/platform"
+          element={
+            <AccessStatePlaceholderPage
+              title="Super Admin Platform Console"
+              description="Platform administration workspace is authenticated and MFA-verified."
+            />
+          }
+        />
+      </Route>
+
+      <Route
+        element={
+          <ProtectedRoute allowedAccessStates={[ACCESS_STATES.COMPANY_ONBOARDING_REQUIRED]} />
+        }
+      >
+        <Route
+          path="/onboarding/company"
+          element={
+            <AccessStatePlaceholderPage
+              title="Company Onboarding Required"
+              description="Complete your company setup to launch your InventIQ business workspace."
+            />
+          }
+        />
+      </Route>
+
+      <Route
+        element={
+          <ProtectedRoute
+            allowedAccessStates={[
+              ACCESS_STATES.COMPANY_CONNECTION_REQUIRED,
+              ACCESS_STATES.CONNECTION_PENDING,
+            ]}
+          />
+        }
+      >
+        <Route
+          path="/connect"
+          element={
+            <AccessStatePlaceholderPage
+              title="Connect to a Company"
+              description="Enter a Company Connection ID or wait for your Company Admin to approve your request."
+            />
+          }
+        />
+      </Route>
+
+      <Route
+        element={
+          <ProtectedRoute
+            allowedAccessStates={[
+              ACCESS_STATES.COMPANY_SUSPENDED,
+              ACCESS_STATES.MEMBERSHIP_SUSPENDED,
+              ACCESS_STATES.ACCOUNT_DISABLED,
+            ]}
+          />
+        }
+      >
+        <Route
+          path="/workspace-status"
+          element={
+            <AccessStatePlaceholderPage
+              title="Workspace Access Unavailable"
+              description="Your company workspace or membership is currently suspended."
+            />
+          }
+        />
+      </Route>
+
       <Route element={<ProtectedRoute />}>
+        <Route
+          path="/account/profile"
+          element={
+            <AccessStatePlaceholderPage
+              title="Account Profile"
+              description="Manage your personal InventIQ account profile."
+            />
+          }
+        />
+        <Route
+          path="/account/settings"
+          element={
+            <AccessStatePlaceholderPage
+              title="Account Settings"
+              description="Manage your personal security and session preferences."
+            />
+          }
+        />
+      </Route>
+
+      {/* Protected Workspace Routes */}
+      <Route
+        element={
+          <ProtectedRoute
+            allowedAccessStates={[
+              ACCESS_STATES.COMPANY_ADMIN_READY,
+              ACCESS_STATES.STAFF_READY,
+            ]}
+          />
+        }
+      >
+        <Route path="/workspace" element={<Navigate to="/dashboard" replace />} />
         <Route element={<DashboardLayout />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />

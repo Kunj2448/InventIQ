@@ -1,12 +1,11 @@
 const jwt = require('jsonwebtoken');
 
+const JWT_ISSUER = 'inventiq';
+const JWT_AUDIENCE = 'inventiq-api';
+
 /**
- * Generate signed HS256 JWT token for user authentication.
- * Requires JWT_SECRET to be configured in the environment.
- * @param {string} userId - Mongoose User Object ID
- * @param {string} role - User role (admin | staff)
- * @param {string|Object} [optionsOrExpiresIn] - Optional lifetime string or { expiresIn, sessionId }
- * @returns {string} Signed JWT Token
+ * Generate signed HS256 JWT access token with explicit issuer, audience, and token type.
+ * Never embeds confidential company data, passwords, or secrets.
  */
 const generateToken = (userId, role, optionsOrExpiresIn) => {
   const secret = process.env.JWT_SECRET;
@@ -16,20 +15,32 @@ const generateToken = (userId, role, optionsOrExpiresIn) => {
 
   let expiresIn = process.env.JWT_EXPIRES_IN || '15m';
   let sessionId;
+  let authVersion = 1;
 
   if (typeof optionsOrExpiresIn === 'string') {
     expiresIn = optionsOrExpiresIn;
   } else if (optionsOrExpiresIn && typeof optionsOrExpiresIn === 'object') {
     if (optionsOrExpiresIn.expiresIn) expiresIn = optionsOrExpiresIn.expiresIn;
     if (optionsOrExpiresIn.sessionId) sessionId = optionsOrExpiresIn.sessionId;
+    if (typeof optionsOrExpiresIn.authVersion === 'number') authVersion = optionsOrExpiresIn.authVersion;
   }
 
-  const payload = sessionId ? { id: userId, role, sid: String(sessionId) } : { id: userId, role };
+  const payload = {
+    id: String(userId),
+    type: 'access',
+    av: authVersion,
+    ...(role ? { role } : {}),
+    ...(sessionId ? { sid: String(sessionId) } : {}),
+  };
 
   return jwt.sign(payload, secret.trim(), {
     algorithm: 'HS256',
     expiresIn,
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
   });
 };
 
 module.exports = generateToken;
+module.exports.JWT_ISSUER = JWT_ISSUER;
+module.exports.JWT_AUDIENCE = JWT_AUDIENCE;

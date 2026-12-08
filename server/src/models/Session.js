@@ -28,6 +28,10 @@ const sessionSchema = new mongoose.Schema(
       enum: ['super_admin', 'user'],
       default: 'user',
     },
+    mfaVerified: {
+      type: Boolean,
+      default: false,
+    },
     tokenFamilyId: {
       type: String,
       default: null,
