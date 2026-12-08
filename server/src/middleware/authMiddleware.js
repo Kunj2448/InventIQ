@@ -57,7 +57,7 @@ const requireAuthentication = async (req, res, next) => {
     if (decoded.sid) {
       const now = new Date();
       session = await Session.findById(decoded.sid)
-        .select('revokedAt expiresAt maxExpiresAt mfaVerified activeCompanyId activeMembershipId platformRoleSnapshot')
+        .select('revokedAt expiresAt maxExpiresAt mfaVerified authenticationLevel challengeExpiresAt activeCompanyId activeMembershipId platformRoleSnapshot')
         .lean();
       if (
         !session ||
@@ -379,6 +379,17 @@ async function enforceWorkspaceOrLegacyGuard(req, res, next) {
     );
   }
 
+  // Legacy unscoped v2.0 endpoints must ALWAYS fail closed in multi-company runtime
+  const companies = await Company.find({}).select('_id').limit(2).lean();
+  if (companies.length > 1) {
+    return sendAuthError(
+      res,
+      'Legacy unscoped APIs are disabled in multi-company runtime.',
+      403,
+      'MULTI_TENANT_LEGACY_BLOCKED'
+    );
+  }
+
   const isV3ManagedUser =
     Boolean(ctx.emailVerified) ||
     Boolean(ctx.accountType) ||
@@ -402,17 +413,6 @@ async function enforceWorkspaceOrLegacyGuard(req, res, next) {
       return sendAuthError(res, 'Active company membership required.', 403, ctx.accessState);
     }
     return next();
-  }
-
-  // Isolated single-company v2.0 test-only fallback (strictly disabled if >1 company exists)
-  const companies = await Company.find({}).select('_id').limit(2).lean();
-  if (companies.length > 1) {
-    return sendAuthError(
-      res,
-      'Legacy role access is disabled in multi-company runtime.',
-      403,
-      'MULTI_TENANT_LEGACY_BLOCKED'
-    );
   }
 
   return next();

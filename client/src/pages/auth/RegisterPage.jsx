@@ -1,0 +1,338 @@
+import React, { useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import {
+  Building2,
+  Users,
+  ArrowRight,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  CheckCircle2,
+  Mail,
+  Lock,
+  User as UserIcon,
+  Phone,
+} from 'lucide-react';
+import authService from '@/services/authService';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+
+function evaluatePasswordStrength(pw) {
+  if (!pw) return { label: 'Enter at least 12 characters', valid: false };
+  if (pw.length < 12) return { label: `${pw.length}/12 characters minimum`, valid: false };
+  const hasMix = /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /\d/.test(pw);
+  return {
+    label: hasMix ? 'Strong passphrase' : 'Meets minimum length (mix uppercase & digits recommended)',
+    valid: true,
+  };
+}
+
+export function RegisterPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isFormRoute = location.pathname === '/register/company';
+
+  const [selectedType, setSelectedType] = useState(isFormRoute ? 'company_admin' : null);
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  const strength = evaluatePasswordStrength(password);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+    setError(null);
+
+    if (fullName.trim().length < 2) {
+      setError('Full name must be at least 2 characters.');
+      return;
+    }
+    if (!strength.valid) {
+      setError('Password must be at least 12 characters long.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Password confirmation does not match.');
+      return;
+    }
+    if (!termsAccepted) {
+      setError('Please accept the Terms of Service and Privacy Policy.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await authService.registerCompanyAdmin({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim() || undefined,
+        password,
+        confirmPassword,
+        termsAccepted: true,
+        termsVersion: 'v3.0-draft',
+      });
+      if (res.success) {
+        setSubmitted(true);
+      } else {
+        setError(res.message || 'Registration failed.');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to complete registration.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (submitted) {
+    return (
+      <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
+        <CardHeader className="space-y-2">
+          <div className="h-10 w-10 rounded-[8px] bg-primary/10 text-primary flex items-center justify-center">
+            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <CardTitle className="text-xl font-semibold text-foreground">Check your email</CardTitle>
+          <CardDescription className="text-xs text-muted-foreground leading-relaxed">
+            If <span className="font-medium text-foreground">{email.trim()}</span> is eligible, we have sent a verification link. Verify your email before setting up your company workspace.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Button type="button" className="w-full" onClick={() => navigate('/verify-email')}>
+            Open Verification Page
+          </Button>
+          <Button type="button" variant="outline" className="w-full" onClick={() => navigate('/login')}>
+            Return to Sign In
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!isFormRoute && selectedType !== 'company_admin') {
+    return (
+      <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
+        <CardHeader className="space-y-1.5 pb-4">
+          <CardTitle className="text-xl font-semibold text-foreground">Create your InventIQ account</CardTitle>
+          <CardDescription className="text-xs text-muted-foreground">
+            Choose how you will use InventIQ.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedType('company_admin');
+              navigate('/register/company');
+            }}
+            className="w-full text-left p-4 rounded-[8px] border border-border bg-background hover:border-primary transition-colors cursor-pointer flex items-start gap-3"
+          >
+            <div className="h-9 w-9 rounded-[6px] bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-semibold text-foreground">Company Admin</div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Manage your own business workspace, inventory, sales, and team.
+              </p>
+            </div>
+            <ArrowRight className="h-4 w-4 text-muted-foreground mt-1 shrink-0" aria-hidden="true" />
+          </button>
+
+          <div
+            aria-disabled="true"
+            className="w-full text-left p-4 rounded-[8px] border border-border bg-muted/40 opacity-70 flex items-start gap-3 cursor-not-allowed"
+          >
+            <div className="h-9 w-9 rounded-[6px] bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+              <Users className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-foreground">Staff Member</span>
+                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border">
+                  Coming in Phase 8
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Connect with an existing company using a Company Connection ID.
+              </p>
+            </div>
+          </div>
+
+          <p className="text-xs text-center text-muted-foreground pt-2">
+            Already have an account?{' '}
+            <Link to="/login" className="text-primary font-medium hover:underline">
+              Sign in
+            </Link>
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
+      <CardHeader className="space-y-1.5 pb-4">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-xl font-semibold text-foreground">Company Admin Registration</CardTitle>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedType(null);
+              navigate('/register');
+            }}
+            className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back
+          </button>
+        </div>
+        <CardDescription className="text-xs text-muted-foreground">
+          Create your personal owner account first. Company details come after email verification.
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent>
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 p-3 bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] rounded-md flex items-center gap-2 text-[var(--iq-destructive)] text-xs"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <div>
+            <label htmlFor="reg-fullname" className="block text-xs font-medium text-foreground mb-1">
+              Full Name
+            </label>
+            <div className="relative">
+              <UserIcon className="h-4 w-4 text-muted-foreground absolute left-3 top-2.5" aria-hidden="true" />
+              <Input
+                id="reg-fullname"
+                className="pl-9"
+                placeholder="Aarav Mehta"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="reg-email" className="block text-xs font-medium text-foreground mb-1">
+              Work Email Address
+            </label>
+            <div className="relative">
+              <Mail className="h-4 w-4 text-muted-foreground absolute left-3 top-2.5" aria-hidden="true" />
+              <Input
+                id="reg-email"
+                type="email"
+                autoComplete="email"
+                className="pl-9"
+                placeholder="owner@company.in"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="reg-phone" className="block text-xs font-medium text-foreground mb-1">
+              Mobile Number <span className="text-muted-foreground">(Optional)</span>
+            </label>
+            <div className="relative">
+              <Phone className="h-4 w-4 text-muted-foreground absolute left-3 top-2.5" aria-hidden="true" />
+              <Input
+                id="reg-phone"
+                type="tel"
+                className="pl-9"
+                placeholder="+91 98765 43210"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="reg-password" className="block text-xs font-medium text-foreground mb-1">
+              Password
+            </label>
+            <div className="relative">
+              <Lock className="h-4 w-4 text-muted-foreground absolute left-3 top-2.5" aria-hidden="true" />
+              <Input
+                id="reg-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                className="pl-9 pr-9"
+                placeholder="Minimum 12 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">{strength.label}</p>
+          </div>
+
+          <div>
+            <label htmlFor="reg-confirm-password" className="block text-xs font-medium text-foreground mb-1">
+              Confirm Password
+            </label>
+            <Input
+              id="reg-confirm-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              placeholder="Re-enter password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+            />
+          </div>
+
+          <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              checked={termsAccepted}
+              onChange={(e) => setTermsAccepted(e.target.checked)}
+              className="mt-0.5"
+              required
+            />
+            <span>
+              I accept the InventIQ Terms of Service and Privacy Policy (Draft v3.0).
+            </span>
+          </label>
+
+          <Button type="submit" className="w-full" disabled={submitting}>
+            {submitting ? 'Creating Account...' : 'Create Company Admin Account'}
+          </Button>
+        </form>
+
+        <p className="text-xs text-center text-muted-foreground mt-4">
+          Already registered?{' '}
+          <Link to="/login" className="text-primary font-medium hover:underline">
+            Sign in
+          </Link>
+        </p>
+      </CardContent>
+    </Card>
+  );
+}

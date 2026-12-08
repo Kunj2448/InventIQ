@@ -78,7 +78,7 @@ describe('InventIQ 3.0 Phase 5 Frontend AuthContext & Access-State Routing', () 
     });
     renderAppAt('/dashboard');
     await waitFor(() => {
-      expect(screen.getByText(/Email Verification Required/i)).toBeTruthy();
+      expect(screen.getByText(/Verify Your Email Address/i)).toBeTruthy();
     });
   });
 
@@ -94,7 +94,7 @@ describe('InventIQ 3.0 Phase 5 Frontend AuthContext & Access-State Routing', () 
     });
     renderAppAt('/dashboard');
     await waitFor(() => {
-      expect(screen.getByText(/Company Onboarding Required/i)).toBeTruthy();
+      expect(screen.getByText(/Company Workspace Setup/i)).toBeTruthy();
     });
   });
 

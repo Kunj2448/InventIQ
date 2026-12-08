@@ -111,6 +111,28 @@ export const authService = {
     const response = await API.get('/platform/security/status');
     return response.data;
   },
+
+  async registerCompanyAdmin(payload) {
+    const response = await API.post('/auth/register/company-admin', payload);
+    return response.data;
+  },
+
+  async verifyEmail(token) {
+    const response = await API.post('/auth/email/verify', { token });
+    return response.data;
+  },
+
+  async resendVerificationEmail(email) {
+    const response = await API.post('/auth/email/resend', email ? { email } : {});
+    return response.data;
+  },
+
+  async createCompanyOnboarding(payload, idempotencyKey) {
+    const response = await API.post('/onboarding/company', payload, {
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+    return response.data;
+  },
 };
 
 export default authService;

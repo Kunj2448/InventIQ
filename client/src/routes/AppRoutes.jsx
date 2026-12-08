@@ -8,6 +8,10 @@ import { AccessStatePlaceholderPage } from '@/pages/auth/AccessStatePlaceholderP
 import { MfaSetupPage } from '@/pages/auth/MfaSetupPage';
 import { MfaVerifyPage } from '@/pages/auth/MfaVerifyPage';
 import { PlatformWorkspacePage } from '@/pages/platform/PlatformWorkspacePage';
+import { RegisterPage } from '@/pages/auth/RegisterPage';
+import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
+import { CompanyOnboardingPage } from '@/pages/onboarding/CompanyOnboardingPage';
+import { CompanyWorkspacePlaceholderPage } from '@/pages/company/CompanyWorkspacePlaceholderPage';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { RouteLoader } from '@/components/common/RouteLoader';
 
@@ -80,24 +84,28 @@ export function AppRoutes() {
             </Suspense>
           }
         />
-      </Route>
-
-      {/* Access-State & Account Routes (Phase 5 Foundation) */}
-      <Route
-        element={
-          <ProtectedRoute allowedAccessStates={[ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED]} />
-        }
-      >
         <Route
-          path="/verify-email"
+          path="/register"
           element={
-            <AccessStatePlaceholderPage
-              title="Email Verification Required"
-              description="Please verify your email address before accessing your InventIQ workspace."
-            />
+            <Suspense fallback={<RouteLoader />}>
+              <RegisterPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/register/company"
+          element={
+            <Suspense fallback={<RouteLoader />}>
+              <RegisterPage />
+            </Suspense>
           }
         />
       </Route>
+
+      {/* Public or Authenticated Email Verification Route */}
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+
+      {/* Access-State & Account Routes (Phase 5-7 Foundation) */}
 
       <Route
         element={
@@ -128,15 +136,7 @@ export function AppRoutes() {
           <ProtectedRoute allowedAccessStates={[ACCESS_STATES.COMPANY_ONBOARDING_REQUIRED]} />
         }
       >
-        <Route
-          path="/onboarding/company"
-          element={
-            <AccessStatePlaceholderPage
-              title="Company Onboarding Required"
-              description="Complete your company setup to launch your InventIQ business workspace."
-            />
-          }
-        />
+        <Route path="/onboarding/company" element={<CompanyOnboardingPage />} />
       </Route>
 
       <Route
@@ -214,7 +214,7 @@ export function AppRoutes() {
           />
         }
       >
-        <Route path="/workspace" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/workspace" element={<CompanyWorkspacePlaceholderPage />} />
         <Route element={<DashboardLayout />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />

@@ -81,13 +81,14 @@ function generateRecoveryCodes(count = 10) {
   const plaintextCodes = [];
   const hashedCodes = [];
 
+  // 26 Base32 chars = 130 bits (>= 128 bits) of cryptographic randomness per recovery code
   for (let i = 0; i < count; i++) {
-    const bytes = crypto.randomBytes(10);
+    const bytes = crypto.randomBytes(26);
     let chars = '';
-    for (let j = 0; j < 10; j++) {
+    for (let j = 0; j < 26; j++) {
       chars += RECOVERY_ALPHABET[bytes[j] % RECOVERY_ALPHABET.length];
     }
-    const formatted = `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 10)}`;
+    const formatted = `${chars.slice(0, 5)}-${chars.slice(5, 10)}-${chars.slice(10, 15)}-${chars.slice(15, 20)}-${chars.slice(20, 26)}`;
     plaintextCodes.push(formatted);
     hashedCodes.push(hashRecoveryCode(formatted));
   }

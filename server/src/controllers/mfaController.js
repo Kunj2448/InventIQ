@@ -118,6 +118,9 @@ const setupMfa = async (req, res, next) => {
     if (user.mfaEnabled) {
       return sendMfaError(res, 'MFA is already enrolled for this account.', 409, 'MFA_ALREADY_ENABLED');
     }
+    if (req.session?.challengeExpiresAt && new Date(req.session.challengeExpiresAt) <= new Date()) {
+      return sendMfaError(res, 'Enrollment session expired. Please sign in again.', 401, 'MFA_CHALLENGE_EXPIRED');
+    }
 
     const ttlSeconds = Math.max(60, Number(process.env.MFA_ENROLLMENT_TTL) || 600);
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
@@ -440,6 +443,14 @@ const regenerateRecoveryCodes = async (req, res, next) => {
   try {
     setNoStoreHeaders(res);
     const { currentPassword, code, confirm } = req.body || {};
+    if (req.session?.authenticationLevel === 'recovery_verified') {
+      return sendMfaError(
+        res,
+        'Recovery-authenticated sessions must verify with an authenticator app or re-enroll MFA before regenerating codes.',
+        403,
+        'FRESH_TOTP_REQUIRED'
+      );
+    }
     if (confirm !== true) {
       return sendMfaError(res, 'Explicit confirmation is required.', 400, 'CONFIRMATION_REQUIRED');
     }
@@ -500,6 +511,14 @@ const changeOwnerPassword = async (req, res, next) => {
   try {
     setNoStoreHeaders(res);
     const { currentPassword, newPassword, code } = req.body || {};
+    if (req.session?.authenticationLevel === 'recovery_verified') {
+      return sendMfaError(
+        res,
+        'Recovery-authenticated sessions cannot change the owner password without authenticator TOTP verification.',
+        403,
+        'FRESH_TOTP_REQUIRED'
+      );
+    }
 
     if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 16 || Buffer.byteLength(newPassword, 'utf8') > 72) {
       return sendMfaError(

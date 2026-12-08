@@ -130,6 +130,15 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    termsAcceptedAt: {
+      type: Date,
+      default: null,
+    },
+    termsVersion: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     lastLogin: {
       type: Date,
       default: null,

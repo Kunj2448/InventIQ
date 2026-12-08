@@ -18,6 +18,11 @@ const {
   changeOwnerPassword,
 } = require('../controllers/mfaController');
 const {
+  registerCompanyAdmin,
+  verifyEmail,
+  resendVerificationEmail,
+} = require('../controllers/onboardingController');
+const {
   protect,
   authorize,
   requireAuthentication,
@@ -26,6 +31,11 @@ const {
 } = require('../middleware/authMiddleware');
 const { validateBody } = require('../middleware/validateMiddleware');
 const { loginSchema, registerSchema } = require('../validators/authValidators');
+const {
+  companyAdminRegisterSchema,
+  emailVerifySchema,
+  emailResendSchema,
+} = require('../validators/onboardingValidators');
 
 const router = express.Router();
 
@@ -56,8 +66,46 @@ const mfaLimiter = rateLimit({
   },
 });
 
+const registrationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === 'test' && process.env.INVENTIQ_TEST_REG_RATELIMIT !== 'true',
+  message: {
+    success: false,
+    code: 'REGISTRATION_RATE_LIMITED',
+    message: 'Too many registration attempts. Please try again later.',
+    data: null,
+  },
+});
+
 router.get('/csrf', getCsrfToken);
 router.post('/register', protect, authorize('admin'), validateBody(registerSchema), register);
+router.post(
+  '/register/company-admin',
+  registrationLimiter,
+  validateBody(companyAdminRegisterSchema),
+  registerCompanyAdmin
+);
+router.post('/email/verify', authLimiter, validateBody(emailVerifySchema), verifyEmail);
+router.post(
+  '/email/resend',
+  registrationLimiter,
+  async (req, res, next) => {
+    // Attach optional authenticated user context if cookie/bearer exists, without failing for public resend
+    const hasCreds =
+      (req.headers.cookie && req.headers.cookie.includes('inventiq_access=')) ||
+      (req.headers.authorization && req.headers.authorization.startsWith('Bearer '));
+    if (!hasCreds) return next();
+    return requireAuthentication(req, res, (err) => {
+      if (err) return next();
+      return next();
+    });
+  },
+  validateBody(emailResendSchema),
+  resendVerificationEmail
+);
 router.post('/login', authLimiter, validateBody(loginSchema), login);
 router.post('/refresh', authLimiter, refresh);
 router.post('/logout', logout);

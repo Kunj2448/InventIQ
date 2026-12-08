@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Lock, Mail, ArrowRight, Eye, EyeOff, AlertCircle, Boxes } from 'lucide-react';
 import { useAuth, resolveDefaultRouteForAccessState } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
@@ -112,6 +112,12 @@ export function LoginPage() {
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Button>
         </form>
+        <div className="mt-4 pt-3 border-t border-border text-center text-xs text-muted-foreground">
+          New to InventIQ?{' '}
+          <Link to="/register" className="text-primary font-medium hover:underline">
+            Register your company
+          </Link>
+        </div>
       </CardContent>
     </Card>
   );

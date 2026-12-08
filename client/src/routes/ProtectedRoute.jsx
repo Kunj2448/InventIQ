@@ -26,7 +26,10 @@ export function ProtectedRoute({ allowedRoles, allowedAccessStates, requiredPerm
 
   if (allowedAccessStates && allowedAccessStates.length > 0 && accessState) {
     if (!allowedAccessStates.includes(accessState)) {
-      const redirectTo = resolveDefaultRouteForAccessState(accessState);
+      const redirectTo =
+        location.pathname === '/onboarding/company' && accessState === 'COMPANY_ADMIN_READY'
+          ? '/workspace'
+          : resolveDefaultRouteForAccessState(accessState);
       if (redirectTo !== location.pathname) {
         return <Navigate to={redirectTo} replace />;
       }

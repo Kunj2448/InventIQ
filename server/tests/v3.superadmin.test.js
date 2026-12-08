@@ -356,14 +356,36 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
     const statuses = [recA.status, recB.status].sort();
     expect(statuses).toEqual([200, 401]);
 
-    // Regenerate recovery codes invalidates old recoveryCodes[1]
+    // Recovery-verified session cannot regenerate codes without fresh TOTP verification
     const verifiedSessionToken = recA.status === 200 ? recA.body.data.token : recB.body.data.token;
-    const regenRes = await request(app)
+    const blockedRegen = await request(app)
       .post('/api/auth/mfa/recovery/regenerate')
       .set('Authorization', `Bearer ${verifiedSessionToken}`)
       .send({
         currentPassword: OWNER_PASS,
-        code: generateTotp(secretBase32),
+        code: generateTotp(secretBase32, -30),
+        confirm: true,
+      });
+    expect(blockedRegen.status).toBe(403);
+    expect(blockedRegen.body.code).toBe('FRESH_TOTP_REQUIRED');
+
+    // Fresh TOTP-verified session CAN regenerate recovery codes
+    const l3 = await request(app).post('/api/auth/login').send({ email: OWNER_EMAIL, password: OWNER_PASS });
+    const c3 = extractCookie(l3, 'inventiq_csrf');
+    const a3 = extractCookie(l3, 'inventiq_access');
+    const v3 = await request(app)
+      .post('/api/auth/mfa/verify')
+      .set('Cookie', [`inventiq_access=${a3}`, `inventiq_csrf=${c3}`])
+      .set('X-CSRF-Token', c3)
+      .send({ code: generateTotp(secretBase32) });
+    expect(v3.status).toBe(200);
+
+    const regenRes = await request(app)
+      .post('/api/auth/mfa/recovery/regenerate')
+      .set('Authorization', `Bearer ${v3.body.data.token}`)
+      .send({
+        currentPassword: OWNER_PASS,
+        code: generateTotp(secretBase32, 30),
         confirm: true,
       });
     expect(regenRes.status).toBe(200);
