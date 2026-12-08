@@ -54,8 +54,9 @@ function loadEnvConfig() {
     throw new Error(`Refusing to target production database "inventiq" when APP_ENV="${appEnv}".`);
   }
 
-  // Test environment may only use dedicated test databases (e.g. inventiq_test or inventiq_v3_test)
-  if (isTest && !/test/i.test(dbName)) {
+  // Test environment may only use dedicated test databases or explicit local migration rehearsal databases
+  const isMigrationRehearsalDb = /^inventiq_v3_migration_(source|target|restore)$/i.test(dbName);
+  if (isTest && !/test/i.test(dbName) && !isMigrationRehearsalDb) {
     throw new Error(`Test suite refuses to run against non-test database "${dbName}".`);
   }
 
