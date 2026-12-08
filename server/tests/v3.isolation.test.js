@@ -74,6 +74,7 @@ describe('InventIQ 3.0 Phase 2 Database & Environment Isolation Guards', () => {
     expect(() => loadEnvConfig()).toThrow(/non-test database/i);
 
     expect(() => resolveAppEnv('test', 'staging')).toThrow(/Conflicting environment/i);
+    expect(() => resolveAppEnv('production', 'test')).toThrow(/requires NODE_ENV="test"/i);
     expect(() => resolveAppEnv('development', 'production')).toThrow(/requires NODE_ENV="production"/i);
     expect(() => resolveAppEnv('development', 'unknown_env')).toThrow(/Invalid APP_ENV/i);
   });

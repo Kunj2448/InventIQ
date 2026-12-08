@@ -199,6 +199,7 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
   it('rejects insecure or invalid production environment configurations', () => {
     const saved = { ...process.env };
     try {
+      delete process.env.APP_ENV;
       process.env.NODE_ENV = 'production';
       process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/inventiq';
       process.env.JWT_SECRET = 'valid_strong_secret_at_least_32_chars_long';

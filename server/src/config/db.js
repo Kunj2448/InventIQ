@@ -38,6 +38,9 @@ function resolveAppEnv(nodeEnv = process.env.NODE_ENV || 'development', rawAppEn
   if (normalizedNodeEnv === 'test' && appEnv !== 'test') {
     throw new Error(`Conflicting environment: NODE_ENV="test" cannot be combined with APP_ENV="${appEnv}".`);
   }
+  if (appEnv === 'test' && normalizedNodeEnv !== 'test') {
+    throw new Error(`Conflicting environment: APP_ENV="test" requires NODE_ENV="test".`);
+  }
   if (appEnv === 'production' && normalizedNodeEnv !== 'production') {
     throw new Error(`Conflicting environment: APP_ENV="production" requires NODE_ENV="production".`);
   }
