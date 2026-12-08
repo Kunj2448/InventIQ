@@ -149,8 +149,10 @@ describe('InventIQ 3.0 Phase 3 Multi-Tenant Database Architecture & Data Integri
       })
     ).rejects.toMatchObject({ code: 11000 });
 
-    // Immutable platformRole cannot be escalated via update
-    await User.updateOne({ _id: owner._id }, { $set: { platformRole: 'user' } });
+    // Immutable platformRole cannot be modified via update
+    await expect(
+      User.updateOne({ _id: owner._id }, { $set: { platformRole: 'user' } })
+    ).rejects.toThrow(/immutable/i);
     const reloaded = await User.findById(owner._id).lean();
     expect(reloaded.platformRole).toBe('super_admin');
   });

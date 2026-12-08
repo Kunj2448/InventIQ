@@ -13,6 +13,7 @@ const notificationRoutes = require('./notificationRoutes');
 const activityLogRoutes = require('./activityLogRoutes');
 const inventoryRoutes = require('./inventoryRoutes');
 const dashboardRoutes = require('./dashboardRoutes');
+const platformRoutes = require('./platformRoutes');
 
 const router = express.Router();
 
@@ -49,5 +50,6 @@ router.use('/notifications', notificationRoutes);
 router.use('/activity-logs', activityLogRoutes);
 router.use('/inventory', inventoryRoutes);
 router.use('/dashboard', dashboardRoutes);
+router.use('/platform', platformRoutes);
 
 module.exports = router;

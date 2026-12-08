@@ -5,6 +5,9 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
 import { ACCESS_STATES } from '@/context/AuthContext';
 import { AccessStatePlaceholderPage } from '@/pages/auth/AccessStatePlaceholderPage';
+import { MfaSetupPage } from '@/pages/auth/MfaSetupPage';
+import { MfaVerifyPage } from '@/pages/auth/MfaVerifyPage';
+import { PlatformWorkspacePage } from '@/pages/platform/PlatformWorkspacePage';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { RouteLoader } from '@/components/common/RouteLoader';
 
@@ -103,15 +106,7 @@ export function AppRoutes() {
           />
         }
       >
-        <Route
-          path="/mfa/setup"
-          element={
-            <AccessStatePlaceholderPage
-              title="MFA Enrollment Required"
-              description="Platform administration requires TOTP multi-factor authentication setup."
-            />
-          }
-        />
+        <Route path="/mfa/setup" element={<MfaSetupPage />} />
       </Route>
 
       <Route
@@ -121,27 +116,11 @@ export function AppRoutes() {
           />
         }
       >
-        <Route
-          path="/mfa/verify"
-          element={
-            <AccessStatePlaceholderPage
-              title="MFA Verification Required"
-              description="Enter your TOTP verification code to access the platform console."
-            />
-          }
-        />
+        <Route path="/mfa/verify" element={<MfaVerifyPage />} />
       </Route>
 
       <Route element={<ProtectedRoute allowedAccessStates={[ACCESS_STATES.PLATFORM_READY]} />}>
-        <Route
-          path="/platform"
-          element={
-            <AccessStatePlaceholderPage
-              title="Super Admin Platform Console"
-              description="Platform administration workspace is authenticated and MFA-verified."
-            />
-          }
-        />
+        <Route path="/platform" element={<PlatformWorkspacePage />} />
       </Route>
 
       <Route

@@ -120,6 +120,23 @@ function loadEnvConfig() {
     trustProxyHops = rawHops;
   }
 
+  const rawMfaKey = (
+    process.env.MFA_ENCRYPTION_KEY ||
+    process.env.SUPER_ADMIN_TOTP_ENCRYPTION_KEY ||
+    ''
+  ).trim();
+  if (rawMfaKey) {
+    if (rawMfaKey === jwtSecret.trim()) {
+      throw new Error('MFA_ENCRYPTION_KEY must be independent from JWT_SECRET.');
+    }
+    const keyBuf = /^[0-9a-f]{64}$/i.test(rawMfaKey)
+      ? Buffer.from(rawMfaKey, 'hex')
+      : Buffer.from(rawMfaKey, 'base64');
+    if (keyBuf.length !== 32) {
+      throw new Error('MFA_ENCRYPTION_KEY must decode to 32 bytes (64 hex chars or 44 base64 chars).');
+    }
+  }
+
   return {
     nodeEnv,
     appEnv,
@@ -133,6 +150,9 @@ function loadEnvConfig() {
     uriDbName: extractDbNameFromUri(trimmedUri),
     jwtSecret: jwtSecret.trim(),
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
+    mfaIssuer: (process.env.MFA_ISSUER || 'InventIQ Platform').trim(),
+    mfaChallengeTtlSeconds: Math.max(60, Number(process.env.MFA_CHALLENGE_TTL) || 600),
+    mfaEnrollmentTtlSeconds: Math.max(60, Number(process.env.MFA_ENROLLMENT_TTL) || 600),
     allowedOrigins,
     trustProxyHops,
     allowDemoSeed: !isProduction && !isStaging && process.env.ALLOW_DEMO_SEED === 'true',

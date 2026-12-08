@@ -224,6 +224,7 @@ export function AuthProvider({ children }) {
       logoutAll,
       clearError,
       refreshUser: initAuth,
+      completeMfaAuth: applyAuthData,
     }),
     [
       user,
@@ -240,6 +241,7 @@ export function AuthProvider({ children }) {
       logoutAll,
       clearError,
       initAuth,
+      applyAuthData,
     ]
   );
 

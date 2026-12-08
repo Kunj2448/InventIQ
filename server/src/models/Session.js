@@ -32,6 +32,23 @@ const sessionSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    mfaVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+    authenticationLevel: {
+      type: String,
+      enum: ['standard', 'restricted_mfa', 'mfa_verified', 'recovery_verified'],
+      default: 'standard',
+    },
+    challengeExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    securityVersion: {
+      type: Number,
+      default: 1,
+    },
     tokenFamilyId: {
       type: String,
       default: null,

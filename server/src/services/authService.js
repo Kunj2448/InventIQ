@@ -238,6 +238,12 @@ async function authenticateCredentials({ email, password, ip = '', userAgent = '
     activeCompanyId: initialContext.companyId || null,
     activeMembershipId: initialContext.membershipId || null,
     platformRoleSnapshot: user.platformRole || 'user',
+    mfaVerified: false,
+    authenticationLevel: user.platformRole === 'super_admin' ? 'restricted_mfa' : 'standard',
+    challengeExpiresAt:
+      user.platformRole === 'super_admin'
+        ? new Date(nowMs + Math.max(60, Number(process.env.MFA_CHALLENGE_TTL) || 600) * 1000)
+        : null,
     tokenFamilyId,
     refreshTokenHash: hashToken(rawRefreshToken),
     expiresAt,

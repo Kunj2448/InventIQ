@@ -373,6 +373,20 @@ describe('InventIQ 3.0 Phase 5 Authentication, Account States & Role Architectur
       role: 'admin',
       mfaEnabled: false,
     });
+    const rNoMfa = await request(v3TestApp)
+      .post('/api/auth/login')
+      .send({ email: 'super.nomfa@inventiq-synth.test', password: 'ValidPass!2026' });
+    expect(rNoMfa.body.data.accessState).toBe(ACCESS_STATES.MFA_ENROLLMENT_REQUIRED);
+
+    const p1 = await request(v3TestApp)
+      .get('/api/v3-test/platform/ping')
+      .set('Authorization', `Bearer ${rNoMfa.body.data.token}`);
+    expect(p1.status).toBe(403);
+    expect(p1.body.code).toBe(ACCESS_STATES.MFA_ENROLLMENT_REQUIRED);
+
+    // Clean up first singleton super_admin before creating the MFA-enabled test owner
+    await User.deleteOne({ _id: superNoMfa._id });
+
     const superMfa = await createUserDirect({
       email: 'super.mfa@inventiq-synth.test',
       platformRole: 'super_admin',
@@ -380,22 +394,6 @@ describe('InventIQ 3.0 Phase 5 Authentication, Account States & Role Architectur
       role: 'admin',
       mfaEnabled: true,
     });
-    const ordinaryAdmin = await createUserDirect({
-      email: 'ordinary.admin@inventiq-synth.test',
-      platformRole: 'user',
-      accountType: 'company_admin',
-      role: 'admin',
-    });
-
-    const rNoMfa = await request(v3TestApp)
-      .post('/api/auth/login')
-      .send({ email: 'super.nomfa@inventiq-synth.test', password: 'ValidPass!2026' });
-    expect(rNoMfa.body.data.accessState).toBe(ACCESS_STATES.MFA_ENROLLMENT_REQUIRED);
-    const p1 = await request(v3TestApp)
-      .get('/api/v3-test/platform/ping')
-      .set('Authorization', `Bearer ${rNoMfa.body.data.token}`);
-    expect(p1.status).toBe(403);
-    expect(p1.body.code).toBe(ACCESS_STATES.MFA_ENROLLMENT_REQUIRED);
 
     const rMfa = await request(v3TestApp)
       .post('/api/auth/login')
@@ -423,7 +421,13 @@ describe('InventIQ 3.0 Phase 5 Authentication, Account States & Role Architectur
     expect(p3.status).toBe(200);
     expect(p3.body.accessState).toBe(ACCESS_STATES.PLATFORM_READY);
 
-    // Ordinary user & Company Admin denied platform API
+    const ordinaryAdmin = await createUserDirect({
+      email: 'ordinary.admin@inventiq-synth.test',
+      platformRole: 'user',
+      accountType: 'company_admin',
+      role: 'admin',
+    });
+
     const ordLogin = await request(v3TestApp)
       .post('/api/auth/login')
       .send({ email: 'ordinary.admin@inventiq-synth.test', password: 'ValidPass!2026' });

@@ -116,7 +116,7 @@ describe('InventIQ 3.0 Phase 5 Frontend AuthContext & Access-State Routing', () 
     });
     renderAppAt('/platform');
     await waitFor(() => {
-      expect(screen.getByText(/MFA Verification Required/i)).toBeTruthy();
+      expect(screen.getByText(/Two-Factor Verification/i)).toBeTruthy();
     });
   });
 

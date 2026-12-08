@@ -59,6 +59,58 @@ export const authService = {
     const response = await API.get('/auth/me');
     return response.data;
   },
+
+  async setupMfa() {
+    const response = await API.post('/auth/mfa/setup');
+    return response.data;
+  },
+
+  async confirmMfaSetup(code) {
+    const response = await API.post('/auth/mfa/setup/confirm', { code });
+    if (response.data?.data?.csrfToken) {
+      setInMemoryCsrfToken(response.data.data.csrfToken);
+    }
+    return response.data;
+  },
+
+  async verifyMfa(code) {
+    const response = await API.post('/auth/mfa/verify', { code });
+    if (response.data?.data?.csrfToken) {
+      setInMemoryCsrfToken(response.data.data.csrfToken);
+    }
+    return response.data;
+  },
+
+  async verifyRecoveryCode({ password, recoveryCode }) {
+    const response = await API.post('/auth/mfa/recovery', { password, recoveryCode });
+    if (response.data?.data?.csrfToken) {
+      setInMemoryCsrfToken(response.data.data.csrfToken);
+    }
+    return response.data;
+  },
+
+  async regenerateRecoveryCodes({ currentPassword, code, confirm }) {
+    const response = await API.post('/auth/mfa/recovery/regenerate', {
+      currentPassword,
+      code,
+      confirm,
+    });
+    return response.data;
+  },
+
+  async changeOwnerPassword({ currentPassword, newPassword, code }) {
+    const response = await API.post('/auth/mfa/change-password', {
+      currentPassword,
+      newPassword,
+      code,
+    });
+    return response.data;
+  },
+
+  async getPlatformSecurityStatus() {
+    const response = await API.get('/platform/security/status');
+    return response.data;
+  },
 };
 
 export default authService;

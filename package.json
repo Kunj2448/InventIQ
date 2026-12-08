@@ -21,6 +21,8 @@
     "audit:prod": "npm --prefix server audit --omit=dev && npm --prefix client audit --omit=dev",
     "db:init": "node server/src/scripts/initProductionDb.js",
     "db:seed:admin": "npm --prefix server run seed:admin",
+    "db:seed:super-admin": "node server/src/scripts/seedSuperAdmin.js",
+    "db:reset:super-admin-mfa": "node server/src/scripts/resetSuperAdminMfa.js",
     "db:rotate-passwords": "node server/src/scripts/rotatePasswords.js"
   },
   "devDependencies": {

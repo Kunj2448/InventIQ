@@ -96,10 +96,39 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+    mfaPendingSecretEncrypted: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    mfaPendingExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     mfaRecoveryCodeHashes: {
       type: [String],
       default: [],
       select: false,
+    },
+    mfaLastAcceptedStep: {
+      type: Number,
+      default: null,
+      select: false,
+    },
+    mfaFailedAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    mfaLockUntil: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    mfaResetAt: {
+      type: Date,
+      default: null,
     },
     lastLogin: {
       type: Date,
@@ -150,15 +179,44 @@ userSchema.methods.toJSON = function () {
   const user = this.toObject();
   delete user.password;
   delete user.mfaSecretEncrypted;
+  delete user.mfaPendingSecretEncrypted;
+  delete user.mfaPendingExpiresAt;
   delete user.mfaRecoveryCodeHashes;
+  delete user.mfaLastAcceptedStep;
+  delete user.mfaFailedAttempts;
+  delete user.mfaLockUntil;
   delete user.failedLoginAttempts;
   delete user.lockUntil;
   return user;
 };
 
+// Block platformRole escalation via update queries
+function blockPlatformRoleMutation() {
+  const update = this.getUpdate() || {};
+  const setFields = update.$set || {};
+  const unsetFields = update.$unset || {};
+  if (
+    Object.prototype.hasOwnProperty.call(update, 'platformRole') ||
+    Object.prototype.hasOwnProperty.call(setFields, 'platformRole') ||
+    Object.prototype.hasOwnProperty.call(unsetFields, 'platformRole')
+  ) {
+    throw new Error('platformRole is immutable and cannot be modified via update operations.');
+  }
+}
+userSchema.pre('updateOne', blockPlatformRoleMutation);
+userSchema.pre('updateMany', blockPlatformRoleMutation);
+userSchema.pre('findOneAndUpdate', blockPlatformRoleMutation);
+userSchema.pre('replaceOne', blockPlatformRoleMutation);
+userSchema.pre('findOneAndReplace', blockPlatformRoleMutation);
+
 userSchema.index({ role: 1, isActive: 1 });
 userSchema.index({ platformRole: 1, accountStatus: 1 });
 userSchema.index({ accountType: 1, accountStatus: 1 });
+// Enforce at most ONE designated Super Admin in the entire database
+userSchema.index(
+  { platformRole: 1 },
+  { unique: true, partialFilterExpression: { platformRole: 'super_admin' } }
+);
 
 const User = mongoose.models.User || mongoose.model('User', userSchema);
 module.exports = User;
