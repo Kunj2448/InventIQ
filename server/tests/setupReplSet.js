@@ -108,7 +108,7 @@ async function setup() {
   await waitForPort(directUri);
   await initiateReplicaSet(directUri);
 
-  process.env.MONGODB_TEST_URI = `mongodb://127.0.0.1:${TEST_REPLSET_PORT}/inventiq_test?replicaSet=${TEST_REPLSET_NAME}`;
+  process.env.MONGODB_TEST_URI = `mongodb://127.0.0.1:${TEST_REPLSET_PORT}/inventiq_v3_test?replicaSet=${TEST_REPLSET_NAME}`;
 
   return async function teardown() {
     if (mongodProc) {

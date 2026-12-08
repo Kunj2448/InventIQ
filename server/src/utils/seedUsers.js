@@ -1,12 +1,14 @@
 const User = require('../models/User');
+const { resolveAppEnv } = require('../config/db');
 
 /**
  * Opt-in development-only demo user seeder.
- * Disabled in production and never runs automatically on normal DB connection.
+ * Disabled in production/staging and never runs automatically on normal DB connection.
  */
 const seedUsers = async () => {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('Demo user seeding is disabled in production.');
+  const appEnv = resolveAppEnv(process.env.NODE_ENV, process.env.APP_ENV);
+  if (process.env.NODE_ENV === 'production' || appEnv === 'production' || appEnv === 'staging') {
+    throw new Error('Demo user seeding is disabled in production and staging.');
   }
 
   if (process.env.ALLOW_DEMO_SEED !== 'true') {

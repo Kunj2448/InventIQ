@@ -2,11 +2,25 @@ const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const path = require('path');
 
+const { resolveAppEnv, resolveEffectiveDbName } = require('./config/db');
+
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
-if (process.env.NODE_ENV === 'production') {
-  console.error('Refusing to run demo database seeder in production environment.');
+const appEnv = resolveAppEnv(process.env.NODE_ENV, process.env.APP_ENV);
+if (process.env.NODE_ENV === 'production' || appEnv === 'production' || appEnv === 'staging') {
+  console.error('Refusing to run demo database seeder in production or staging environment.');
   process.exit(1);
+}
+if (process.env.MONGODB_URI) {
+  const { dbName } = resolveEffectiveDbName({
+    uri: process.env.MONGODB_URI,
+    dbNameOverride: process.env.MONGODB_DB_NAME,
+    appEnv,
+  });
+  if (dbName === 'inventiq') {
+    console.error('Refusing to run demo database seeder against production "inventiq" database.');
+    process.exit(1);
+  }
 }
 
 const connectDB = require('./config/db');

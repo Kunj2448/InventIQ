@@ -1,3 +1,5 @@
+const { extractDbNameFromUri, resolveEffectiveDbName, resolveAppEnv } = require('./db');
+
 const INSECURE_SECRETS = new Set([
   'your_jwt_secret_key_here',
   'inventiq_super_secret_jwt_key_2026_secure',
@@ -7,28 +9,58 @@ const INSECURE_SECRETS = new Set([
 
 /**
  * Validate and return normalized environment configuration.
- * Fails fast if critical security or database configuration is missing/insecure.
+ * Fails fast if critical security or database isolation configuration is missing/insecure/conflicting.
  */
 function loadEnvConfig() {
   const nodeEnv = process.env.NODE_ENV || 'development';
+  const appEnv = resolveAppEnv(nodeEnv, process.env.APP_ENV);
   const isProduction = nodeEnv === 'production';
-  const isTest = nodeEnv === 'test';
+  const isLiveProduction = appEnv === 'production';
+  const isStaging = appEnv === 'staging';
+  const isTest = appEnv === 'test';
   const port = Number(process.env.PORT) || 5000;
 
   const mongoUri = isTest
-    ? process.env.MONGODB_TEST_URI || 'mongodb://127.0.0.1:27017/inventiq_test'
+    ? process.env.MONGODB_TEST_URI || 'mongodb://127.0.0.1:27018/inventiq_v3_test?replicaSet=rs0'
     : process.env.MONGODB_URI;
 
   if (!mongoUri || !mongoUri.trim()) {
     throw new Error('MONGODB_URI is required. Set it in your environment configuration.');
   }
 
-  if (isProduction && (mongoUri.includes('127.0.0.1') || mongoUri.includes('localhost'))) {
-    throw new Error('Production MONGODB_URI cannot point to localhost or 127.0.0.1.');
+  const trimmedUri = mongoUri.trim();
+
+  if ((isLiveProduction || isStaging) && (trimmedUri.includes('127.0.0.1') || trimmedUri.includes('localhost'))) {
+    throw new Error(`${appEnv} MONGODB_URI cannot point to localhost or 127.0.0.1.`);
   }
 
-  if (isTest && mongoUri.includes('mongodb+srv://')) {
+  if (isTest && trimmedUri.includes('mongodb+srv://')) {
     throw new Error('Test suite refuses to run against an Atlas mongodb+srv:// connection string.');
+  }
+
+  const { dbName } = resolveEffectiveDbName({
+    uri: trimmedUri,
+    dbNameOverride: process.env.MONGODB_DB_NAME,
+    appEnv,
+  });
+
+  // Prevent production database user credentials from being used in non-production environments
+  if (!isLiveProduction && /:\/\/inventiq_app:/i.test(trimmedUri)) {
+    throw new Error(`Refusing to use production database user "inventiq_app" in "${appEnv}" environment.`);
+  }
+
+  // Strictly block targeting production 'inventiq' database outside production
+  if (!isLiveProduction && dbName === 'inventiq') {
+    throw new Error(`Refusing to target production database "inventiq" when APP_ENV="${appEnv}".`);
+  }
+
+  // Test environment may only use dedicated test databases (e.g. inventiq_test or inventiq_v3_test)
+  if (isTest && !/test/i.test(dbName)) {
+    throw new Error(`Test suite refuses to run against non-test database "${dbName}".`);
+  }
+
+  if (isStaging && dbName !== 'inventiq_v3_staging') {
+    throw new Error(`Staging environment must target "inventiq_v3_staging" (received "${dbName}").`);
   }
 
   const jwtSecret = process.env.JWT_SECRET;
@@ -74,8 +106,8 @@ function loadEnvConfig() {
     throw new Error('Wildcard (*) origins are not permitted in production.');
   }
 
-  if (isProduction && process.env.ALLOW_DEMO_SEED === 'true') {
-    throw new Error('ALLOW_DEMO_SEED cannot be enabled in production.');
+  if ((isProduction || isStaging) && process.env.ALLOW_DEMO_SEED === 'true') {
+    throw new Error('ALLOW_DEMO_SEED cannot be enabled in production or staging.');
   }
 
   let trustProxyHops = false;
@@ -89,15 +121,20 @@ function loadEnvConfig() {
 
   return {
     nodeEnv,
+    appEnv,
     isProduction,
+    isLiveProduction,
+    isStaging,
     isTest,
     port,
-    mongoUri: mongoUri.trim(),
+    mongoUri: trimmedUri,
+    mongoDbName: dbName,
+    uriDbName: extractDbNameFromUri(trimmedUri),
     jwtSecret: jwtSecret.trim(),
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
     allowedOrigins,
     trustProxyHops,
-    allowDemoSeed: !isProduction && process.env.ALLOW_DEMO_SEED === 'true',
+    allowDemoSeed: !isProduction && !isStaging && process.env.ALLOW_DEMO_SEED === 'true',
   };
 }
 

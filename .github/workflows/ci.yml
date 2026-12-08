@@ -2,9 +2,9 @@ name: InventIQ CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/inventiq-3.0-saas]
   pull_request:
-    branches: [main]
+    branches: [main, feat/inventiq-3.0-saas]
 
 jobs:
   verify:
@@ -47,7 +47,8 @@ jobs:
       - name: Run backend integration & security tests
         env:
           NODE_ENV: test
-          MONGODB_TEST_URI: mongodb://127.0.0.1:27018/inventiq_test?replicaSet=rs0
+          APP_ENV: test
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27018/inventiq_v3_test?replicaSet=rs0
           JWT_SECRET: ci_only_test_jwt_secret_minimum_32_characters
           CLIENT_URL: https://app.inventiq.test
         run: npm --prefix server test
