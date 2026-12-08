@@ -6,6 +6,8 @@ describe('Environment Configuration Validation', () => {
 
   beforeEach(() => {
     process.env = { ...originalEnv };
+    delete process.env.APP_ENV;
+    delete process.env.MONGODB_DB_NAME;
   });
 
   afterEach(() => {
