@@ -53,10 +53,15 @@ const purchaseItemSchema = new mongoose.Schema(
  */
 const purchaseSchema = new mongoose.Schema(
   {
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      required: [true, 'companyId is required'],
+      immutable: true,
+    },
     invoiceNumber: {
       type: String,
       required: [true, 'Invoice number is required'],
-      unique: true,
       uppercase: true,
       trim: true,
     },
@@ -174,8 +179,9 @@ const purchaseSchema = new mongoose.Schema(
   }
 );
 
-purchaseSchema.index({ status: 1, purchaseDate: -1 });
-purchaseSchema.index({ supplier: 1, status: 1, purchaseDate: -1 });
+purchaseSchema.index({ companyId: 1, invoiceNumber: 1 }, { unique: true });
+purchaseSchema.index({ companyId: 1, status: 1, purchaseDate: -1 });
+purchaseSchema.index({ companyId: 1, supplier: 1, status: 1, purchaseDate: -1 });
 
 const Purchase = mongoose.models.Purchase || mongoose.model('Purchase', purchaseSchema);
 module.exports = Purchase;

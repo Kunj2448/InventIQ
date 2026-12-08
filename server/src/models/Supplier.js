@@ -7,6 +7,12 @@ const mongoose = require('mongoose');
  */
 const supplierSchema = new mongoose.Schema(
   {
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      required: [true, 'companyId is required'],
+      immutable: true,
+    },
     supplierName: {
       type: String,
       required: [true, 'Supplier name is required'],
@@ -80,8 +86,15 @@ const supplierSchema = new mongoose.Schema(
   }
 );
 
-supplierSchema.index({ email: 1 });
-supplierSchema.index({ isActive: 1, supplierName: 1 });
+supplierSchema.index({ companyId: 1, email: 1 });
+supplierSchema.index({ companyId: 1, isActive: 1, supplierName: 1 });
+supplierSchema.index(
+  { companyId: 1, gstNumber: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { gstNumber: { $type: 'string', $gt: '' } },
+  }
+);
 
 const Supplier = mongoose.models.Supplier || mongoose.model('Supplier', supplierSchema);
 module.exports = Supplier;

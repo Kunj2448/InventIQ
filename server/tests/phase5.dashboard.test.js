@@ -55,7 +55,10 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
       Setting.deleteMany({}),
     ]);
 
-    await Setting.create({ businessName: 'Phase 5 Store', timeZone: 'Asia/Kolkata', currency: 'INR' });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    await Setting.create({ companyId: testCompanyId, businessName: 'Phase 5 Store', timeZone: 'Asia/Kolkata', currency: 'INR' });
 
     adminUser = await User.create({
       fullName: 'P5 Admin',
@@ -76,8 +79,9 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
       createdBy: adminUser._id,
     });
 
-    category = await Category.create({ categoryName: 'Adapters', isActive: true });
+    category = await Category.create({ companyId: testCompanyId, categoryName: 'Adapters', isActive: true });
     supplier = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'VoltCorp',
       contactPerson: 'Sam',
       email: 'sam@voltcorp.com',
@@ -121,6 +125,7 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
 
   it('matches Report totals exactly, excludes cancelled transactions, and includes archived stock in valuation', async () => {
     const prodActive = await Product.create({
+      companyId: category.companyId,
       productName: '20W Adapter',
       sku: 'SKU-20W',
       category: category._id,
@@ -134,6 +139,7 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
     });
 
     await Product.create({
+      companyId: category.companyId,
       productName: 'Archived Stock Item',
       sku: 'SKU-ARCH-STK',
       category: category._id,
@@ -198,6 +204,7 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
 
   it('enforces strict Staff financial exclusion and handles missing historical cost transparently', async () => {
     const prod = await Product.create({
+      companyId: category.companyId,
       productName: 'USB Hub',
       sku: 'SKU-HUB',
       category: category._id,
@@ -209,6 +216,7 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
     });
 
     await ActivityLog.create({
+      companyId: category.companyId,
       user: adminUser._id,
       action: 'SETTINGS_UPDATED',
       module: 'settings',
@@ -217,6 +225,7 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
 
     // Legacy sale with unavailable cost
     await Sale.create({
+      companyId: category.companyId,
       invoiceNumber: 'INV-P5-LEGACY',
       soldBy: staffUser._id,
       items: [
@@ -259,6 +268,7 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
 
   it('calculates partial payment collected vs outstanding amounts accurately', async () => {
     const prod = await Product.create({
+      companyId: category.companyId,
       productName: 'Smartwatch Band',
       sku: 'SKU-BAND-1',
       category: category._id,
@@ -318,6 +328,8 @@ describe('InventIQ Phase 5: Real Dashboard Analytics & Consistency', () => {
     const Notification = require('../src/models/Notification');
     await Notification.deleteMany({});
     const docs = Array.from({ length: 11 }).map((_, idx) => ({
+      companyId: category.companyId,
+      scope: 'company',
       title: `Alert ${idx + 1}`,
       message: `Low stock alert ${idx + 1}`,
       type: 'warning',

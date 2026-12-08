@@ -57,7 +57,10 @@ describe('InventIQ Phase 4: API Optimization, Validation, RBAC Visibility & Expl
       Setting.deleteMany({}),
     ]);
 
-    await Setting.create({ businessName: 'Phase 4 Store', timeZone: 'Asia/Kolkata' });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    await Setting.create({ companyId: testCompanyId, businessName: 'Phase 4 Store', timeZone: 'Asia/Kolkata' });
 
     adminUser = await User.create({
       fullName: 'P4 Admin',
@@ -78,8 +81,9 @@ describe('InventIQ Phase 4: API Optimization, Validation, RBAC Visibility & Expl
       createdBy: adminUser._id,
     });
 
-    category = await Category.create({ categoryName: 'Audio', isActive: true });
+    category = await Category.create({ companyId: testCompanyId, categoryName: 'Audio', isActive: true });
     supplier = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'SoundWave Ltd',
       contactPerson: 'Alice',
       email: 'alice@soundwave.com',
@@ -153,6 +157,7 @@ describe('InventIQ Phase 4: API Optimization, Validation, RBAC Visibility & Expl
 
   it('preserves historical cost snapshots during sale corrections', async () => {
     const prod = await Product.create({
+      companyId: category.companyId,
       productName: 'Power Bank 10K',
       sku: 'SKU-PB-10K',
       category: category._id,
@@ -192,8 +197,9 @@ describe('InventIQ Phase 4: API Optimization, Validation, RBAC Visibility & Expl
     expect(emptyCats.status).toBe(200);
     expect(emptyCats.body.data.categories).toHaveLength(0);
 
-    const cat = await Category.create({ categoryName: 'Cables', isActive: true });
+    const cat = await Category.create({ companyId: supplier.companyId, categoryName: 'Cables', isActive: true });
     const prod = await Product.create({
+      companyId: supplier.companyId,
       productName: 'Type-C Cable',
       sku: 'SKU-CABLE-1',
       category: cat._id,
@@ -205,6 +211,7 @@ describe('InventIQ Phase 4: API Optimization, Validation, RBAC Visibility & Expl
 
     // Create 12 purchases & 12 sales (>10)
     const poDocs = Array.from({ length: 12 }, (_, i) => ({
+      companyId: supplier.companyId,
       invoiceNumber: `PO-LIFE-${i}`,
       supplier: supplier._id,
       purchasedBy: adminUser._id,
@@ -215,6 +222,7 @@ describe('InventIQ Phase 4: API Optimization, Validation, RBAC Visibility & Expl
     await Purchase.insertMany(poDocs);
 
     const saleDocs = Array.from({ length: 12 }, (_, i) => ({
+      companyId: supplier.companyId,
       invoiceNumber: `INV-LIFE-${i}`,
       soldBy: staffUser._id,
       items: [{ product: prod._id, quantity: 1, sellingPrice: 250, costPrice: 100, subtotal: 250 }],
@@ -246,6 +254,7 @@ describe('InventIQ Phase 4: API Optimization, Validation, RBAC Visibility & Expl
 
   it('enforces Dashboard role visibility, Notification scoping, Settings validation, and explain() index usage', async () => {
     const prod = await Product.create({
+      companyId: category.companyId,
       productName: 'Screen Guard',
       sku: 'SKU-SG-01',
       category: category._id,
@@ -273,6 +282,8 @@ describe('InventIQ Phase 4: API Optimization, Validation, RBAC Visibility & Expl
 
     // Notifications: Staff cannot read or mark Admin-module notification
     const adminNotif = await Notification.create({
+      companyId: category.companyId,
+      scope: 'company',
       title: 'Security Policy Changed',
       message: 'Admin updated settings',
       module: 'settings',

@@ -11,9 +11,23 @@ const idempotencyRecordSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      default: null,
+      immutable: true,
+    },
+    scopeKey: {
+      type: String,
+      required: true,
+      default: 'global',
+      trim: true,
+      maxlength: 80,
+      immutable: true,
+    },
     scope: {
       type: String,
-      enum: ['sale_create', 'purchase_create'],
+      enum: ['sale_create', 'purchase_create', 'company_create', 'connection_request'],
       required: true,
     },
     key: {
@@ -49,7 +63,16 @@ const idempotencyRecordSchema = new mongoose.Schema(
   }
 );
 
-idempotencyRecordSchema.index({ user: 1, scope: 1, key: 1 }, { unique: true });
+idempotencyRecordSchema.pre('validate', function deriveScopeKey() {
+  if (this.companyId) {
+    this.scopeKey = `company:${String(this.companyId)}`;
+  } else if (!this.scopeKey) {
+    this.scopeKey = 'global';
+  }
+});
+
+idempotencyRecordSchema.index({ scopeKey: 1, user: 1, scope: 1, key: 1 }, { unique: true });
+idempotencyRecordSchema.index({ companyId: 1, expiresAt: 1 });
 idempotencyRecordSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const IdempotencyRecord =

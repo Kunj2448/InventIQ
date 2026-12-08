@@ -7,10 +7,15 @@ const mongoose = require('mongoose');
  */
 const categorySchema = new mongoose.Schema(
   {
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      required: [true, 'companyId is required'],
+      immutable: true,
+    },
     categoryName: {
       type: String,
       required: [true, 'Category name is required'],
-      unique: true,
       trim: true,
       minlength: [2, 'Category name must be at least 2 characters long'],
       maxlength: [50, 'Category name cannot exceed 50 characters'],
@@ -31,7 +36,8 @@ const categorySchema = new mongoose.Schema(
   }
 );
 
-categorySchema.index({ isActive: 1, categoryName: 1 });
+categorySchema.index({ companyId: 1, categoryName: 1 }, { unique: true });
+categorySchema.index({ companyId: 1, isActive: 1, categoryName: 1 });
 
-const Category = mongoose.model('Category', categorySchema);
+const Category = mongoose.models.Category || mongoose.model('Category', categorySchema);
 module.exports = Category;

@@ -4,6 +4,7 @@ const Product = require('../models/Product');
 const AppError = require('../utils/appError');
 const { runInTransaction } = require('../utils/transaction');
 const { calculateSaleFinancials, roundMoney } = require('../utils/money');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 const {
   validateQuantityForUnit,
   adjustProductStock,
@@ -149,11 +150,14 @@ async function createSaleTransaction({
           ]
         : [];
 
+    const companyId =
+      payload.companyId || (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }));
     const invoiceNumber = generateSaleInvoiceNumber();
 
     const [sale] = await Sale.create(
       [
         {
+          companyId,
           invoiceNumber,
           soldBy: actor._id,
           saleDate: payload.saleDate || new Date(),

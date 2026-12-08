@@ -7,6 +7,13 @@ const mongoose = require('mongoose');
  */
 const settingSchema = new mongoose.Schema(
   {
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      required: [true, 'companyId is required'],
+      unique: true,
+      immutable: true,
+    },
     // Business Profile
     businessName: {
       type: String,

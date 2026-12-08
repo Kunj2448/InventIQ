@@ -4,16 +4,18 @@ const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 const { buildSort } = require('../utils/queryHelpers');
 const { roundMoney } = require('../utils/money');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 
 // Seed default categories if collection is empty
 const seedDefaultCategories = async () => {
   const count = await Category.countDocuments();
   if (count === 0) {
+    const companyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
     await Category.insertMany([
-      { categoryName: 'Electronics & Devices', description: 'Gadgets, hardware, and electronic accessories', isActive: true },
-      { categoryName: 'Office & Stationery', description: 'Desk supplies, notebooks, pens, and paper items', isActive: true },
-      { categoryName: 'Beverages & Snacks', description: 'Packaged foods, soft drinks, coffee, and snacks', isActive: true },
-      { categoryName: 'Home & Kitchen', description: 'Appliances, cookware, and household utility items', isActive: true },
+      { companyId, categoryName: 'Electronics & Devices', description: 'Gadgets, hardware, and electronic accessories', isActive: true },
+      { companyId, categoryName: 'Office & Stationery', description: 'Desk supplies, notebooks, pens, and paper items', isActive: true },
+      { companyId, categoryName: 'Beverages & Snacks', description: 'Packaged foods, soft drinks, coffee, and snacks', isActive: true },
+      { companyId, categoryName: 'Home & Kitchen', description: 'Appliances, cookware, and household utility items', isActive: true },
     ]);
   }
 };
@@ -42,7 +44,9 @@ const createCategory = async (req, res, next) => {
       return sendError(res, `Category with name '${trimmedName}' already exists`, 400);
     }
 
+    const companyId = req.companyId || (await resolveLegacyCompanyId({ allowAutoTestCompany: true }));
     const category = await Category.create({
+      companyId,
       categoryName: trimmedName,
       description: description ? description.trim() : '',
       isActive: isActive !== undefined ? Boolean(isActive) : true,

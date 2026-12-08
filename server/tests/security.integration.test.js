@@ -12,6 +12,7 @@ process.env.CLIENT_URL = 'https://app.inventiq.test';
 const { loadEnvConfig } = require('../src/config/env');
 const { connectDB, disconnectDB } = require('../src/config/db');
 const { createApp } = require('../src/app');
+const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
 
 const User = require('../src/models/User');
 const Category = require('../src/models/Category');
@@ -34,6 +35,7 @@ let testSupplier;
 let testProduct;
 let staffSale;
 let otherStaffSale;
+let testCompanyId;
 
 describe('InventIQ Security, Auth, RBAC & Lifecycle Integration Tests', () => {
   beforeAll(async () => {
@@ -60,7 +62,10 @@ describe('InventIQ Security, Auth, RBAC & Lifecycle Integration Tests', () => {
       Notification.deleteMany({}),
     ]);
 
+    testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
     await Setting.create({
+      companyId: testCompanyId,
       businessName: 'InventIQ Test Store',
       minPasswordLength: 8,
       maxLoginAttempts: 3,
@@ -107,11 +112,13 @@ describe('InventIQ Security, Auth, RBAC & Lifecycle Integration Tests', () => {
     });
 
     testCategory = await Category.create({
+      companyId: testCompanyId,
       categoryName: 'Mobile Accessories',
       isActive: true,
     });
 
     testSupplier = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'Test Tech Supply',
       contactPerson: 'Jane Doe',
       email: 'supply@testtech.info',
@@ -121,6 +128,7 @@ describe('InventIQ Security, Auth, RBAC & Lifecycle Integration Tests', () => {
     });
 
     testProduct = await Product.create({
+      companyId: testCompanyId,
       productName: 'USB-C Fast Charger',
       sku: 'SKU-TEST-001',
       category: testCategory._id,
@@ -133,6 +141,7 @@ describe('InventIQ Security, Auth, RBAC & Lifecycle Integration Tests', () => {
     });
 
     staffSale = await Sale.create({
+      companyId: testCompanyId,
       invoiceNumber: 'INV-TEST-001',
       soldBy: staffUser._id,
       items: [
@@ -149,6 +158,7 @@ describe('InventIQ Security, Auth, RBAC & Lifecycle Integration Tests', () => {
     });
 
     otherStaffSale = await Sale.create({
+      companyId: testCompanyId,
       invoiceNumber: 'INV-TEST-002',
       soldBy: otherStaffUser._id,
       items: [

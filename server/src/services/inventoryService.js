@@ -5,6 +5,7 @@ const ActivityLog = require('../models/ActivityLog');
 const AppError = require('../utils/appError');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 const { isValidObjectId, parseDateRangeFilter } = require('../utils/queryHelpers');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 
 const DISCRETE_UNITS = new Set(['pcs', 'box', 'pack', 'unit']);
 
@@ -101,6 +102,7 @@ async function adjustProductStock({
   await InventoryLog.create(
     [
       {
+        companyId: updatedProduct.companyId,
         product: updatedProduct._id,
         productNameSnapshot: updatedProduct.productName,
         skuSnapshot: updatedProduct.sku,
@@ -136,6 +138,7 @@ async function syncLowStockNotification({ product, performedBy, session }) {
   if (product.stockQuantity > product.minimumStock) {
     await Notification.updateMany(
       {
+        companyId: product.companyId,
         module: 'products',
         isRead: false,
         title: { $in: [`Out of Stock: ${product.productName}`, `Low Stock Alert: ${product.productName}`] },
@@ -155,6 +158,7 @@ async function syncLowStockNotification({ product, performedBy, session }) {
     : `${product.productName} (${product.sku}) is low on stock (${product.stockQuantity} / min ${product.minimumStock} ${product.unit}).`;
 
   const existingUnread = await Notification.findOne({
+    companyId: product.companyId,
     module: 'products',
     isRead: false,
     title: { $in: [`Out of Stock: ${product.productName}`, `Low Stock Alert: ${product.productName}`] },
@@ -174,6 +178,8 @@ async function syncLowStockNotification({ product, performedBy, session }) {
   await Notification.create(
     [
       {
+        companyId: product.companyId,
+        scope: 'company',
         title,
         message,
         type: isOut ? 'error' : 'warning',
@@ -189,10 +195,13 @@ async function syncLowStockNotification({ product, performedBy, session }) {
 /**
  * Record an ActivityLog entry inside a transaction session.
  */
-async function recordActivity({ userId, action, module, description, ipAddress = '', session }) {
+async function recordActivity({ userId, companyId = null, action, module, description, ipAddress = '', session }) {
+  const resolvedCompanyId =
+    companyId || (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }).catch(() => null));
   await ActivityLog.create(
     [
       {
+        companyId: resolvedCompanyId,
         user: userId,
         action,
         module,

@@ -62,7 +62,11 @@ describe('InventIQ 2.0 Phase 12 Security, Session, CSRF, Concurrency & Date Boun
       ActivityLog.deleteMany({}),
     ]);
 
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
     await Setting.create({
+      companyId: testCompanyId,
       businessName: 'InventIQ Security Store',
       minPasswordLength: 8,
       maxLoginAttempts: 3,
@@ -383,14 +387,19 @@ describe('InventIQ 2.0 Phase 12 Security, Session, CSRF, Concurrency & Date Boun
     const adminToken = aLogin.body.data.token;
     const staffToken = sLogin.body.data.token;
 
-    const cat = await Category.create({ categoryName: 'Parts' });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    const cat = await Category.create({ companyId: testCompanyId, categoryName: 'Parts' });
     const sup = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'PartsCo',
       phone: '9999990012',
       email: 'parts@co.test',
       address: '10 Industrial Rd',
     });
     const prod = await Product.create({
+      companyId: testCompanyId,
       productName: 'Active Part',
       sku: 'ACT-12',
       category: cat._id,
@@ -401,6 +410,7 @@ describe('InventIQ 2.0 Phase 12 Security, Session, CSRF, Concurrency & Date Boun
       minimumStock: 2,
     });
     const archivedProd = await Product.create({
+      companyId: testCompanyId,
       productName: 'Secret Archived Part',
       sku: 'ARC-12',
       category: cat._id,
@@ -422,6 +432,7 @@ describe('InventIQ 2.0 Phase 12 Security, Session, CSRF, Concurrency & Date Boun
 
     // Legacy partial purchase blocked on direct API call
     const legacyPur = await Purchase.create({
+      companyId: testCompanyId,
       invoiceNumber: 'PUR-LEG-12',
       supplier: sup._id,
       purchasedBy: admin._id,
@@ -478,14 +489,19 @@ describe('InventIQ 2.0 Phase 12 Security, Session, CSRF, Concurrency & Date Boun
     const loginRes = await request(app).post('/api/auth/login').send({ email: 'dadmin@inventiq.test', password: 'Password@123' });
     const adminToken = loginRes.body.data.token;
 
-    const cat = await Category.create({ categoryName: 'Cables' });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    const cat = await Category.create({ companyId: testCompanyId, categoryName: 'Cables' });
     const sup = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'CableCo',
       phone: '9999990021',
       email: 'cable@co.test',
       address: '12 Main Rd',
     });
     const prod = await Product.create({
+      companyId: testCompanyId,
       productName: 'HDMI 2.1',
       sku: 'HDMI-21',
       category: cat._id,
@@ -498,6 +514,7 @@ describe('InventIQ 2.0 Phase 12 Security, Session, CSRF, Concurrency & Date Boun
 
     // Yesterday 23:59:59 IST = 2026-12-04T18:29:59.000Z
     await Sale.create({
+      companyId: testCompanyId,
       invoiceNumber: 'INV-YEST-1',
       soldBy: admin._id,
       items: [{ product: prod._id, productNameSnapshot: 'HDMI 2.1', skuSnapshot: 'HDMI-21', unitSnapshot: 'pcs', quantity: 1, sellingPrice: 500, costPrice: 300, subtotal: 500, cogs: 300, grossProfit: 200, costStatus: 'verified' }],
@@ -514,6 +531,7 @@ describe('InventIQ 2.0 Phase 12 Security, Session, CSRF, Concurrency & Date Boun
 
     // Today 00:00:00 IST = 2026-12-04T18:30:00.000Z
     await Sale.create({
+      companyId: testCompanyId,
       invoiceNumber: 'INV-TODAY-1',
       soldBy: admin._id,
       items: [{ product: prod._id, productNameSnapshot: 'HDMI 2.1', skuSnapshot: 'HDMI-21', unitSnapshot: 'pcs', quantity: 2, sellingPrice: 500, costPrice: 300, subtotal: 1000, cogs: 600, grossProfit: 400, costStatus: 'verified' }],

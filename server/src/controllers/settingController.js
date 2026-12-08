@@ -2,12 +2,14 @@ const Setting = require('../models/Setting');
 const User = require('../models/User');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { getSecurityPolicies } = require('../utils/securityPolicy');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 
 // Helper to retrieve or initialize singleton settings document
 const getSingletonSettings = async () => {
   let settings = await Setting.findOne();
   if (!settings) {
-    settings = await Setting.create({});
+    const companyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+    settings = await Setting.create({ companyId });
   }
   return settings;
 };

@@ -73,8 +73,12 @@ describe('InventIQ Phase 10: POS, Sales & Purchase Management APIs', () => {
       createdBy: adminUser._id,
     });
 
-    cat = await Category.create({ categoryName: 'Power Banks', isActive: true });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    cat = await Category.create({ companyId: testCompanyId, categoryName: 'Power Banks', isActive: true });
     sup = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'Gujarat Wholesale',
       contactPerson: 'Ketan',
       phone: '+91 98240 22334',
@@ -84,6 +88,7 @@ describe('InventIQ Phase 10: POS, Sales & Purchase Management APIs', () => {
     });
 
     prod = await Product.create({
+      companyId: testCompanyId,
       productName: 'Mi 20000mAh Power Bank',
       sku: 'MI-PB-20K',
       barcode: '8901112223334',
@@ -183,6 +188,7 @@ describe('InventIQ Phase 10: POS, Sales & Purchase Management APIs', () => {
 
   it('supports purchase discount/tax, payment tracking, archived product blocking, and stock-safe cancellation', async () => {
     const archivedProd = await Product.create({
+      companyId: cat.companyId,
       productName: 'Archived Item',
       sku: 'ARC-01',
       category: cat._id,

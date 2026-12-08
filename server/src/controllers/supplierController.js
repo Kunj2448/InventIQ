@@ -5,13 +5,16 @@ const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 const { buildSort } = require('../utils/queryHelpers');
 const { roundMoney } = require('../utils/money');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 
 // Seed default suppliers if collection is empty
 const seedDefaultSuppliers = async () => {
   const count = await Supplier.countDocuments();
   if (count === 0) {
+    const companyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
     await Supplier.insertMany([
       {
+        companyId,
         supplierName: 'TechSource Wholesale Corp',
         contactPerson: 'David Miller',
         phone: '+1 800-555-0122',
@@ -25,6 +28,7 @@ const seedDefaultSuppliers = async () => {
         isActive: true,
       },
       {
+        companyId,
         supplierName: 'Global Paper & Stationers',
         contactPerson: 'Sarah Jenkins',
         phone: '+1 800-555-0144',
@@ -38,6 +42,7 @@ const seedDefaultSuppliers = async () => {
         isActive: true,
       },
       {
+        companyId,
         supplierName: 'Apex Trade Distributors',
         contactPerson: 'Robert Chen',
         phone: '+1 800-555-0188',
@@ -109,7 +114,9 @@ const createSupplier = async (req, res, next) => {
       );
     }
 
+    const companyId = req.companyId || (await resolveLegacyCompanyId({ allowAutoTestCompany: true }));
     const supplier = await Supplier.create({
+      companyId,
       supplierName: trimmedName,
       contactPerson: contactPerson ? contactPerson.trim() : '',
       phone: trimmedPhone,

@@ -16,6 +16,7 @@ const {
   recordActivity,
 } = require('../services/inventoryService');
 const { roundMoney } = require('../utils/money');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 
 const ALLOWED_UNITS = new Set(['pcs', 'kg', 'g', 'ltr', 'ml', 'box', 'pack', 'unit', 'meter', 'other']);
 
@@ -193,9 +194,12 @@ const createProduct = async (req, res, next) => {
     const resolvedStatus = resolvedActive ? 'active' : 'archived';
 
     const createdId = await runInTransaction(async (session) => {
+      const companyId =
+        req.companyId || (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }));
       const [newProduct] = await Product.create(
         [
           {
+            companyId,
             productName: productName.trim(),
             sku: sku.toUpperCase().trim(),
             barcode: barcode ? barcode.trim() : undefined,
@@ -219,6 +223,7 @@ const createProduct = async (req, res, next) => {
         await InventoryLog.create(
           [
             {
+              companyId,
               product: newProduct._id,
               productNameSnapshot: newProduct.productName,
               skuSnapshot: newProduct.sku,

@@ -65,6 +65,42 @@ const userSchema = new mongoose.Schema(
       default: true,
       index: true,
     },
+    // --- InventIQ 3.0 Global Identity Fields ---
+    platformRole: {
+      type: String,
+      enum: ['super_admin', 'user'],
+      default: 'user',
+      immutable: true,
+    },
+    accountType: {
+      type: String,
+      enum: ['company_admin', 'staff', null],
+      default: null,
+    },
+    emailVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+    accountStatus: {
+      type: String,
+      enum: ['active', 'suspended'],
+      default: 'active',
+      index: true,
+    },
+    mfaEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    mfaSecretEncrypted: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    mfaRecoveryCodeHashes: {
+      type: [String],
+      default: [],
+      select: false,
+    },
     lastLogin: {
       type: Date,
       default: null,
@@ -113,10 +149,16 @@ userSchema.methods.comparePassword = async function (candidatePassword) {
 userSchema.methods.toJSON = function () {
   const user = this.toObject();
   delete user.password;
+  delete user.mfaSecretEncrypted;
+  delete user.mfaRecoveryCodeHashes;
+  delete user.failedLoginAttempts;
+  delete user.lockUntil;
   return user;
 };
 
 userSchema.index({ role: 1, isActive: 1 });
+userSchema.index({ platformRole: 1, accountStatus: 1 });
+userSchema.index({ accountType: 1, accountStatus: 1 });
 
 const User = mongoose.models.User || mongoose.model('User', userSchema);
 module.exports = User;

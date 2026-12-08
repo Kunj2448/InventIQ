@@ -22,6 +22,12 @@ const MOVEMENT_TYPES = [
  */
 const inventoryLogSchema = new mongoose.Schema(
   {
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      required: [true, 'companyId is required'],
+      immutable: true,
+    },
     product: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Product',
@@ -95,12 +101,17 @@ const inventoryLogSchema = new mongoose.Schema(
   }
 );
 
-inventoryLogSchema.index({ product: 1, createdAt: -1 });
-inventoryLogSchema.index({ type: 1, createdAt: -1 });
-inventoryLogSchema.index({ createdAt: -1 });
-inventoryLogSchema.index({ operationId: 1, product: 1, type: 1 }, { unique: true });
+inventoryLogSchema.index({ companyId: 1, product: 1, createdAt: -1 });
+inventoryLogSchema.index({ companyId: 1, type: 1, createdAt: -1 });
+inventoryLogSchema.index({ companyId: 1, createdAt: -1 });
+inventoryLogSchema.index({ companyId: 1, operationId: 1, product: 1, type: 1 }, { unique: true });
 
 // Enforce append-only immutability on InventoryLog
+inventoryLogSchema.pre('save', function rejectNonNewSave() {
+  if (!this.isNew) {
+    throw new Error('InventoryLog entries are append-only and cannot be modified.');
+  }
+});
 const rejectMutation = function () {
   throw new Error('InventoryLog entries are append-only and cannot be modified or deleted.');
 };
@@ -108,7 +119,15 @@ inventoryLogSchema.pre('updateOne', rejectMutation);
 inventoryLogSchema.pre('updateMany', rejectMutation);
 inventoryLogSchema.pre('findOneAndUpdate', rejectMutation);
 inventoryLogSchema.pre('deleteOne', rejectMutation);
+inventoryLogSchema.pre('deleteMany', function rejectOrAllowTestReset() {
+  if (process.env.NODE_ENV === 'test' && Object.keys(this.getFilter() || {}).length === 0) {
+    return;
+  }
+  throw new Error('InventoryLog entries are append-only and cannot be modified or deleted.');
+});
 inventoryLogSchema.pre('findOneAndDelete', rejectMutation);
+inventoryLogSchema.pre('replaceOne', rejectMutation);
+inventoryLogSchema.pre('findOneAndReplace', rejectMutation);
 
 const InventoryLog = mongoose.models.InventoryLog || mongoose.model('InventoryLog', inventoryLogSchema);
 module.exports = InventoryLog;

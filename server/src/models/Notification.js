@@ -6,6 +6,29 @@ const mongoose = require('mongoose');
  */
 const notificationSchema = new mongoose.Schema(
   {
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      default: null,
+      immutable: true,
+    },
+    scope: {
+      type: String,
+      enum: ['account', 'membership', 'company'],
+      default: 'company',
+      immutable: true,
+    },
+    recipientUserId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      immutable: true,
+    },
+    readByUserIds: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: 'User',
+      default: [],
+    },
     title: {
       type: String,
       required: [true, 'Notification title is required'],
@@ -30,7 +53,19 @@ const notificationSchema = new mongoose.Schema(
     },
     module: {
       type: String,
-      enum: ['products', 'categories', 'suppliers', 'purchases', 'sales', 'staff', 'settings', 'auth'],
+      enum: [
+        'products',
+        'categories',
+        'suppliers',
+        'purchases',
+        'sales',
+        'staff',
+        'settings',
+        'auth',
+        'connection',
+        'company',
+        'platform',
+      ],
       default: 'products',
       lowercase: true,
     },
@@ -50,8 +85,18 @@ const notificationSchema = new mongoose.Schema(
   }
 );
 
-notificationSchema.index({ isRead: 1, module: 1, createdAt: -1 });
-notificationSchema.index({ module: 1, createdAt: -1 });
+notificationSchema.pre('validate', function validateNotificationScope() {
+  if ((this.scope === 'company' || this.scope === 'membership') && !this.companyId) {
+    throw new Error('companyId is required for company-scoped or membership-scoped notifications.');
+  }
+  if (this.scope === 'account' && !this.recipientUserId) {
+    throw new Error('recipientUserId is required for account-scoped notifications.');
+  }
+});
+
+notificationSchema.index({ companyId: 1, isRead: 1, module: 1, createdAt: -1 });
+notificationSchema.index({ companyId: 1, module: 1, createdAt: -1 });
+notificationSchema.index({ recipientUserId: 1, isRead: 1, createdAt: -1 });
 
 const Notification = mongoose.models.Notification || mongoose.model('Notification', notificationSchema);
 module.exports = Notification;

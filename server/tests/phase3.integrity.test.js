@@ -60,7 +60,10 @@ describe('InventIQ Phase 3: Transactions, Inventory Ledger & Financial Integrity
       Setting.deleteMany({}),
     ]);
 
-    await Setting.create({ businessName: 'Phase 3 Test Store', minPasswordLength: 8 });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    await Setting.create({ companyId: testCompanyId, businessName: 'Phase 3 Test Store', minPasswordLength: 8 });
 
     adminUser = await User.create({
       fullName: 'Phase3 Admin',
@@ -81,8 +84,9 @@ describe('InventIQ Phase 3: Transactions, Inventory Ledger & Financial Integrity
       createdBy: adminUser._id,
     });
 
-    category = await Category.create({ categoryName: 'Chargers', isActive: true });
+    category = await Category.create({ companyId: testCompanyId, categoryName: 'Chargers', isActive: true });
     supplier = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'Apex Distributors',
       contactPerson: 'Bob',
       email: 'bob@apexdist.com',
@@ -92,6 +96,7 @@ describe('InventIQ Phase 3: Transactions, Inventory Ledger & Financial Integrity
     });
 
     productA = await Product.create({
+      companyId: testCompanyId,
       productName: 'GaN 65W Charger',
       sku: 'SKU-GAN-65',
       category: category._id,
@@ -106,6 +111,7 @@ describe('InventIQ Phase 3: Transactions, Inventory Ledger & Financial Integrity
     });
 
     archivedProduct = await Product.create({
+      companyId: testCompanyId,
       productName: 'Legacy MicroUSB Cable',
       sku: 'SKU-OLD-USB',
       category: category._id,
@@ -385,6 +391,7 @@ describe('InventIQ Phase 3: Transactions, Inventory Ledger & Financial Integrity
 
       // Legacy sale with unavailable cost
       await Sale.create({
+        companyId: productA.companyId,
         invoiceNumber: 'INV-LEGACY-01',
         soldBy: staffUser._id,
         items: [
@@ -414,6 +421,7 @@ describe('InventIQ Phase 3: Transactions, Inventory Ledger & Financial Integrity
 
       // CSV formula escaping
       await Product.create({
+        companyId: productA.companyId,
         productName: '=HYPERLINK("http://evil","Click")',
         sku: 'SKU-CSV-TEST',
         category: category._id,

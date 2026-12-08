@@ -12,6 +12,27 @@ const sessionSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    activeCompanyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      default: null,
+      index: true,
+    },
+    activeMembershipId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Membership',
+      default: null,
+    },
+    platformRoleSnapshot: {
+      type: String,
+      enum: ['super_admin', 'user'],
+      default: 'user',
+    },
+    tokenFamilyId: {
+      type: String,
+      default: null,
+      index: true,
+    },
     refreshTokenHash: {
       type: String,
       required: true,
@@ -66,6 +87,7 @@ const sessionSchema = new mongoose.Schema(
 // MongoDB TTL index automatically purges expired sessions
 sessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 sessionSchema.index({ user: 1, revokedAt: 1 });
+sessionSchema.index({ activeCompanyId: 1, revokedAt: 1 });
 
 const Session = mongoose.models.Session || mongoose.model('Session', sessionSchema);
 module.exports = Session;

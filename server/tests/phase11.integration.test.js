@@ -109,8 +109,12 @@ describe('InventIQ 2.0 Phase 11 Integration & Regression Tests', () => {
     });
     staffToken = loginStaff.body.data.token;
 
-    cat = await Category.create({ categoryName: 'Audio', isActive: true });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    cat = await Category.create({ companyId: testCompanyId, categoryName: 'Audio', isActive: true });
     sup = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'SoundCorp India',
       contactPerson: 'Vikram Patel',
       phone: '9876543210',
@@ -269,6 +273,7 @@ describe('InventIQ 2.0 Phase 11 Integration & Regression Tests', () => {
 
   it('enforces strict purchase payment validation and partial -> paid completion', async () => {
     const prod = await Product.create({
+      companyId: cat.companyId,
       productName: 'USB-C Hub',
       sku: 'HUB-11',
       category: cat._id,
@@ -341,6 +346,7 @@ describe('InventIQ 2.0 Phase 11 Integration & Regression Tests', () => {
 
   it('prevents staff RBAC nested leaks in low-stock notifications endpoint', async () => {
     await Product.create({
+      companyId: cat.companyId,
       productName: 'Low Stock Cable',
       sku: 'CBL-11',
       category: cat._id,

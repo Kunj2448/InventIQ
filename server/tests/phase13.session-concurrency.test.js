@@ -48,7 +48,11 @@ describe('InventIQ 2.0 Phase 13 Session Concurrency & Lifecycle Tests', () => {
       Setting.deleteMany({}),
     ]);
 
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
     await Setting.create({
+      companyId: testCompanyId,
       businessName: 'InventIQ Phase 13 Store',
       minPasswordLength: 8,
       maxLoginAttempts: 5,

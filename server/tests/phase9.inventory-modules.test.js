@@ -70,9 +70,13 @@ describe('InventIQ Phase 9: Products, Categories & Suppliers APIs', () => {
       createdBy: adminUser._id,
     });
 
-    catA = await Category.create({ categoryName: 'Chargers', isActive: true });
-    catB = await Category.create({ categoryName: 'Earbuds', isActive: true });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    catA = await Category.create({ companyId: testCompanyId, categoryName: 'Chargers', isActive: true });
+    catB = await Category.create({ companyId: testCompanyId, categoryName: 'Earbuds', isActive: true });
     supA = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'Surat Tech Distributors',
       contactPerson: 'Rajesh',
       phone: '+91 98250 11223',
@@ -95,6 +99,7 @@ describe('InventIQ Phase 9: Products, Categories & Suppliers APIs', () => {
   it('supports combined search + archived status, range filters, complete summary, and Staff field exclusion', async () => {
     await Product.create([
       {
+        companyId: catA.companyId,
         productName: 'Samsung 25W Charger',
         sku: 'SAM-25W',
         barcode: '8901234567890',
@@ -109,6 +114,7 @@ describe('InventIQ Phase 9: Products, Categories & Suppliers APIs', () => {
         isActive: true,
       },
       {
+        companyId: catB.companyId,
         productName: 'Boat Airdopes Legacy',
         sku: 'BOAT-LEG',
         category: catB._id,
@@ -149,6 +155,7 @@ describe('InventIQ Phase 9: Products, Categories & Suppliers APIs', () => {
 
   it('handles archive with stock guard, restore, bulk partial failures, and Staff blocking', async () => {
     const p1 = await Product.create({
+      companyId: catA.companyId,
       productName: 'In-Stock Cable',
       sku: 'CBL-01',
       category: catA._id,
@@ -159,6 +166,7 @@ describe('InventIQ Phase 9: Products, Categories & Suppliers APIs', () => {
       minimumStock: 2,
     });
     const p2 = await Product.create({
+      companyId: catA.companyId,
       productName: 'Zero-Stock Adapter',
       sku: 'ADP-00',
       category: catA._id,
@@ -206,6 +214,7 @@ describe('InventIQ Phase 9: Products, Categories & Suppliers APIs', () => {
 
   it('prevents CSV formula injection and hides purchasePrice from Staff CSV exports', async () => {
     await Product.create({
+      companyId: catA.companyId,
       productName: '=CMD("calc")',
       sku: 'CSV-01',
       category: catA._id,
@@ -234,6 +243,7 @@ describe('InventIQ Phase 9: Products, Categories & Suppliers APIs', () => {
 
   it('returns category health/pagination and supplier lifetime totals across >10 purchases', async () => {
     const prod = await Product.create({
+      companyId: catA.companyId,
       productName: 'Anker Cable',
       sku: 'ANK-01',
       category: catA._id,
@@ -261,6 +271,7 @@ describe('InventIQ Phase 9: Products, Categories & Suppliers APIs', () => {
 
     // Create 12 purchases for supA
     const purchases = Array.from({ length: 12 }).map((_, i) => ({
+      companyId: catA.companyId,
       invoiceNumber: `PUR-P9-${i + 1}`,
       supplier: supA._id,
       purchasedBy: adminUser._id,

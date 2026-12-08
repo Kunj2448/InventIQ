@@ -12,6 +12,12 @@ const finiteNonNegative = {
  */
 const productSchema = new mongoose.Schema(
   {
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      required: [true, 'companyId is required'],
+      immutable: true,
+    },
     productName: {
       type: String,
       required: [true, 'Product name is required'],
@@ -23,15 +29,13 @@ const productSchema = new mongoose.Schema(
     sku: {
       type: String,
       required: [true, 'SKU is required'],
-      unique: true,
       uppercase: true,
       trim: true,
     },
     barcode: {
       type: String,
-      unique: true,
-      sparse: true,
       trim: true,
+      default: '',
     },
     category: {
       type: mongoose.Schema.Types.ObjectId,
@@ -128,12 +132,21 @@ productSchema.pre('save', function () {
   }
 });
 
+// Company-scoped unique SKU and partial unique barcode indexes
+productSchema.index({ companyId: 1, sku: 1 }, { unique: true });
+productSchema.index(
+  { companyId: 1, barcode: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { barcode: { $type: 'string', $gt: '' } },
+  }
+);
 // Compound text index for efficient catalog search
-productSchema.index({ productName: 'text', description: 'text', sku: 'text' });
+productSchema.index({ companyId: 1, productName: 'text', description: 'text', sku: 'text' });
 // Compound indexes for filtered catalog tabs & sorting
-productSchema.index({ status: 1, category: 1, stockQuantity: 1 });
-productSchema.index({ isActive: 1, status: 1, stockQuantity: 1 });
-productSchema.index({ updatedAt: -1 });
+productSchema.index({ companyId: 1, status: 1, category: 1, stockQuantity: 1 });
+productSchema.index({ companyId: 1, isActive: 1, status: 1, stockQuantity: 1 });
+productSchema.index({ companyId: 1, updatedAt: -1 });
 
 const Product = mongoose.models.Product || mongoose.model('Product', productSchema);
 module.exports = Product;

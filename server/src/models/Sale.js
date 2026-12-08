@@ -72,10 +72,15 @@ const saleItemSchema = new mongoose.Schema(
  */
 const saleSchema = new mongoose.Schema(
   {
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      required: [true, 'companyId is required'],
+      immutable: true,
+    },
     invoiceNumber: {
       type: String,
       required: [true, 'Invoice number is required'],
-      unique: true,
       uppercase: true,
       trim: true,
     },
@@ -222,9 +227,10 @@ const saleSchema = new mongoose.Schema(
   }
 );
 
-saleSchema.index({ status: 1, saleDate: -1 });
-saleSchema.index({ soldBy: 1, saleDate: -1 });
-saleSchema.index({ soldBy: 1, status: 1, saleDate: -1 });
+saleSchema.index({ companyId: 1, invoiceNumber: 1 }, { unique: true });
+saleSchema.index({ companyId: 1, status: 1, saleDate: -1 });
+saleSchema.index({ companyId: 1, soldBy: 1, saleDate: -1 });
+saleSchema.index({ companyId: 1, soldBy: 1, status: 1, saleDate: -1 });
 
 const Sale = mongoose.models.Sale || mongoose.model('Sale', saleSchema);
 module.exports = Sale;

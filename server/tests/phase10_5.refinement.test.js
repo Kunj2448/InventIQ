@@ -78,14 +78,19 @@ describe('InventIQ 2.0 Phase 10.5 Refinement & Financial Regression Tests', () =
       .send({ email: 'staff.refinement@inventiq.test', password: 'Password123!' });
     staffToken = staffLogin.body.data.token;
 
-    cat = await Category.create({ categoryName: 'Accessories' });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    cat = await Category.create({ companyId: testCompanyId, categoryName: 'Accessories' });
     sup = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'Apex Vendor',
       phone: '9999999999',
       email: 'vendor@apex.test',
       address: '123 Industrial Estate, Ahmedabad',
     });
     prod = await Product.create({
+      companyId: testCompanyId,
       productName: '=CMD|Calc!A0',
       sku: 'SKU-SAFE-1',
       category: cat._id,
@@ -103,6 +108,7 @@ describe('InventIQ 2.0 Phase 10.5 Refinement & Financial Regression Tests', () =
   it('tracks unverifiedPartialAmount separately from verifiedPaidAmount and verifiedOutstandingAmount', async () => {
     await Purchase.create([
       {
+        companyId: cat.companyId,
         invoiceNumber: 'PO-PAID-1',
         supplier: sup._id,
         purchasedBy: adminUser._id,
@@ -113,6 +119,7 @@ describe('InventIQ 2.0 Phase 10.5 Refinement & Financial Regression Tests', () =
         status: 'completed',
       },
       {
+        companyId: cat.companyId,
         invoiceNumber: 'PO-LEGACY-PARTIAL',
         supplier: sup._id,
         purchasedBy: adminUser._id,
@@ -180,6 +187,8 @@ describe('InventIQ 2.0 Phase 10.5 Refinement & Financial Regression Tests', () =
 
   it('auto-resolves unread low-stock notification when purchase restocks above minimumStock', async () => {
     await Notification.create({
+      companyId: cat.companyId,
+      scope: 'company',
       title: `Low Stock Alert: ${prod.productName}`,
       message: 'Low stock',
       type: 'warning',

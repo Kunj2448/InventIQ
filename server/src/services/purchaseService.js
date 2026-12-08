@@ -5,6 +5,7 @@ const Supplier = require('../models/Supplier');
 const AppError = require('../utils/appError');
 const { runInTransaction } = require('../utils/transaction');
 const { roundMoney, multiplyMoney, sumMoney } = require('../utils/money');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 const {
   validateQuantityForUnit,
   adjustProductStock,
@@ -136,11 +137,14 @@ async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
           ]
         : [];
 
+    const companyId =
+      payload.companyId || (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }));
     const invoiceNumber = generatePurchaseInvoiceNumber();
 
     const [purchase] = await Purchase.create(
       [
         {
+          companyId,
           invoiceNumber,
           supplierInvoiceNumber: payload.supplierInvoiceNumber || '',
           supplier: payload.supplier,

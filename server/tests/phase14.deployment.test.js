@@ -68,8 +68,12 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
       .send({ email: 'p14admin@inventiq.test', password: 'Password@123' });
     adminToken = loginRes.body.data.token;
 
-    cat = await Category.create({ categoryName: 'P14 Cat', isActive: true });
+    const { resolveLegacyCompanyId } = require('../src/utils/legacyTenantBridge');
+    const testCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+
+    cat = await Category.create({ companyId: testCompanyId, categoryName: 'P14 Cat', isActive: true });
     sup = await Supplier.create({
+      companyId: testCompanyId,
       supplierName: 'P14 Sup',
       phone: '9999970002',
       email: 'p14sup@inventiq.test',
@@ -77,6 +81,7 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
       isActive: true,
     });
     prod = await Product.create({
+      companyId: testCompanyId,
       productName: 'P14 Widget',
       sku: 'P14-WID-1',
       category: cat._id,
@@ -91,6 +96,7 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
   it('paginates report endpoints while preserving complete filtered financial summaries', async () => {
     // Seed 5 sales (total 1000) and 4 purchases (total 400)
     const saleDocs = Array.from({ length: 5 }, (_, i) => ({
+      companyId: prod.companyId,
       invoiceNumber: `INV-P14-${i + 1}`,
       soldBy: adminUser._id,
       items: [{ product: prod._id, productNameSnapshot: 'P14 Widget', skuSnapshot: 'P14-WID-1', unitSnapshot: 'pcs', quantity: 1, sellingPrice: 200, costPrice: 100, subtotal: 200, cogs: 100, grossProfit: 100, costStatus: 'verified' }],
@@ -107,6 +113,7 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
     await Sale.insertMany(saleDocs);
 
     const purDocs = Array.from({ length: 4 }, (_, i) => ({
+      companyId: prod.companyId,
       invoiceNumber: `PUR-P14-${i + 1}`,
       supplier: sup._id,
       purchasedBy: adminUser._id,
@@ -229,6 +236,7 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
     });
 
     const sale = await Sale.create({
+      companyId: prod.companyId,
       invoiceNumber: 'INV-ROT-001',
       customerName: 'Walk-in',
       soldBy: legacyStaff._id,
