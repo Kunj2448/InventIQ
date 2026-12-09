@@ -211,13 +211,12 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(user),
       isAdmin:
         accessState === ACCESS_STATES.COMPANY_ADMIN_READY ||
-        (!accessState && user?.role === 'admin') ||
-        (workspace?.companyRole === 'company_admin') ||
-        user?.role === 'admin',
+        workspace?.companyRole === 'company_admin' ||
+        (!workspace && !user?.accountType && user?.platformRole !== 'super_admin' && user?.role === 'admin'),
       isStaff:
         accessState === ACCESS_STATES.STAFF_READY ||
         workspace?.companyRole === 'staff' ||
-        user?.role === 'staff',
+        (!workspace && !user?.accountType && user?.platformRole !== 'super_admin' && user?.role === 'staff'),
       isSuperAdmin: user?.platformRole === 'super_admin' && accessState === ACCESS_STATES.PLATFORM_READY,
       hasPermission,
       loading: authLoading,

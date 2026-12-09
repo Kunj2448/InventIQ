@@ -27,7 +27,7 @@ function hashPayload(payload) {
 /**
  * Execute an operation idempotently when an Idempotency-Key is supplied.
  */
-async function executeIdempotent({ userId, scope, idempotencyKey, payload, workFn }) {
+async function executeIdempotent({ userId, companyId = null, scope, idempotencyKey, payload, workFn }) {
   if (!idempotencyKey || !String(idempotencyKey).trim()) {
     const data = await workFn();
     return { replayed: false, statusCode: 201, data };
@@ -35,10 +35,14 @@ async function executeIdempotent({ userId, scope, idempotencyKey, payload, workF
 
   const key = String(idempotencyKey).trim().slice(0, 128);
   const requestHash = hashPayload(payload);
+  const scopeKey = companyId ? String(companyId) : userId ? `user:${String(userId)}` : 'global';
+  const lookupQuery = { user: userId, companyId: companyId || null, scopeKey, scope, key };
 
   try {
     await IdempotencyRecord.create({
       user: userId,
+      companyId: companyId || null,
+      scopeKey,
       scope,
       key,
       requestHash,
@@ -46,7 +50,7 @@ async function executeIdempotent({ userId, scope, idempotencyKey, payload, workF
     });
   } catch (err) {
     if (err.code === 11000) {
-      const existing = await IdempotencyRecord.findOne({ user: userId, scope, key }).lean();
+      const existing = await IdempotencyRecord.findOne(lookupQuery).lean();
       if (!existing) {
         throw new AppError('Duplicate request conflict. Please retry.', 409);
       }
@@ -70,10 +74,10 @@ async function executeIdempotent({ userId, scope, idempotencyKey, payload, workF
 
   try {
     const data = await workFn();
-    return { replayed: false, statusCode: 201, data, recordKey: { user: userId, scope, key } };
+    return { replayed: false, statusCode: 201, data, recordKey: lookupQuery };
   } catch (err) {
     // Allow safe retry with the same key if the operation failed cleanly
-    await IdempotencyRecord.deleteOne({ user: userId, scope, key }).catch(() => {});
+    await IdempotencyRecord.deleteOne(lookupQuery).catch(() => {});
     throw err;
   }
 }

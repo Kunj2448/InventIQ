@@ -1,12 +1,12 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth, resolveDefaultRouteForAccessState } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext';
 import { formatAccessStateLabel, formatRoleLabel } from '@/utils/accessLabels';
 import { ShieldAlert, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 export function ProtectedRoute({ allowedRoles, allowedAccessStates, requiredPermission }) {
-  const { user, accessState, workspace, permissions, loading, isAuthenticated } = useAuth();
+  const { user, accessState, workspace, defaultRoute, hasPermission, loading, isAuthenticated } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -25,12 +25,12 @@ export function ProtectedRoute({ allowedRoles, allowedAccessStates, requiredPerm
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (allowedAccessStates && allowedAccessStates.length > 0 && accessState) {
-    if (!allowedAccessStates.includes(accessState)) {
+  if (allowedAccessStates && allowedAccessStates.length > 0) {
+    if (!accessState || !allowedAccessStates.includes(accessState)) {
       const redirectTo =
         location.pathname === '/onboarding/company' && accessState === 'COMPANY_ADMIN_READY'
           ? '/workspace'
-          : resolveDefaultRouteForAccessState(accessState);
+          : defaultRoute || '/dashboard';
       if (redirectTo !== location.pathname) {
         return <Navigate to={redirectTo} replace />;
       }
@@ -49,11 +49,20 @@ export function ProtectedRoute({ allowedRoles, allowedAccessStates, requiredPerm
   }
 
   const effectiveRole =
-    workspace?.companyRole === 'company_admin'
-      ? 'admin'
-      : workspace?.companyRole || user?.role;
+    user?.platformRole === 'super_admin'
+      ? 'super_admin'
+      : workspace?.companyRole === 'company_admin'
+        ? 'admin'
+        : workspace?.companyRole || (!workspace && !user?.accountType ? user?.role : 'staff');
 
-  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(effectiveRole) && !allowedRoles.includes(user?.role)) {
+  const hasAllowedRole =
+    allowedRoles &&
+    allowedRoles.length > 0 &&
+    (allowedRoles.includes(effectiveRole) ||
+      (workspace?.companyRole && allowedRoles.includes(workspace.companyRole)));
+
+  if (allowedRoles && allowedRoles.length > 0 && !hasAllowedRole) {
+    const fallbackRoute = defaultRoute || '/dashboard';
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">
         <div className="h-12 w-12 rounded-[8px] bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] text-destructive flex items-center justify-center mb-4">
@@ -63,14 +72,15 @@ export function ProtectedRoute({ allowedRoles, allowedAccessStates, requiredPerm
         <p className="text-xs sm:text-sm text-muted-foreground max-w-md mb-5 leading-relaxed">
           Your account role (<span className="font-semibold text-foreground">{formatRoleLabel(effectiveRole)}</span>) does not have permission to access this module. Contact your Administrator if you believe this is an error.
         </p>
-        <Button type="button" onClick={() => navigate('/dashboard', { replace: true })}>
-          Return to Dashboard
+        <Button type="button" onClick={() => navigate(fallbackRoute, { replace: true })}>
+          Return to Workspace
         </Button>
       </div>
     );
   }
 
-  if (requiredPermission && Array.isArray(permissions) && !permissions.includes(requiredPermission)) {
+  if (requiredPermission && !hasPermission(requiredPermission)) {
+    const fallbackRoute = defaultRoute || '/dashboard';
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">
         <div className="h-12 w-12 rounded-[8px] bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] text-destructive flex items-center justify-center mb-4">
@@ -80,8 +90,8 @@ export function ProtectedRoute({ allowedRoles, allowedAccessStates, requiredPerm
         <p className="text-xs sm:text-sm text-muted-foreground max-w-md mb-5 leading-relaxed">
           Missing required permission (<span className="font-mono">{requiredPermission}</span>).
         </p>
-        <Button type="button" onClick={() => navigate('/dashboard', { replace: true })}>
-          Return to Dashboard
+        <Button type="button" onClick={() => navigate(fallbackRoute, { replace: true })}>
+          Return to Workspace
         </Button>
       </div>
     );

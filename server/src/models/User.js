@@ -211,6 +211,8 @@ userSchema.methods.toJSON = function () {
   delete user.mfaSecretEncrypted;
   delete user.mfaPendingSecretEncrypted;
   delete user.mfaPendingExpiresAt;
+  delete user.mfaEnrollmentTokenHash;
+  delete user.mfaEnrollmentTokenExpiresAt;
   delete user.mfaRecoveryCodeHashes;
   delete user.mfaLastAcceptedStep;
   delete user.mfaFailedAttempts;

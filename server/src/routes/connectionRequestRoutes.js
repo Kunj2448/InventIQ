@@ -18,7 +18,7 @@ const {
   requireCompanyAdmin,
   requireAccessState,
 } = require('../middleware/authMiddleware');
-const { validateBody, validateQuery } = require('../middleware/validateMiddleware');
+const { validateBody, validateQuery, validateObjectIdParam } = require('../middleware/validateMiddleware');
 const {
   submitConnectionRequestSchema,
   rejectConnectionRequestSchema,
@@ -29,7 +29,7 @@ const { ACCESS_STATES } = require('../utils/accessStates');
 
 const requestSubmitLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: process.env.NODE_ENV === 'production' ? 15 : 100,
+  max: () => (process.env.NODE_ENV === 'production' || process.env.INVENTIQ_TEST_REQ_RATELIMIT === 'true' ? 15 : 100),
   standardHeaders: true,
   legacyHeaders: false,
   skip: () => process.env.NODE_ENV === 'test' && process.env.INVENTIQ_TEST_REQ_RATELIMIT !== 'true',
@@ -65,6 +65,7 @@ staffRequestRouter.get(
 );
 staffRequestRouter.get(
   '/requests/:requestId',
+  validateObjectIdParam('requestId'),
   requireAccessState(
     ACCESS_STATES.COMPANY_CONNECTION_REQUIRED,
     ACCESS_STATES.CONNECTION_PENDING,
@@ -74,6 +75,7 @@ staffRequestRouter.get(
 );
 staffRequestRouter.post(
   '/requests/:requestId/cancel',
+  validateObjectIdParam('requestId'),
   requireAccessState(
     ACCESS_STATES.COMPANY_CONNECTION_REQUIRED,
     ACCESS_STATES.CONNECTION_PENDING
@@ -84,14 +86,16 @@ staffRequestRouter.post(
 const companyRequestRouter = express.Router();
 companyRequestRouter.use(requireTenantContext, requireCompanyAdmin);
 companyRequestRouter.get('/', validateQuery(listCompanyRequestsQuerySchema), listCompanyRequests);
-companyRequestRouter.get('/:requestId', getCompanyRequest);
+companyRequestRouter.get('/:requestId', validateObjectIdParam('requestId'), getCompanyRequest);
 companyRequestRouter.post(
   '/:requestId/approve',
+  validateObjectIdParam('requestId'),
   validateBody(approveConnectionRequestSchema),
   approveCompanyRequest
 );
 companyRequestRouter.post(
   '/:requestId/reject',
+  validateObjectIdParam('requestId'),
   validateBody(rejectConnectionRequestSchema),
   rejectCompanyRequest
 );

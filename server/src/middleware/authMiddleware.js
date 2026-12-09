@@ -54,16 +54,27 @@ const requireAuthentication = async (req, res, next) => {
     }
 
     let session = null;
+    if (!decoded.sid) {
+      const isV3Strict =
+        process.env.NODE_ENV !== 'test' ||
+        process.env.INVENTIQ_RUNTIME_ARCHITECTURE === 'v3' ||
+        process.env.INVENTIQ_STRICT_V3_AUTH === 'true';
+      if (isV3Strict) {
+        return sendAuthError(res, 'Session identifier is required.', 401, 'SESSION_REQUIRED');
+      }
+    }
     if (decoded.sid) {
       const now = new Date();
       session = await Session.findById(decoded.sid)
-        .select('revokedAt expiresAt maxExpiresAt mfaVerified authenticationLevel challengeExpiresAt activeCompanyId activeMembershipId platformRoleSnapshot')
+        .select('user revokedAt expiresAt maxExpiresAt mfaVerified authenticationLevel challengeExpiresAt activeCompanyId activeMembershipId platformRoleSnapshot')
         .lean();
       if (
         !session ||
+        String(session.user) !== String(decoded.id) ||
         session.revokedAt ||
         session.expiresAt <= now ||
-        (session.maxExpiresAt && session.maxExpiresAt <= now)
+        (session.maxExpiresAt && session.maxExpiresAt <= now) ||
+        (session.authenticationLevel === 'restricted_mfa' && session.challengeExpiresAt && session.challengeExpiresAt <= now)
       ) {
         return sendAuthError(
           res,
@@ -382,13 +393,42 @@ async function enforceWorkspaceOrLegacyGuard(req, res, next) {
     );
   }
 
-  const isV3Runtime =
+  const isTestEnv =
+    process.env.NODE_ENV === 'test' &&
+    process.env.APP_ENV !== 'staging' &&
+    process.env.APP_ENV !== 'production';
+  const isExplicitV3Runtime =
     process.env.INVENTIQ_RUNTIME_ARCHITECTURE === 'v3' ||
-    process.env.INVENTIQ_STRICT_V3_AUTH === 'true' ||
-    process.env.NODE_ENV !== 'test';
+    process.env.INVENTIQ_STRICT_V3_AUTH === 'true';
+  const isV3ManagedUser =
+    Boolean(ctx.accountType) ||
+    Boolean(ctx.emailVerified) ||
+    Boolean(ctx.membershipId) ||
+    Boolean(ctx.membershipStatus);
 
-  // Legacy unscoped v2.0 endpoints must ALWAYS fail closed in multi-company runtime
-  // and in V3 runtime regardless of whether zero, one, or multiple companies exist.
+  // Unmigrated single-company business endpoints fail closed in all non-test runtimes,
+  // explicit V3 runtimes, and for any V3-managed user regardless of company count (0, 1, or >1).
+  if (!isTestEnv || isExplicitV3Runtime || isV3ManagedUser) {
+    logSecurityEvent({
+      actor: req.user,
+      companyId: ctx.companyId || null,
+      action:
+        ctx.accountType === 'staff' && (!ctx.membershipId || ctx.membershipStatus !== 'active')
+          ? 'UNAUTHORIZED_COMPANY_ACCESS_ATTEMPT'
+          : 'LEGACY_ENDPOINT_BLOCKED',
+      moduleName: 'auth',
+      description: `Blocked access to unmigrated legacy business endpoint ${req.method} ${req.originalUrl}`,
+      metadata: { accessState: ctx.accessState, method: req.method, path: req.originalUrl },
+    });
+    return sendAuthError(
+      res,
+      'Legacy unscoped APIs are disabled in InventIQ 3.0.',
+      403,
+      'MULTI_TENANT_LEGACY_BLOCKED'
+    );
+  }
+
+  // Additional belt-and-suspenders guard in test mode if multiple companies exist.
   const companies = await Company.find({}).select('_id').limit(2).lean();
   if (companies.length > 1) {
     return sendAuthError(
@@ -397,40 +437,6 @@ async function enforceWorkspaceOrLegacyGuard(req, res, next) {
       403,
       'MULTI_TENANT_LEGACY_BLOCKED'
     );
-  }
-
-  const isV3ManagedUser =
-    isV3Runtime ||
-    Boolean(ctx.emailVerified) ||
-    Boolean(ctx.accountType) ||
-    Boolean(ctx.membershipStatus);
-
-  if (isV3ManagedUser) {
-    if (!ctx.emailVerified) {
-      return sendAuthError(
-        res,
-        'Email verification required.',
-        403,
-        ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED
-      );
-    }
-    if (ctx.companyStatus === 'suspended' || ctx.companyStatus === 'archived') {
-      return sendAuthError(res, 'Company workspace is suspended.', 403, ACCESS_STATES.COMPANY_SUSPENDED);
-    }
-    if (!ctx.membershipId || ctx.membershipStatus !== 'active' || !ctx.companyId) {
-      logSecurityEvent({
-        actor: req.user,
-        action:
-          ctx.accountType === 'staff'
-            ? 'UNAUTHORIZED_COMPANY_ACCESS_ATTEMPT'
-            : 'MEMBERSHIP_ACCESS_DENIED',
-        moduleName: 'auth',
-        description: `Unconnected or unauthorized user ${req.user.email} blocked from ${req.method} ${req.originalUrl}`,
-        metadata: { accessState: ctx.accessState, method: req.method, path: req.originalUrl },
-      });
-      return sendAuthError(res, 'Active company membership required.', 403, ctx.accessState);
-    }
-    return next();
   }
 
   return next();
@@ -472,6 +478,21 @@ const authorize = (...roles) => {
         );
       }
       return next();
+    }
+
+    const isV3Managed =
+      process.env.NODE_ENV !== 'test' ||
+      process.env.INVENTIQ_RUNTIME_ARCHITECTURE === 'v3' ||
+      ctx.platformRole === 'super_admin' ||
+      Boolean(ctx.accountType);
+
+    if (isV3Managed) {
+      return sendAuthError(
+        res,
+        'Active company membership is required for this role.',
+        403,
+        ctx.accessState || 'MEMBERSHIP_REQUIRED'
+      );
     }
 
     if (!roles.includes(req.user.role)) {

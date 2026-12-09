@@ -110,5 +110,12 @@ sessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 sessionSchema.index({ user: 1, revokedAt: 1 });
 sessionSchema.index({ activeCompanyId: 1, revokedAt: 1 });
 
+sessionSchema.methods.toJSON = function () {
+  const obj = this.toObject();
+  delete obj.refreshTokenHash;
+  delete obj.previousRefreshTokenHash;
+  return obj;
+};
+
 const Session = mongoose.models.Session || mongoose.model('Session', sessionSchema);
 module.exports = Session;

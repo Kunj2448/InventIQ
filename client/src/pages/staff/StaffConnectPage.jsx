@@ -18,12 +18,13 @@ import {
 } from 'lucide-react';
 import authService from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
+import { formatDateTime } from '@/utils/formatters';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 
 export function StaffConnectPage() {
-  const { user, refreshUser } = useAuth();
+  const { user, accessState, refreshUser } = useAuth();
   const navigate = useNavigate();
   const displayName = user?.fullName || user?.name || 'Team Member';
 
@@ -57,7 +58,7 @@ export function StaffConnectPage() {
         if (reqItem && reqItem.status === 'pending') {
           setDismissTerminal(false);
         }
-        if (alsoRefreshAuth && reqItem?.status !== 'approved') {
+        if (alsoRefreshAuth || (reqItem?.status === 'approved' && accessState !== 'STAFF_READY')) {
           await refreshUser();
         }
       }
@@ -66,7 +67,7 @@ export function StaffConnectPage() {
     } finally {
       setLoadingRequests(false);
     }
-  }, [refreshUser]);
+  }, [accessState, refreshUser]);
 
   useEffect(() => {
     loadRequests();
@@ -277,7 +278,7 @@ export function StaffConnectPage() {
               <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Submitted</span>
                 <span className="text-foreground">
-                  {currentRequest?.requestedAt ? new Date(currentRequest.requestedAt).toLocaleString() : '—'}
+                  {currentRequest?.requestedAt ? formatDateTime(currentRequest.requestedAt) : '—'}
                 </span>
               </div>
               <div className="flex justify-between gap-2">

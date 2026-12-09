@@ -102,7 +102,7 @@ notificationSchema.index({ companyId: 1, isRead: 1, module: 1, createdAt: -1 });
 notificationSchema.index({ companyId: 1, module: 1, createdAt: -1 });
 notificationSchema.index({ recipientUserId: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index(
-  { dedupKey: 1 },
+  { companyId: 1, scope: 1, dedupKey: 1 },
   { unique: true, partialFilterExpression: { dedupKey: { $type: 'string' } } }
 );
 

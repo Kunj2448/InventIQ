@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import authService from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
+import { formatDate, formatDateTime } from '@/utils/formatters';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
@@ -263,7 +264,7 @@ export function CompanyConnectionRequestsPage() {
                       </div>
                       <div className="text-xs text-muted-foreground">
                         {reqItem.staff?.email} · Requested{' '}
-                        {reqItem.requestedAt ? new Date(reqItem.requestedAt).toLocaleDateString() : '—'}
+                        {reqItem.requestedAt ? formatDate(reqItem.requestedAt) : '—'}
                       </div>
                       {reqItem.message && (
                         <p className="text-xs text-foreground/90 bg-muted/40 px-2.5 py-1.5 rounded border border-border max-w-xl break-words">
@@ -385,7 +386,7 @@ export function CompanyConnectionRequestsPage() {
                 <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Request Date</span>
                   <span className="text-foreground">
-                    {detailRequest.requestedAt ? new Date(detailRequest.requestedAt).toLocaleString() : '—'}
+                    {detailRequest.requestedAt ? formatDateTime(detailRequest.requestedAt) : '—'}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">

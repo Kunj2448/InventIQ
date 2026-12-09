@@ -159,6 +159,7 @@ export function AppRoutes() {
             allowedAccessStates={[
               ACCESS_STATES.COMPANY_CONNECTION_REQUIRED,
               ACCESS_STATES.CONNECTION_PENDING,
+              ACCESS_STATES.STAFF_READY,
             ]}
           />
         }
@@ -250,8 +251,8 @@ export function AppRoutes() {
           />
         }
       >
-        <Route path="/workspace" element={<CompanyWorkspacePlaceholderPage />} />
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+          <Route path="/workspace" element={<CompanyWorkspacePlaceholderPage />} />
           <Route path="/company/requests" element={<CompanyConnectionRequestsPage />} />
         </Route>
         <Route element={<DashboardLayout />}>

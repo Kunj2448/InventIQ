@@ -328,6 +328,23 @@ async function rotateRefreshSession({ rawRefreshToken }) {
       };
     }
 
+    if (
+      user.passwordChangedAt &&
+      rotatedSession.createdAt &&
+      rotatedSession.createdAt.getTime() < user.passwordChangedAt.getTime() - 1000
+    ) {
+      await Session.updateOne(
+        { _id: rotatedSession._id },
+        { $set: { revokedAt: now, revokedReason: 'password_changed' } }
+      );
+      return {
+        ok: false,
+        statusCode: 401,
+        code: 'PASSWORD_CHANGED',
+        message: 'Session invalidated due to password change. Please log in again.',
+      };
+    }
+
     const authContext = await resolveAuthContext(user, rotatedSession);
     const boundedExpiresAt = new Date(
       Math.min(now.getTime() + sessionTtlMs, rotatedSession.maxExpiresAt.getTime())

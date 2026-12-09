@@ -8,9 +8,20 @@ import { Button } from '@/components/ui/Button';
 
 const PERMISSION_LABELS = {
   'products:read': 'View Products',
+  'products:write': 'Manage Products',
   'categories:read': 'View Categories',
+  'categories:write': 'Manage Categories',
+  'suppliers:read': 'View Suppliers',
+  'suppliers:write': 'Manage Suppliers',
   'pos:operate': 'Operate Point of Sale',
   'sales:read_own': 'View Own Sales',
+  'sales:read_all': 'View All Sales',
+  'purchases:read': 'View Purchases',
+  'purchases:write': 'Manage Purchases',
+  'reports:read': 'View Reports',
+  'settings:manage': 'Manage Company Settings',
+  'staff:manage': 'Manage Staff & Requests',
+  'inventory:adjust': 'Adjust Inventory Stock',
 };
 
 export function StaffWorkspacePlaceholderPage() {
