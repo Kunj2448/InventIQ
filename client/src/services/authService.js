@@ -216,6 +216,72 @@ export const authService = {
     return response.data;
   },
 
+  async listCompanyMembers({
+    search = '',
+    status = 'all',
+    designation = '',
+    sortBy = 'joinedAt',
+    sortOrder = 'desc',
+    page = 1,
+    limit = 10,
+  } = {}) {
+    const response = await API.get('/company/members', {
+      params: { search, status, designation, sortBy, sortOrder, page, limit },
+    });
+    return response.data;
+  },
+
+  async getCompanyMember(membershipId) {
+    const response = await API.get(`/company/members/${membershipId}`);
+    return response.data;
+  },
+
+  async updateCompanyMemberProfile(membershipId, { designation = '', department = '' }) {
+    const response = await API.patch(`/company/members/${membershipId}/profile`, {
+      designation,
+      department,
+    });
+    return response.data;
+  },
+
+  async updateCompanyMemberPermissions(membershipId, { permissions, preset }) {
+    const response = await API.put(`/company/members/${membershipId}/permissions`, {
+      permissions,
+      ...(preset ? { preset } : {}),
+    });
+    return response.data;
+  },
+
+  async suspendCompanyMember(membershipId, { reason }) {
+    const response = await API.post(`/company/members/${membershipId}/suspend`, { reason });
+    return response.data;
+  },
+
+  async reactivateCompanyMember(membershipId, { reason = '' } = {}) {
+    const response = await API.post(`/company/members/${membershipId}/reactivate`, { reason });
+    return response.data;
+  },
+
+  async removeCompanyMember(membershipId, { reason }) {
+    const response = await API.post(`/company/members/${membershipId}/remove`, { reason });
+    return response.data;
+  },
+
+  async getCompanyMemberHistory(membershipId) {
+    const response = await API.get(`/company/members/${membershipId}/history`);
+    return response.data;
+  },
+
+  async getMyStaffMembership() {
+    const response = await API.get('/staff/membership');
+    return response.data;
+  },
+
+  async leaveCompany({ currentPassword, reason = '' }) {
+    const response = await API.post('/staff/membership/leave', { currentPassword, reason });
+    return response.data;
+  },
+
   async verifyEmail(token) {
     const response = await API.post('/auth/email/verify', { token });
     return response.data;

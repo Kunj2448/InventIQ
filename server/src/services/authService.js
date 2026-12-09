@@ -58,8 +58,8 @@ async function resolveAuthContext(user, session = null) {
         .lean();
     }
 
-    if (membership && membership.status !== 'revoked') {
-      company = await Company.findById(membership.companyId).lean();
+    if (membership) {
+      company = await Company.findById(membership.companyId).select('publicCompanyId companyName status').lean();
     }
 
     if (!membership || membership.status === 'revoked') {
@@ -123,6 +123,26 @@ async function resolveAuthContext(user, session = null) {
           membershipId: String(membership._id),
           companyRole: membership.companyRole,
           employeeId: membership.employeeId || '',
+          designation: membership.designation || '',
+          department: membership.department || '',
+          joinedAt: membership.joinedAt || null,
+        }
+      : null,
+    membershipContext: membership
+      ? {
+          membershipId: String(membership._id),
+          companyName: company?.companyName || '',
+          companyStatus: company?.status || null,
+          status: membership.status,
+          employeeId: membership.employeeId || '',
+          designation: membership.designation || '',
+          department: membership.department || '',
+          joinedAt: membership.joinedAt || null,
+          suspendedAt: membership.suspendedAt || null,
+          suspensionReason: membership.suspensionReason || membership.statusReason || '',
+          removedAt: membership.removedAt || membership.revokedAt || null,
+          removalReason: membership.removalReason || membership.statusReason || '',
+          removalType: membership.removalType || '',
         }
       : null,
   };
@@ -134,6 +154,7 @@ function buildAuthResponse(user, authContext, extra = {}) {
     user: sanitizedUser,
     accessState: authContext.accessState,
     workspace: authContext.workspace,
+    membershipContext: authContext.membershipContext || null,
     permissions: authContext.permissions,
     ...extra,
   };

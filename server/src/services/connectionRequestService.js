@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const Company = require('../models/Company');
 const User = require('../models/User');
 const Membership = require('../models/Membership');
+const MembershipHistory = require('../models/MembershipHistory');
 const CompanyInvite = require('../models/CompanyInvite');
 const ConnectionRequest = require('../models/ConnectionRequest');
 const Counter = require('../models/Counter');
@@ -697,10 +698,7 @@ async function approveCompanyConnectionRequest({ companyId, requestId, adminUser
       );
     }
 
-    // 7. Allocate unique Employee ID
-    const employeeId = await allocateNextEmployeeId(companyId, session);
-
-    // 8. Create or safely reactivate historical membership for this company-user pair
+    // 7. Create or safely reactivate historical membership for this company-user pair
     const existingPairMembership = await Membership.findOne({
       companyId,
       userId: staffUser._id,
@@ -708,21 +706,30 @@ async function approveCompanyConnectionRequest({ companyId, requestId, adminUser
       .session(session)
       .lean();
 
+    const employeeId = existingPairMembership?.employeeId
+      ? existingPairMembership.employeeId
+      : await allocateNextEmployeeId(companyId, session);
+
     let membershipDoc;
     if (existingPairMembership) {
-      const preservedEmployeeId = existingPairMembership.employeeId || employeeId;
       membershipDoc = await Membership.findOneAndUpdate(
         { _id: existingPairMembership._id, status: { $ne: 'active' } },
         {
           $set: {
             companyRole: 'staff',
-            employeeId: preservedEmployeeId,
+            employeeId,
             permissions: [...DEFAULT_STAFF_PERMISSIONS],
             status: 'active',
             joinedAt: now,
             approvedBy: adminUser._id,
             suspendedAt: null,
+            suspendedBy: null,
+            suspensionReason: '',
             revokedAt: null,
+            removedAt: null,
+            removedBy: null,
+            removalReason: '',
+            removalType: '',
             statusReason: '',
             updatedBy: adminUser._id,
           },
@@ -747,6 +754,28 @@ async function approveCompanyConnectionRequest({ companyId, requestId, adminUser
       );
       membershipDoc = createdMem;
     }
+
+    // 8. Record MembershipHistory (initial approval vs controlled rejoin)
+    await MembershipHistory.create(
+      [
+        {
+          companyId,
+          membershipId: membershipDoc._id,
+          targetUserId: staffUser._id,
+          actorUserId: adminUser._id,
+          eventType: existingPairMembership ? 'membership_rejoined' : 'membership_approved',
+          previousStatus: existingPairMembership ? existingPairMembership.status : '',
+          newStatus: 'active',
+          previousPermissions: existingPairMembership ? existingPairMembership.permissions || [] : [],
+          newPermissions: membershipDoc.permissions,
+          previousDesignation: existingPairMembership?.designation || '',
+          newDesignation: membershipDoc.designation || '',
+          reason: existingPairMembership ? 'Rejoined via approved connection request' : 'Approved connection request',
+          metadata: { employeeId: membershipDoc.employeeId, requestId: String(approvedReq._id) },
+        },
+      ],
+      { session }
+    );
 
     // 9. Link created membership to request
     await ConnectionRequest.updateOne(

@@ -13,6 +13,9 @@ import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
 import { CompanyOnboardingPage } from '@/pages/onboarding/CompanyOnboardingPage';
 import { CompanyWorkspacePlaceholderPage } from '@/pages/company/CompanyWorkspacePlaceholderPage';
 import { CompanyConnectionRequestsPage } from '@/pages/company/CompanyConnectionRequestsPage';
+import { CompanyEmployeesPage } from '@/pages/company/CompanyEmployeesPage';
+import { CompanyEmployeeDetailPage } from '@/pages/company/CompanyEmployeeDetailPage';
+import { WorkspaceStatusPage } from '@/pages/auth/WorkspaceStatusPage';
 import { StaffRestrictedLayout } from '@/components/layout/StaffRestrictedLayout';
 import { StaffConnectPage } from '@/pages/staff/StaffConnectPage';
 import { StaffWorkspacePlaceholderPage } from '@/pages/staff/StaffWorkspacePlaceholderPage';
@@ -160,6 +163,8 @@ export function AppRoutes() {
               ACCESS_STATES.COMPANY_CONNECTION_REQUIRED,
               ACCESS_STATES.CONNECTION_PENDING,
               ACCESS_STATES.STAFF_READY,
+              ACCESS_STATES.MEMBERSHIP_SUSPENDED,
+              ACCESS_STATES.COMPANY_SUSPENDED,
             ]}
           />
         }
@@ -177,6 +182,8 @@ export function AppRoutes() {
               ACCESS_STATES.COMPANY_CONNECTION_REQUIRED,
               ACCESS_STATES.CONNECTION_PENDING,
               ACCESS_STATES.STAFF_READY,
+              ACCESS_STATES.MEMBERSHIP_SUSPENDED,
+              ACCESS_STATES.COMPANY_SUSPENDED,
             ]}
           />
         }
@@ -210,12 +217,7 @@ export function AppRoutes() {
       >
         <Route
           path="/workspace-status"
-          element={
-            <AccessStatePlaceholderPage
-              title="Workspace Access Unavailable"
-              description="Your company workspace or membership is currently suspended."
-            />
-          }
+          element={<WorkspaceStatusPage />}
         />
       </Route>
 
@@ -254,6 +256,8 @@ export function AppRoutes() {
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
           <Route path="/workspace" element={<CompanyWorkspacePlaceholderPage />} />
           <Route path="/company/requests" element={<CompanyConnectionRequestsPage />} />
+          <Route path="/company/employees" element={<CompanyEmployeesPage />} />
+          <Route path="/company/employees/:membershipId" element={<CompanyEmployeeDetailPage />} />
         </Route>
         <Route element={<DashboardLayout />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />

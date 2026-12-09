@@ -12,6 +12,7 @@ const Notification = require('./Notification');
 const ActivityLog = require('./ActivityLog');
 const Company = require('./Company');
 const Membership = require('./Membership');
+const MembershipHistory = require('./MembershipHistory');
 const CompanyInvite = require('./CompanyInvite');
 const ConnectionRequest = require('./ConnectionRequest');
 const PlatformAuditLog = require('./PlatformAuditLog');
@@ -34,6 +35,7 @@ module.exports = {
   ActivityLog,
   Company,
   Membership,
+  MembershipHistory,
   CompanyInvite,
   ConnectionRequest,
   PlatformAuditLog,

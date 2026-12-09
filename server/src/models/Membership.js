@@ -32,6 +32,18 @@ const membershipSchema = new mongoose.Schema(
       uppercase: true,
       default: '',
     },
+    designation: {
+      type: String,
+      trim: true,
+      maxlength: 80,
+      default: '',
+    },
+    department: {
+      type: String,
+      trim: true,
+      maxlength: 80,
+      default: '',
+    },
     permissions: {
       type: [String],
       default: [],
@@ -65,9 +77,40 @@ const membershipSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    suspendedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    suspensionReason: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: '',
+    },
     revokedAt: {
       type: Date,
       default: null,
+    },
+    removedAt: {
+      type: Date,
+      default: null,
+    },
+    removedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    removalReason: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: '',
+    },
+    removalType: {
+      type: String,
+      enum: ['', 'admin_removed', 'voluntary_departure'],
+      default: '',
     },
     statusReason: {
       type: String,
@@ -125,6 +168,8 @@ membershipSchema.index(
 );
 
 membershipSchema.index({ companyId: 1, status: 1, companyRole: 1 });
+membershipSchema.index({ companyId: 1, designation: 1 });
+membershipSchema.index({ companyId: 1, joinedAt: -1 });
 
 const Membership = mongoose.models.Membership || mongoose.model('Membership', membershipSchema);
 module.exports = Membership;

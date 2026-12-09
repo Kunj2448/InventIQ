@@ -55,8 +55,14 @@ export function CompanyWorkspacePlaceholderPage() {
           <CompanyConnectionIdPanel />
 
           <div className="flex flex-wrap gap-2">
-            <Link to="/company/requests">
+            <Link to="/company/employees">
               <Button type="button" size="sm">
+                <Users className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                Team Employees
+              </Button>
+            </Link>
+            <Link to="/company/requests">
+              <Button type="button" variant="outline" size="sm">
                 <Users className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                 Team Connection Requests
               </Button>

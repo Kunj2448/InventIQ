@@ -47,7 +47,7 @@ export function resolveDefaultRouteForAccessState(accessState) {
 function normalizeAuthPayload(data = {}) {
   const userData = data.user || null;
   if (!userData) {
-    return { user: null, accessState: null, workspace: null, permissions: [] };
+    return { user: null, accessState: null, workspace: null, membershipContext: null, permissions: [] };
   }
   // Support both full v3.0 payload (explicit accessState) and legacy unit-test mocks
   const accessState =
@@ -58,6 +58,7 @@ function normalizeAuthPayload(data = {}) {
     user: userData,
     accessState,
     workspace: data.workspace || null,
+    membershipContext: data.membershipContext || null,
     permissions: Array.isArray(data.permissions) ? data.permissions : [],
   };
 }
@@ -68,6 +69,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [accessState, setAccessState] = useState(null);
   const [workspace, setWorkspace] = useState(null);
+  const [membershipContext, setMembershipContext] = useState(null);
   const [permissions, setPermissions] = useState([]);
   const [authLoading, setAuthLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -79,6 +81,7 @@ export function AuthProvider({ children }) {
     setUser(normalized.user);
     setAccessState(normalized.accessState);
     setWorkspace(normalized.workspace);
+    setMembershipContext(normalized.membershipContext);
     setPermissions(normalized.permissions);
     return normalized;
   }, []);
@@ -87,6 +90,7 @@ export function AuthProvider({ children }) {
     setUser(null);
     setAccessState(null);
     setWorkspace(null);
+    setMembershipContext(null);
     setPermissions([]);
   }, []);
 
@@ -206,6 +210,7 @@ export function AuthProvider({ children }) {
       user,
       accessState,
       workspace,
+      membershipContext,
       permissions,
       defaultRoute: resolveDefaultRouteForAccessState(accessState),
       isAuthenticated: Boolean(user),
@@ -236,6 +241,7 @@ export function AuthProvider({ children }) {
       user,
       accessState,
       workspace,
+      membershipContext,
       permissions,
       hasPermission,
       authLoading,

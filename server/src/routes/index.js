@@ -24,6 +24,10 @@ const {
   staffRequestRouter,
   companyRequestRouter,
 } = require('./connectionRequestRoutes');
+const {
+  companyMemberRouter,
+  staffMembershipRouter,
+} = require('./membershipRoutes');
 
 const router = express.Router();
 
@@ -49,7 +53,10 @@ router.use('/sales', saleRoutes);
 // Mount Reports & Analytics Routes
 router.use('/reports', reportRoutes);
 
-// Mount Staff Management Routes
+// Mount Phase 12 Staff Membership self-service routes BEFORE legacy /staff guard
+router.use('/staff/membership', staffMembershipRouter);
+
+// Mount Staff Management Routes (legacy v2.0 guarded)
 router.use('/staff', staffRoutes);
 
 // Mount Settings Routes
@@ -65,6 +72,7 @@ router.use('/onboarding', onboardingRoutes);
 router.use('/account', accountRoutes);
 router.use('/company/connection-id', companyConnectionRouter);
 router.use('/company/connection-requests', companyRequestRouter);
+router.use('/company/members', companyMemberRouter);
 router.use('/connections', staffConnectionLookupRouter);
 router.use('/connections', staffRequestRouter);
 

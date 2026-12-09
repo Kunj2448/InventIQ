@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 
 export function StaffConnectPage() {
-  const { user, accessState, refreshUser } = useAuth();
+  const { user, accessState, membershipContext, refreshUser } = useAuth();
   const navigate = useNavigate();
   const displayName = user?.fullName || user?.name || 'Team Member';
 
@@ -158,8 +158,15 @@ export function StaffConnectPage() {
     navigate('/staff/workspace', { replace: true });
   };
 
+  const isStaleApprovedAfterRemoval =
+    currentRequest?.status === 'approved' &&
+    membershipContext?.status === 'revoked' &&
+    accessState !== 'STAFF_READY';
+
+  const effectiveRequest = isStaleApprovedAfterRemoval ? null : currentRequest;
+
   const activeStatus =
-    !dismissTerminal && currentRequest ? currentRequest.status : 'not_connected';
+    !dismissTerminal && effectiveRequest ? effectiveRequest.status : 'not_connected';
 
   const statusBadgeText =
     activeStatus === 'approved'
@@ -210,6 +217,21 @@ export function StaffConnectPage() {
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{actionError}</span>
         </div>
+      )}
+
+      {!effectiveRequest && membershipContext?.status === 'revoked' && (
+        <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
+          <CardContent className="p-4 text-xs space-y-1">
+            <p className="font-semibold text-foreground">
+              {membershipContext.removalType === 'voluntary_departure'
+                ? `You left ${membershipContext.companyName || 'your previous company'}`
+                : `Membership removed from ${membershipContext.companyName || 'your previous company'}`}
+            </p>
+            <p className="text-muted-foreground leading-relaxed">
+              Your personal InventIQ account remains active. To rejoin a company, enter a valid Company Connection ID below and submit a new connection request for administrator approval.
+            </p>
+          </CardContent>
+        </Card>
       )}
 
       {loadingRequests ? (
