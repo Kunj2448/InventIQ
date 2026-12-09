@@ -228,7 +228,7 @@ export function StaffProfilePage() {
                 <span className="block text-xs font-medium text-foreground mb-1">
                   Company Connection Status
                 </span>
-                <div className="h-9 px-3 rounded-[6px] border border-border bg-background flex items-center text-xs text-amber-600 dark:text-amber-400 font-medium">
+                <div className="h-9 px-3 rounded-[6px] border border-border bg-background flex items-center text-xs text-amber-800 dark:text-amber-400 font-medium">
                   {profile?.connectionStatus === 'connected'
                     ? 'Connected'
                     : profile?.connectionStatus === 'pending'

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import authService from '@/services/authService';
 
 export const ACCESS_STATES = Object.freeze({
@@ -70,6 +70,7 @@ export function AuthProvider({ children }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState(null);
+  const initInFlightRef = useRef(true);
 
   const applyAuthData = useCallback((data) => {
     const normalized = normalizeAuthPayload(data);
@@ -88,6 +89,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const initAuth = useCallback(async () => {
+    initInFlightRef.current = true;
     try {
       const res = await authService.getMe();
       if (res.success && res.data?.user) {
@@ -98,6 +100,7 @@ export function AuthProvider({ children }) {
     } catch {
       clearAuthData();
     } finally {
+      initInFlightRef.current = false;
       setAuthLoading(false);
     }
   }, [applyAuthData, clearAuthData]);
@@ -119,7 +122,9 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const handleAuthExpired = () => {
       clearAuthData();
-      setError('Your session has expired. Please sign in again.');
+      if (!initInFlightRef.current) {
+        setError('Your session has expired. Please sign in again.');
+      }
     };
 
     window.addEventListener('inventiq:auth-expired', handleAuthExpired);

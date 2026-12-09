@@ -52,7 +52,7 @@ export function StaffRestrictedLayout() {
         <div className="px-3 pt-4 pb-2">
           <div className="px-2.5 py-2 rounded-[6px] border border-border bg-background flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-muted-foreground">Status</span>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-400">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
               Not connected
             </span>

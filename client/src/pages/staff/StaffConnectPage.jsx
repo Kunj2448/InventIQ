@@ -21,7 +21,7 @@ export function StaffConnectPage() {
             Welcome, <span className="font-medium text-foreground">{displayName}</span>. Your personal Staff account is active and verified.
           </p>
         </div>
-        <span className="inline-flex items-center self-start gap-2 px-3 py-1.5 rounded-[6px] border border-border bg-surface text-xs font-medium text-amber-600 dark:text-amber-400">
+        <span className="inline-flex items-center self-start gap-2 px-3 py-1.5 rounded-[6px] border border-border bg-surface text-xs font-medium text-amber-800 dark:text-amber-400">
           <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
           Connection Status: Not connected
         </span>

@@ -60,8 +60,11 @@ export const authService = {
     return response.data;
   },
 
-  async setupMfa() {
-    const response = await API.post('/auth/mfa/setup');
+  async setupMfa(enrollmentToken) {
+    const response = await API.post(
+      '/auth/mfa/setup',
+      enrollmentToken ? { enrollmentToken } : undefined
+    );
     return response.data;
   },
 

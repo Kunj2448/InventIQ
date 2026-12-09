@@ -115,7 +115,7 @@ export function LoginPage() {
         <div className="mt-4 pt-3 border-t border-border text-center text-xs text-muted-foreground">
           New to InventIQ?{' '}
           <Link to="/register" className="text-primary font-medium hover:underline">
-            Register your company
+            Create an account
           </Link>
         </div>
       </CardContent>

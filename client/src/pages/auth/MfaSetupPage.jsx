@@ -13,6 +13,8 @@ export function MfaSetupPage() {
 
   const [setupData, setSetupData] = useState(null);
   const [loadingSetup, setLoadingSetup] = useState(true);
+  const [requiresEnrollmentToken, setRequiresEnrollmentToken] = useState(false);
+  const [enrollmentToken, setEnrollmentToken] = useState('');
   const [code, setCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
@@ -20,18 +22,31 @@ export function MfaSetupPage() {
   const [pendingAuthPayload, setPendingAuthPayload] = useState(null);
   const [copied, setCopied] = useState(false);
 
-  const initSetup = useCallback(async () => {
+  const initSetup = useCallback(async (tokenOverride = '') => {
     setLoadingSetup(true);
     setError(null);
     try {
-      const res = await authService.setupMfa();
+      const res = await authService.setupMfa(tokenOverride || undefined);
       if (res.success && res.data) {
         setSetupData(res.data);
+        setRequiresEnrollmentToken(false);
       } else {
         setError(res.message || 'Unable to initialize MFA setup.');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to initialize MFA setup.');
+      const errCode = err.response?.data?.code;
+      if (
+        errCode === 'MFA_ENROLLMENT_TOKEN_REQUIRED' ||
+        errCode === 'INVALID_MFA_ENROLLMENT_TOKEN' ||
+        errCode === 'MFA_ENROLLMENT_TOKEN_EXPIRED'
+      ) {
+        setRequiresEnrollmentToken(true);
+        if (tokenOverride) {
+          setError(err.response?.data?.message || 'Invalid MFA enrollment token.');
+        }
+      } else {
+        setError(err.response?.data?.message || 'Unable to initialize MFA setup.');
+      }
     } finally {
       setLoadingSetup(false);
     }
@@ -40,6 +55,12 @@ export function MfaSetupPage() {
   useEffect(() => {
     initSetup();
   }, [initSetup]);
+
+  const handleEnrollmentTokenSubmit = async (e) => {
+    e.preventDefault();
+    if (!enrollmentToken.trim()) return;
+    await initSetup(enrollmentToken.trim());
+  };
 
   const handleConfirm = async (e) => {
     e.preventDefault();
@@ -171,6 +192,26 @@ export function MfaSetupPage() {
 
           {loadingSetup ? (
             <div className="py-8 text-center text-xs text-muted-foreground">Generating encrypted TOTP setup...</div>
+          ) : requiresEnrollmentToken ? (
+            <form onSubmit={handleEnrollmentTokenSubmit} className="space-y-3">
+              <div>
+                <label htmlFor="mfa-enrollment-token" className="block text-xs font-medium text-foreground mb-1">
+                  One-Time Provisioning Enrollment Token
+                </label>
+                <Input
+                  id="mfa-enrollment-token"
+                  type="password"
+                  autoComplete="off"
+                  placeholder="Paste the 64-character enrollment token from CLI provisioning"
+                  value={enrollmentToken}
+                  onChange={(e) => setEnrollmentToken(e.target.value)}
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={!enrollmentToken.trim()}>
+                Continue MFA Setup
+              </Button>
+            </form>
           ) : setupData ? (
             <div className="space-y-3">
               <div className="flex justify-center p-4 bg-white rounded-md border border-border">
