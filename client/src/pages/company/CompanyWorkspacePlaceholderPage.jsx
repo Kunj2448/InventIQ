@@ -2,6 +2,8 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, CheckCircle2, User, LogOut } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { formatAccessStateLabel, formatRoleLabel } from '@/utils/accessLabels';
+import { CompanyConnectionIdPanel } from '@/components/company/CompanyConnectionIdPanel';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 
@@ -25,19 +27,23 @@ export function CompanyWorkspacePlaceholderPage() {
 
         <CardContent className="space-y-4">
           <div className="rounded-md border border-border bg-muted/40 p-3 text-xs space-y-1.5">
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <span className="text-muted-foreground">Company ID</span>
               <span className="font-mono font-semibold text-foreground">{workspace?.publicCompanyId || '—'}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <span className="text-muted-foreground">Owner</span>
-              <span className="font-medium text-foreground">{user?.fullName} ({user?.email})</span>
+              <span className="font-medium text-foreground text-right">
+                {user?.fullName} ({user?.email})
+              </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Role & State</span>
-              <span className="font-mono text-foreground">{workspace?.companyRole} · {accessState}</span>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Role &amp; Status</span>
+              <span className="font-medium text-foreground">
+                {formatRoleLabel(workspace?.companyRole)} · {formatAccessStateLabel(accessState)}
+              </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <span className="text-muted-foreground">Onboarding Status</span>
               <span className="inline-flex items-center gap-1 text-primary font-medium">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -46,9 +52,7 @@ export function CompanyWorkspacePlaceholderPage() {
             </div>
           </div>
 
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Your workspace starts cleanly with zero sample products, sales, or purchases. Tenant-scoped inventory, POS, and team connection modules will unlock in upcoming phases.
-          </p>
+          <CompanyConnectionIdPanel />
 
           <div className="flex flex-wrap gap-2">
             <Link to="/account/profile">

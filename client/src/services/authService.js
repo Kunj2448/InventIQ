@@ -150,6 +150,31 @@ export const authService = {
     return response.data;
   },
 
+  async getCompanyConnectionId() {
+    const response = await API.get('/company/connection-id');
+    return response.data;
+  },
+
+  async generateCompanyConnectionId(payload = {}) {
+    const response = await API.post('/company/connection-id/generate', payload);
+    return response.data;
+  },
+
+  async rotateCompanyConnectionId(payload = {}) {
+    const response = await API.post('/company/connection-id/rotate', payload);
+    return response.data;
+  },
+
+  async revokeCompanyConnectionId() {
+    const response = await API.post('/company/connection-id/revoke');
+    return response.data;
+  },
+
+  async lookupCompanyConnectionId(connectionCode) {
+    const response = await API.post('/connections/lookup', { connectionCode });
+    return response.data;
+  },
+
   async verifyEmail(token) {
     const response = await API.post('/auth/email/verify', { token });
     return response.data;

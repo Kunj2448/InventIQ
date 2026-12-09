@@ -1,6 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Link2, Building2, UserCheck, ShieldCheck, ArrowRight } from 'lucide-react';
+import {
+  Link2,
+  Building2,
+  UserCheck,
+  ShieldCheck,
+  ArrowRight,
+  AlertCircle,
+  MapPin,
+  Tag,
+} from 'lucide-react';
+import authService from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -9,6 +19,38 @@ import { Button } from '@/components/ui/Button';
 export function StaffConnectPage() {
   const { user } = useAuth();
   const displayName = user?.fullName || user?.name || 'Team Member';
+
+  const [connectionCode, setConnectionCode] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupError, setLookupError] = useState(null);
+  const [preview, setPreview] = useState(null);
+
+  const handleLookup = async (e) => {
+    e.preventDefault();
+    if (lookingUp) return;
+    const trimmed = connectionCode.trim();
+    if (trimmed.length < 6) {
+      setLookupError('Please enter a valid Company Connection ID.');
+      setPreview(null);
+      return;
+    }
+
+    setLookingUp(true);
+    setLookupError(null);
+    setPreview(null);
+    try {
+      const res = await authService.lookupCompanyConnectionId(trimmed);
+      if (res.success && res.data?.companyPreview) {
+        setPreview(res.data.companyPreview);
+      } else {
+        setLookupError(res.message || 'Invalid or expired Company Connection ID.');
+      }
+    } catch (err) {
+      setLookupError(err.response?.data?.message || 'Invalid or expired Company Connection ID.');
+    } finally {
+      setLookingUp(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -41,28 +83,69 @@ export function StaffConnectPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <label htmlFor="connection-id-preview" className="block text-xs font-medium text-foreground">
+          {lookupError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[6px] bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] text-[var(--iq-destructive)] text-xs flex items-center gap-2"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{lookupError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleLookup} className="space-y-2">
+            <label htmlFor="connection-id-input" className="block text-xs font-medium text-foreground">
               Company Connection ID
             </label>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <Input
-                id="connection-id-preview"
-                value=""
-                placeholder="Ask your administrator for your Company Connection ID"
-                disabled
-                readOnly
+                id="connection-id-input"
+                value={connectionCode}
+                onChange={(e) => setConnectionCode(e.target.value.toUpperCase())}
+                placeholder="IQ-XXXX-XXXX-XXXX-XXXX"
                 aria-describedby="connection-id-helper"
                 className="font-mono text-xs"
+                autoComplete="off"
+                required
               />
-              <Button type="button" disabled className="shrink-0">
-                Request Connection
+              <Button type="submit" disabled={lookingUp || !connectionCode.trim()} className="shrink-0">
+                {lookingUp ? 'Verifying ID...' : 'Verify Connection ID'}
               </Button>
             </div>
             <p id="connection-id-helper" className="text-xs text-muted-foreground">
-              Company Connection ID submission is currently unavailable until your company administrator enables team invitations.
+              Enter the Company Connection ID shared by your employer to preview their workspace identity.
             </p>
-          </div>
+          </form>
+
+          {preview && (
+            <div
+              role="status"
+              className="p-4 rounded-[8px] border border-primary/30 bg-primary/5 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Building2 className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <span className="text-sm font-semibold text-foreground">{preview.companyName}</span>
+                </div>
+                <span className="text-[11px] font-medium text-amber-800 dark:text-amber-400">
+                  Not connected
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                  {preview.businessCategory}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  {preview.location}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Company verified. Your account remains unconnected until you submit a connection request and your Company Admin approves it.
+              </p>
+            </div>
+          )}
         </CardContent>
       </Card>
 

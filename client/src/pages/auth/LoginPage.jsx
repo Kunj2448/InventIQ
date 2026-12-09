@@ -48,7 +48,7 @@ export function LoginPage() {
         </div>
         <CardTitle className="text-xl font-semibold text-foreground">Sign in to InventIQ</CardTitle>
         <CardDescription className="text-xs text-muted-foreground">
-          Enter your store credentials to access the operations workspace.
+          Sign in to access your InventIQ workspace or personal account.
         </CardDescription>
       </CardHeader>
 
@@ -98,7 +98,7 @@ export function LoginPage() {
           </div>
 
           <p className="text-[11px] text-muted-foreground text-right">
-            Need a password reset? Contact your store administrator.
+            Signed-in users can update passwords in Account Settings. Self-service password recovery is not yet available.
           </p>
 
           <Button

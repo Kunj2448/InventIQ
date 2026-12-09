@@ -46,7 +46,7 @@ export function AuthLayout() {
         </div>
 
         <p className="text-xs text-muted-foreground">
-          © 2026 InventIQ. Authorized internal access only.
+          © 2026 InventIQ. Multi-company inventory &amp; operations platform.
         </p>
       </div>
 

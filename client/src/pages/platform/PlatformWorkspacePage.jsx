@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { ShieldCheck, RefreshCw, LogOut, AlertCircle, Copy, Download } from 'lucide-react';
 import authService from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
+import { formatAccessStateLabel } from '@/utils/accessLabels';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -83,12 +84,12 @@ export function PlatformWorkspacePage() {
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Access State</span>
-              <span className="font-mono font-semibold text-foreground">{accessState}</span>
+              <span className="font-semibold text-foreground">{formatAccessStateLabel(accessState)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">MFA Status</span>
               <span className="font-medium text-foreground">
-                {status?.mfaEnabled ? 'Enabled' : 'Pending'} ({status?.authenticationLevel || 'mfa_verified'})
+                {status?.mfaEnabled ? 'Enabled (Verified)' : 'Pending Setup'}
               </span>
             </div>
             <div className="flex justify-between">

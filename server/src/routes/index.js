@@ -16,6 +16,10 @@ const dashboardRoutes = require('./dashboardRoutes');
 const platformRoutes = require('./platformRoutes');
 const onboardingRoutes = require('./onboardingRoutes');
 const accountRoutes = require('./accountRoutes');
+const {
+  companyConnectionRouter,
+  staffConnectionLookupRouter,
+} = require('./connectionInviteRoutes');
 
 const router = express.Router();
 
@@ -55,5 +59,7 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/platform', platformRoutes);
 router.use('/onboarding', onboardingRoutes);
 router.use('/account', accountRoutes);
+router.use('/company/connection-id', companyConnectionRouter);
+router.use('/connections', staffConnectionLookupRouter);
 
 module.exports = router;

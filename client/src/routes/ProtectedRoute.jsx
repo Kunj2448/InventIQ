@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, resolveDefaultRouteForAccessState } from '@/context/AuthContext';
+import { formatAccessStateLabel, formatRoleLabel } from '@/utils/accessLabels';
 import { ShieldAlert, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
@@ -40,7 +41,7 @@ export function ProtectedRoute({ allowedRoles, allowedAccessStates, requiredPerm
           </div>
           <h2 className="text-lg font-semibold text-foreground mb-1.5">Access Restricted</h2>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-md mb-5 leading-relaxed">
-            Your current account state ({accessState}) cannot access this route.
+            Your current account status ({formatAccessStateLabel(accessState)}) cannot access this page.
           </p>
         </div>
       );
@@ -60,7 +61,7 @@ export function ProtectedRoute({ allowedRoles, allowedAccessStates, requiredPerm
         </div>
         <h2 className="text-lg font-semibold text-foreground mb-1.5">Access Restricted</h2>
         <p className="text-xs sm:text-sm text-muted-foreground max-w-md mb-5 leading-relaxed">
-          Your account role (<span className="font-semibold text-foreground capitalize">{effectiveRole}</span>) does not have permission to access this module. Contact your Administrator if you believe this is an error.
+          Your account role (<span className="font-semibold text-foreground">{formatRoleLabel(effectiveRole)}</span>) does not have permission to access this module. Contact your Administrator if you believe this is an error.
         </p>
         <Button type="button" onClick={() => navigate('/dashboard', { replace: true })}>
           Return to Dashboard
