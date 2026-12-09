@@ -13,7 +13,7 @@ const BUSINESS_CATEGORIES = [
   'Other',
 ];
 
-const companyAdminRegisterSchema = z
+const publicRegisterSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(100),
     email: z.string().trim().email('Please provide a valid email address').max(160),
@@ -26,6 +26,9 @@ const companyAdminRegisterSchema = z
     termsVersion: z.string().trim().max(40).optional(),
   })
   .strict();
+
+const companyAdminRegisterSchema = publicRegisterSchema;
+const staffRegisterSchema = publicRegisterSchema;
 
 const emailVerifySchema = z
   .object({
@@ -66,7 +69,9 @@ const companyOnboardingSchema = z
 
 module.exports = {
   BUSINESS_CATEGORIES,
+  publicRegisterSchema,
   companyAdminRegisterSchema,
+  staffRegisterSchema,
   emailVerifySchema,
   emailResendSchema,
   companyOnboardingSchema,

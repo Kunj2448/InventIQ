@@ -42,14 +42,15 @@ describe('InventIQ 3.0 Phase 7 Frontend Registration, Verification & Company Onb
     vi.clearAllMocks();
   });
 
-  it('renders /register account type selector with Company Admin active and Staff disabled (no Super Admin)', async () => {
+  it('renders /register account type selector with Company Admin and Staff enabled (no Super Admin)', async () => {
     authService.getMe.mockRejectedValue(new Error('Unauthenticated'));
     renderAppAt('/register');
 
     await waitFor(() => {
       expect(screen.getByText(/Create your InventIQ account/i)).toBeTruthy();
       expect(screen.getByText(/Company Admin/i)).toBeTruthy();
-      expect(screen.getByText(/Coming in Phase 8/i)).toBeTruthy();
+      expect(screen.getByText(/^Staff$/i)).toBeTruthy();
+      expect(screen.queryByText(/Coming in Phase 8/i)).toBeNull();
       expect(screen.queryByText(/Super Admin/i)).toBeNull();
     });
   });

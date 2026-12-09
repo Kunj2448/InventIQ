@@ -12,6 +12,10 @@ import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
 import { CompanyOnboardingPage } from '@/pages/onboarding/CompanyOnboardingPage';
 import { CompanyWorkspacePlaceholderPage } from '@/pages/company/CompanyWorkspacePlaceholderPage';
+import { StaffRestrictedLayout } from '@/components/layout/StaffRestrictedLayout';
+import { StaffConnectPage } from '@/pages/staff/StaffConnectPage';
+import { StaffProfilePage } from '@/pages/staff/StaffProfilePage';
+import { StaffSettingsPage } from '@/pages/staff/StaffSettingsPage';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { RouteLoader } from '@/components/common/RouteLoader';
 
@@ -100,6 +104,14 @@ export function AppRoutes() {
             </Suspense>
           }
         />
+        <Route
+          path="/register/staff"
+          element={
+            <Suspense fallback={<RouteLoader />}>
+              <RegisterPage />
+            </Suspense>
+          }
+        />
       </Route>
 
       {/* Public or Authenticated Email Verification Route */}
@@ -149,15 +161,12 @@ export function AppRoutes() {
           />
         }
       >
-        <Route
-          path="/connect"
-          element={
-            <AccessStatePlaceholderPage
-              title="Connect to a Company"
-              description="Enter a Company Connection ID or wait for your Company Admin to approve your request."
-            />
-          }
-        />
+        <Route path="/connect" element={<Navigate to="/staff/connect" replace />} />
+        <Route element={<StaffRestrictedLayout />}>
+          <Route path="/staff/connect" element={<StaffConnectPage />} />
+          <Route path="/staff/profile" element={<StaffProfilePage />} />
+          <Route path="/staff/settings" element={<StaffSettingsPage />} />
+        </Route>
       </Route>
 
       <Route

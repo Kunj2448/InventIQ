@@ -30,7 +30,7 @@ export function resolveDefaultRouteForAccessState(accessState) {
       return '/onboarding/company';
     case ACCESS_STATES.COMPANY_CONNECTION_REQUIRED:
     case ACCESS_STATES.CONNECTION_PENDING:
-      return '/connect';
+      return '/staff/connect';
     case ACCESS_STATES.COMPANY_SUSPENDED:
     case ACCESS_STATES.MEMBERSHIP_SUSPENDED:
     case ACCESS_STATES.ACCOUNT_DISABLED:

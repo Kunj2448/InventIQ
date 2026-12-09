@@ -15,6 +15,7 @@ const inventoryRoutes = require('./inventoryRoutes');
 const dashboardRoutes = require('./dashboardRoutes');
 const platformRoutes = require('./platformRoutes');
 const onboardingRoutes = require('./onboardingRoutes');
+const accountRoutes = require('./accountRoutes');
 
 const router = express.Router();
 
@@ -53,5 +54,6 @@ router.use('/inventory', inventoryRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/platform', platformRoutes);
 router.use('/onboarding', onboardingRoutes);
+router.use('/account', accountRoutes);
 
 module.exports = router;

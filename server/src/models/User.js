@@ -106,6 +106,27 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+    mfaEnrollmentTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    mfaEnrollmentTokenExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    personalPreferences: {
+      theme: {
+        type: String,
+        enum: ['light', 'dark', 'system'],
+        default: 'system',
+      },
+      compactView: {
+        type: Boolean,
+        default: false,
+      },
+    },
     mfaRecoveryCodeHashes: {
       type: [String],
       default: [],

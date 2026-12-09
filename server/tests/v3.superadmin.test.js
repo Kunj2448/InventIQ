@@ -173,12 +173,13 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
     expect(encrypted).not.toContain('JBSWY3DPEHPK3PXP');
     expect(decryptMfaSecret(encrypted)).toBe('JBSWY3DPEHPK3PXP');
 
-    await provisionSuperAdmin({
+    const ownerProvisioned = await provisionSuperAdmin({
       fullName: 'Platform Owner',
       email: OWNER_EMAIL,
       password: OWNER_PASS,
       confirmPassword: OWNER_PASS,
     });
+    expect(ownerProvisioned.enrollmentToken).toBeTruthy();
 
     // Login -> MFA_ENROLLMENT_REQUIRED
     const loginRes = await request(app)
@@ -197,11 +198,20 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
     expect(blockedPlat.status).toBe(403);
     expect(blockedPlat.body.code).toBe(ACCESS_STATES.MFA_ENROLLMENT_REQUIRED);
 
-    // Setup MFA
-    const setupRes = await request(app)
+    // Setup MFA without enrollment token is rejected
+    const missingTokenSetup = await request(app)
       .post('/api/auth/mfa/setup')
       .set('Cookie', [`inventiq_access=${accessCookie}`, `inventiq_csrf=${csrf}`])
       .set('X-CSRF-Token', csrf);
+    expect(missingTokenSetup.status).toBe(403);
+    expect(missingTokenSetup.body.code).toBe('MFA_ENROLLMENT_TOKEN_REQUIRED');
+
+    // Setup MFA with valid enrollment token
+    const setupRes = await request(app)
+      .post('/api/auth/mfa/setup')
+      .set('Cookie', [`inventiq_access=${accessCookie}`, `inventiq_csrf=${csrf}`])
+      .set('X-CSRF-Token', csrf)
+      .send({ enrollmentToken: ownerProvisioned.enrollmentToken });
     expect(setupRes.status).toBe(200);
     expect(setupRes.headers['cache-control']).toContain('no-store');
     expect(setupRes.body.data.qrDataUrl).toMatch(/^data:image\/png;base64,/);
@@ -242,7 +252,7 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
   });
 
   it('18-24. enforces TOTP verification, replay rejection, session-specific MFA, and refresh cannot bypass MFA', async () => {
-    await provisionSuperAdmin({
+    const p2 = await provisionSuperAdmin({
       fullName: 'Platform Owner',
       email: OWNER_EMAIL,
       password: OWNER_PASS,
@@ -256,7 +266,8 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
     const s1 = await request(app)
       .post('/api/auth/mfa/setup')
       .set('Cookie', [`inventiq_access=${a1}`, `inventiq_csrf=${c1}`])
-      .set('X-CSRF-Token', c1);
+      .set('X-CSRF-Token', c1)
+      .send({ enrollmentToken: p2.enrollmentToken });
     const secretBase32 = s1.body.data.manualEntryKey;
     const code1 = generateTotp(secretBase32, -30); // previous step so current step is available for next test
     await User.updateOne(
@@ -312,7 +323,7 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
   });
 
   it('25-35. handles recovery code single-use, concurrent consumption, regeneration, password change revocation, and offline MFA reset', async () => {
-    await provisionSuperAdmin({
+    const p3 = await provisionSuperAdmin({
       fullName: 'Platform Owner',
       email: OWNER_EMAIL,
       password: OWNER_PASS,
@@ -325,7 +336,8 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
     const setupRes = await request(app)
       .post('/api/auth/mfa/setup')
       .set('Cookie', [`inventiq_access=${a1}`, `inventiq_csrf=${c1}`])
-      .set('X-CSRF-Token', c1);
+      .set('X-CSRF-Token', c1)
+      .send({ enrollmentToken: p3.enrollmentToken });
     const secretBase32 = setupRes.body.data.manualEntryKey;
     const confirmRes = await request(app)
       .post('/api/auth/mfa/setup/confirm')

@@ -27,14 +27,21 @@ function resolveValidatedAppOrigin() {
   return 'http://localhost:5173';
 }
 
-function buildVerificationEmailContent({ fullName, verificationUrl, ttlMinutes }) {
-  const safeName = String(fullName || 'Business Owner').replace(/[<>&"]/g, '');
+function buildVerificationEmailContent({ fullName, verificationUrl, ttlMinutes, accountType = 'company_admin' }) {
+  const isStaff = accountType === 'staff';
+  const safeName = String(fullName || (isStaff ? 'Team Member' : 'Business Owner')).replace(/[<>&"]/g, '');
   const subject = 'Verify your InventIQ email address';
+  const actionLine = isStaff
+    ? 'Please verify your email address to activate your personal InventIQ Staff account:'
+    : 'Please verify your email address to continue setting up your company workspace:';
+  const htmlIntro = isStaff
+    ? 'Welcome to InventIQ. Confirm your email address to activate your personal Staff account. Once verified, you can manage your profile and connect with your employer when ready.'
+    : 'Welcome to InventIQ. Confirm your email address to activate your account and complete your company workspace setup.';
 
   const text = [
     `Welcome to InventIQ, ${safeName}.`,
     '',
-    'Please verify your email address to continue setting up your company workspace:',
+    actionLine,
     verificationUrl,
     '',
     `This verification link expires in ${ttlMinutes} minutes and can only be used once.`,
@@ -50,7 +57,7 @@ function buildVerificationEmailContent({ fullName, verificationUrl, ttlMinutes }
     <h1 style="font-size:18px;margin:0 0 12px;color:#0f172a;">InventIQ</h1>
     <p style="font-size:14px;line-height:1.5;margin:0 0 12px;">Hello ${safeName},</p>
     <p style="font-size:14px;line-height:1.5;margin:0 0 20px;">
-      Welcome to InventIQ. Confirm your email address to activate your account and complete your company workspace setup.
+      ${htmlIntro}
     </p>
     <p style="margin:0 0 20px;">
       <a href="${verificationUrl}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 18px;border-radius:6px;">
@@ -117,16 +124,36 @@ async function sendViaBrevo({ toEmail, toName, subject, html, text }) {
   throw lastErr || new Error('Brevo email delivery failed.');
 }
 
-async function sendVerificationEmail({ toEmail, fullName, rawToken, ttlSeconds = 3600 }) {
+async function sendVerificationEmail({ toEmail, fullName, rawToken, ttlSeconds = 3600, accountType = 'company_admin' }) {
   const origin = resolveValidatedAppOrigin();
   const verificationUrl = `${origin}/verify-email?token=${encodeURIComponent(rawToken)}`;
   const ttlMinutes = Math.max(1, Math.round(ttlSeconds / 60));
-  const content = buildVerificationEmailContent({ fullName, verificationUrl, ttlMinutes });
+  const content = buildVerificationEmailContent({ fullName, verificationUrl, ttlMinutes, accountType });
 
-  const transport = (
-    process.env.EMAIL_TRANSPORT ||
-    (process.env.NODE_ENV === 'test' ? 'test' : process.env.BREVO_API_KEY ? 'brevo' : 'test')
-  ).trim().toLowerCase();
+  const appEnv = (
+    process.env.APP_ENV ||
+    (process.env.NODE_ENV === 'production'
+      ? 'production'
+      : process.env.NODE_ENV === 'test'
+        ? 'test'
+        : 'development')
+  )
+    .trim()
+    .toLowerCase();
+
+  const isRestrictedEnv =
+    appEnv === 'production' ||
+    appEnv === 'staging' ||
+    (process.env.NODE_ENV === 'production' && appEnv !== 'development');
+
+  const explicitTransport = (process.env.EMAIL_TRANSPORT || '').trim().toLowerCase();
+  if (isRestrictedEnv && explicitTransport === 'test') {
+    throw new Error('EMAIL_TRANSPORT=test is forbidden in staging and production.');
+  }
+
+  const transport =
+    explicitTransport ||
+    (isRestrictedEnv ? 'brevo' : process.env.NODE_ENV === 'test' ? 'test' : process.env.BREVO_API_KEY ? 'brevo' : 'test');
 
   if (transport === 'test') {
     if (customTestAdapter) {

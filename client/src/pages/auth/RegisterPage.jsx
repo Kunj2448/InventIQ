@@ -32,9 +32,12 @@ function evaluatePasswordStrength(pw) {
 export function RegisterPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const isFormRoute = location.pathname === '/register/company';
+  const isCompanyFormRoute = location.pathname === '/register/company';
+  const isStaffFormRoute = location.pathname === '/register/staff';
+  const isFormRoute = isCompanyFormRoute || isStaffFormRoute;
+  const activeAccountType = isStaffFormRoute ? 'staff' : isCompanyFormRoute ? 'company_admin' : null;
 
-  const [selectedType, setSelectedType] = useState(isFormRoute ? 'company_admin' : null);
+  const [selectedType, setSelectedType] = useState(activeAccountType);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -72,7 +75,7 @@ export function RegisterPage() {
 
     setSubmitting(true);
     try {
-      const res = await authService.registerCompanyAdmin({
+      const payload = {
         fullName: fullName.trim(),
         email: email.trim(),
         phone: phone.trim() || undefined,
@@ -80,7 +83,11 @@ export function RegisterPage() {
         confirmPassword,
         termsAccepted: true,
         termsVersion: 'v3.0-draft',
-      });
+      };
+      const res =
+        activeAccountType === 'staff' || selectedType === 'staff'
+          ? await authService.registerStaff(payload)
+          : await authService.registerCompanyAdmin(payload);
       if (res.success) {
         setSubmitted(true);
       } else {
@@ -102,7 +109,10 @@ export function RegisterPage() {
           </div>
           <CardTitle className="text-xl font-semibold text-foreground">Check your email</CardTitle>
           <CardDescription className="text-xs text-muted-foreground leading-relaxed">
-            If <span className="font-medium text-foreground">{email.trim()}</span> is eligible, we have sent a verification link. Verify your email before setting up your company workspace.
+            If <span className="font-medium text-foreground">{email.trim()}</span> is eligible, we have sent a verification link.{' '}
+            {isStaffFormRoute || selectedType === 'staff'
+              ? 'Verify your email to activate your personal Staff account.'
+              : 'Verify your email before setting up your company workspace.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -117,7 +127,7 @@ export function RegisterPage() {
     );
   }
 
-  if (!isFormRoute && selectedType !== 'company_admin') {
+  if (!isFormRoute && !selectedType) {
     return (
       <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
         <CardHeader className="space-y-1.5 pb-4">
@@ -133,7 +143,7 @@ export function RegisterPage() {
               setSelectedType('company_admin');
               navigate('/register/company');
             }}
-            className="w-full text-left p-4 rounded-[8px] border border-border bg-background hover:border-primary transition-colors cursor-pointer flex items-start gap-3"
+            className="w-full text-left p-4 rounded-[8px] border border-border bg-background hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer flex items-start gap-3"
           >
             <div className="h-9 w-9 rounded-[6px] bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <Building2 className="h-4 w-4" aria-hidden="true" />
@@ -141,31 +151,31 @@ export function RegisterPage() {
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold text-foreground">Company Admin</div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Manage your own business workspace, inventory, sales, and team.
+                Create and manage your own company workspace, inventory, sales and team.
               </p>
             </div>
             <ArrowRight className="h-4 w-4 text-muted-foreground mt-1 shrink-0" aria-hidden="true" />
           </button>
 
-          <div
-            aria-disabled="true"
-            className="w-full text-left p-4 rounded-[8px] border border-border bg-muted/40 opacity-70 flex items-start gap-3 cursor-not-allowed"
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedType('staff');
+              navigate('/register/staff');
+            }}
+            className="w-full text-left p-4 rounded-[8px] border border-border bg-background hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer flex items-start gap-3"
           >
-            <div className="h-9 w-9 rounded-[6px] bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+            <div className="h-9 w-9 rounded-[6px] bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <Users className="h-4 w-4" aria-hidden="true" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-foreground">Staff Member</span>
-                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border">
-                  Coming in Phase 8
-                </span>
-              </div>
+              <div className="text-sm font-semibold text-foreground">Staff</div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Connect with an existing company using a Company Connection ID.
+                Create your personal account and connect with your employer&apos;s company.
               </p>
             </div>
-          </div>
+            <ArrowRight className="h-4 w-4 text-muted-foreground mt-1 shrink-0" aria-hidden="true" />
+          </button>
 
           <p className="text-xs text-center text-muted-foreground pt-2">
             Already have an account?{' '}
@@ -178,11 +188,15 @@ export function RegisterPage() {
     );
   }
 
+  const isStaffMode = isStaffFormRoute || selectedType === 'staff';
+
   return (
     <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
       <CardHeader className="space-y-1.5 pb-4">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-xl font-semibold text-foreground">Company Admin Registration</CardTitle>
+          <CardTitle className="text-xl font-semibold text-foreground">
+            {isStaffMode ? 'Staff Registration' : 'Company Admin Registration'}
+          </CardTitle>
           <button
             type="button"
             onClick={() => {
@@ -196,7 +210,9 @@ export function RegisterPage() {
           </button>
         </div>
         <CardDescription className="text-xs text-muted-foreground">
-          Create your personal owner account first. Company details come after email verification.
+          {isStaffMode
+            ? 'Create your personal Staff account. You can connect with your employer after verifying your email.'
+            : 'Create your personal owner account first. Company details come after email verification.'}
         </CardDescription>
       </CardHeader>
 
@@ -231,7 +247,7 @@ export function RegisterPage() {
 
           <div>
             <label htmlFor="reg-email" className="block text-xs font-medium text-foreground mb-1">
-              Work Email Address
+              {isStaffMode ? 'Email Address' : 'Work Email Address'}
             </label>
             <div className="relative">
               <Mail className="h-4 w-4 text-muted-foreground absolute left-3 top-2.5" aria-hidden="true" />
@@ -240,7 +256,7 @@ export function RegisterPage() {
                 type="email"
                 autoComplete="email"
                 className="pl-9"
-                placeholder="owner@company.in"
+                placeholder={isStaffMode ? 'you@example.com' : 'owner@company.in'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -322,7 +338,11 @@ export function RegisterPage() {
           </label>
 
           <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? 'Creating Account...' : 'Create Company Admin Account'}
+            {submitting
+              ? 'Creating Account...'
+              : isStaffMode
+                ? 'Create Staff Account'
+                : 'Create Company Admin Account'}
           </Button>
         </form>
 

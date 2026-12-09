@@ -19,6 +19,7 @@ const {
 } = require('../controllers/mfaController');
 const {
   registerCompanyAdmin,
+  registerStaff,
   verifyEmail,
   resendVerificationEmail,
 } = require('../controllers/onboardingController');
@@ -33,6 +34,7 @@ const { validateBody } = require('../middleware/validateMiddleware');
 const { loginSchema, registerSchema } = require('../validators/authValidators');
 const {
   companyAdminRegisterSchema,
+  staffRegisterSchema,
   emailVerifySchema,
   emailResendSchema,
 } = require('../validators/onboardingValidators');
@@ -87,6 +89,12 @@ router.post(
   registrationLimiter,
   validateBody(companyAdminRegisterSchema),
   registerCompanyAdmin
+);
+router.post(
+  '/register/staff',
+  registrationLimiter,
+  validateBody(staffRegisterSchema),
+  registerStaff
 );
 router.post('/email/verify', authLimiter, validateBody(emailVerifySchema), verifyEmail);
 router.post(

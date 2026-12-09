@@ -8,160 +8,36 @@ const Session = require('../models/Session');
 const IdempotencyRecord = require('../models/IdempotencyRecord');
 const EmailVerificationToken = require('../models/EmailVerificationToken');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
-const { validateCompanyAdminPassword } = require('../utils/passwordPolicy');
-const { sendVerificationEmail } = require('../services/emailService');
 const { runInTransaction } = require('../utils/transaction');
 const { PERMISSION_VOCABULARY } = require('../utils/permissions');
 const { resolveAuthContext, buildAuthResponse } = require('../services/authService');
 const { logSecurityEvent } = require('../utils/securityLogger');
+const {
+  RESEND_COOLDOWN_MS,
+  issueAndDeliverVerificationEmail,
+  buildGenericRegistrationSuccess,
+  registerPublicAccount,
+} = require('../services/registrationService');
 
-const RESEND_COOLDOWN_MS = 60 * 1000;
-
-function getVerificationTtlSeconds() {
-  return Math.max(300, Number(process.env.EMAIL_VERIFICATION_TTL) || 3600);
-}
-
-async function issueAndDeliverVerificationEmail(user) {
-  const now = new Date();
-  const ttlSeconds = getVerificationTtlSeconds();
-  const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
-
-  // Invalidate any prior unconsumed verification tokens for this user
-  await EmailVerificationToken.updateMany(
-    { userId: user._id, purpose: 'email_verification', consumedAt: null },
-    { $set: { consumedAt: now } }
-  );
-
-  const rawToken = EmailVerificationToken.generateRawToken();
-  const tokenHash = EmailVerificationToken.hashToken(rawToken);
-
-  await EmailVerificationToken.create({
-    userId: user._id,
-    tokenHash,
-    purpose: 'email_verification',
-    expiresAt,
-  });
-
-  let emailDeliveryStatus = 'sent';
+async function handlePublicRegistration(accountType, req, res, next) {
   try {
-    await sendVerificationEmail({
-      toEmail: user.email,
-      fullName: user.fullName,
-      rawToken,
-      ttlSeconds,
-    });
-  } catch (err) {
-    emailDeliveryStatus = 'delivery_failed_retry_available';
-    await logSecurityEvent({
-      actor: user,
-      action: 'EMAIL_VERIFICATION_DELIVERY_FAILED',
-      moduleName: 'auth',
-      description: 'Verification email provider delivery failed',
-      metadata: { reason: err.message },
-    });
-  }
-
-  return { emailDeliveryStatus, expiresAt };
-}
-
-/**
- * POST /api/auth/register/company-admin
- */
-const registerCompanyAdmin = async (req, res, next) => {
-  try {
-    const { fullName, email, phone, password, confirmPassword, termsVersion } = req.body;
-    const normalizedEmail = email.trim().toLowerCase();
-
-    const pwCheck = validateCompanyAdminPassword(password);
-    if (!pwCheck.valid) {
-      return sendError(res, pwCheck.message, 400);
-    }
-    if (password !== confirmPassword) {
-      return sendError(res, 'Password confirmation does not match.', 400);
-    }
-
-    const existing = await User.findOne({ email: normalizedEmail })
-      .select('_id platformRole accountType emailVerifiedAt accountStatus fullName email')
-      .lean();
-
-    if (existing) {
-      // Generic non-enumerating response: never reveal Super Admin, Staff, or existing account status
-      if (
-        existing.platformRole === 'user' &&
-        existing.accountType === 'company_admin' &&
-        !existing.emailVerifiedAt &&
-        existing.accountStatus === 'active'
-      ) {
-        const recentToken = await EmailVerificationToken.findOne({
-          userId: existing._id,
-          purpose: 'email_verification',
-        })
-          .sort({ createdAt: -1 })
-          .lean();
-        if (!recentToken || Date.now() - new Date(recentToken.createdAt).getTime() >= RESEND_COOLDOWN_MS) {
-          await issueAndDeliverVerificationEmail(existing);
-        }
-      }
-
-      return sendSuccess(
-        res,
-        'If this email is eligible, verification instructions have been sent.',
-        {
-          registrationAccepted: true,
-          emailVerificationRequired: true,
-        },
-        201
-      );
-    }
-
-    let user;
-    try {
-      user = await User.create({
-        fullName: fullName.trim(),
-        email: normalizedEmail,
-        phone: phone ? phone.trim() : '+00 00000 00000',
-        password,
-        role: 'admin',
-        platformRole: 'user',
-        accountType: 'company_admin',
-        emailVerifiedAt: null,
-        accountStatus: 'active',
-        isActive: true,
-        termsAcceptedAt: new Date(),
-        termsVersion: termsVersion || 'v3.0-draft',
-      });
-    } catch (err) {
-      if (err && err.code === 11000) {
-        return sendSuccess(
-          res,
-          'If this email is eligible, verification instructions have been sent.',
-          {
-            registrationAccepted: true,
-            emailVerificationRequired: true,
-          },
-          201
-        );
-      }
-      throw err;
-    }
-
-    await logSecurityEvent({
-      actor: user,
-      action: 'COMPANY_ADMIN_REGISTERED',
-      moduleName: 'auth',
-      description: 'New Company Admin account registered (unverified)',
-      metadata: { accountType: 'company_admin' },
+    const result = await registerPublicAccount({
+      accountType,
+      fullName: req.body.fullName,
+      email: req.body.email,
+      phone: req.body.phone,
+      password: req.body.password,
+      confirmPassword: req.body.confirmPassword,
+      termsVersion: req.body.termsVersion,
+      req,
     });
 
-    const { emailDeliveryStatus } = await issueAndDeliverVerificationEmail(user);
-
-    await logSecurityEvent({
-      actor: user,
-      action: 'EMAIL_VERIFICATION_REQUESTED',
-      moduleName: 'auth',
-      description: 'Email verification challenge issued',
-      metadata: { emailDeliveryStatus },
-    });
+    if (result.errorStatus) {
+      return sendError(res, result.errorMessage, result.errorStatus);
+    }
+    if (result.genericAccepted) {
+      return buildGenericRegistrationSuccess(res);
+    }
 
     return sendSuccess(
       res,
@@ -169,22 +45,27 @@ const registerCompanyAdmin = async (req, res, next) => {
       {
         registrationAccepted: true,
         emailVerificationRequired: true,
-        emailDeliveryStatus,
-        user: {
-          id: String(user._id),
-          fullName: user.fullName,
-          email: user.email,
-          platformRole: user.platformRole,
-          accountType: user.accountType,
-          emailVerified: false,
-        },
+        emailDeliveryStatus: result.emailDeliveryStatus,
+        user: result.user,
       },
       201
     );
   } catch (error) {
     next(error);
   }
-};
+}
+
+/**
+ * POST /api/auth/register/company-admin
+ */
+const registerCompanyAdmin = async (req, res, next) =>
+  handlePublicRegistration('company_admin', req, res, next);
+
+/**
+ * POST /api/auth/register/staff
+ */
+const registerStaff = async (req, res, next) =>
+  handlePublicRegistration('staff', req, res, next);
 
 /**
  * POST /api/auth/email/verify
@@ -233,10 +114,10 @@ const verifyEmail = async (req, res, next) => {
 
     await logSecurityEvent({
       actor: user,
-      action: 'EMAIL_VERIFICATION_COMPLETED',
+      action: user.accountType === 'staff' ? 'STAFF_EMAIL_VERIFIED' : 'EMAIL_VERIFICATION_COMPLETED',
       moduleName: 'auth',
       description: 'User email address verified',
-      metadata: { ip: req.ip },
+      metadata: { ip: req.ip, accountType: user.accountType || null },
     });
 
     const authContext = await resolveAuthContext(user, null);
@@ -300,10 +181,13 @@ const resendVerificationEmail = async (req, res, next) => {
 
     await logSecurityEvent({
       actor: targetUser,
-      action: 'EMAIL_VERIFICATION_REQUESTED',
+      action:
+        targetUser.accountType === 'staff'
+          ? 'STAFF_EMAIL_VERIFICATION_REQUESTED'
+          : 'EMAIL_VERIFICATION_REQUESTED',
       moduleName: 'auth',
       description: 'Verification email resent',
-      metadata: { emailDeliveryStatus },
+      metadata: { emailDeliveryStatus, accountType: targetUser.accountType || null },
     });
 
     return sendSuccess(res, 'Verification email sent.', {
@@ -568,6 +452,7 @@ const createCompanyOnboarding = async (req, res, next) => {
 
 module.exports = {
   registerCompanyAdmin,
+  registerStaff,
   verifyEmail,
   resendVerificationEmail,
   createCompanyOnboarding,

@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const Session = require('../models/Session');
@@ -111,12 +112,41 @@ async function upgradeSessionAndIssueTokens(res, req, user, authenticationLevel 
 const setupMfa = async (req, res, next) => {
   try {
     setNoStoreHeaders(res);
-    const user = await User.findById(req.user._id).select('+mfaSecretEncrypted +mfaPendingSecretEncrypted +mfaPendingExpiresAt');
+    const user = await User.findById(req.user._id).select(
+      '+mfaSecretEncrypted +mfaPendingSecretEncrypted +mfaPendingExpiresAt +mfaEnrollmentTokenHash +mfaEnrollmentTokenExpiresAt'
+    );
     if (!user || user.platformRole !== 'super_admin') {
       return sendMfaError(res, 'Forbidden: Platform owner privileges required.', 403, 'PLATFORM_ACCESS_DENIED');
     }
     if (user.mfaEnabled) {
       return sendMfaError(res, 'MFA is already enrolled for this account.', 409, 'MFA_ALREADY_ENABLED');
+    }
+    if (user.mfaEnrollmentTokenHash) {
+      const providedToken = String(
+        req.body?.enrollmentToken || req.headers['x-mfa-enrollment-token'] || ''
+      ).trim();
+      if (!providedToken) {
+        return sendMfaError(
+          res,
+          'A valid provisioning enrollment token is required for initial Super Admin MFA setup.',
+          403,
+          'MFA_ENROLLMENT_TOKEN_REQUIRED'
+        );
+      }
+      if (!user.mfaEnrollmentTokenExpiresAt || user.mfaEnrollmentTokenExpiresAt <= new Date()) {
+        return sendMfaError(
+          res,
+          'Initial MFA enrollment token has expired. Re-run offline reset/provisioning.',
+          403,
+          'MFA_ENROLLMENT_TOKEN_EXPIRED'
+        );
+      }
+      const providedHash = crypto.createHash('sha256').update(providedToken).digest('hex');
+      const expectedBuf = Buffer.from(user.mfaEnrollmentTokenHash, 'hex');
+      const providedBuf = Buffer.from(providedHash, 'hex');
+      if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+        return sendMfaError(res, 'Invalid MFA enrollment token.', 403, 'INVALID_MFA_ENROLLMENT_TOKEN');
+      }
     }
     if (req.session?.challengeExpiresAt && new Date(req.session.challengeExpiresAt) <= new Date()) {
       return sendMfaError(res, 'Enrollment session expired. Please sign in again.', 401, 'MFA_CHALLENGE_EXPIRED');
@@ -196,6 +226,8 @@ const confirmMfaSetup = async (req, res, next) => {
           mfaSecretEncrypted: user.mfaPendingSecretEncrypted,
           mfaPendingSecretEncrypted: null,
           mfaPendingExpiresAt: null,
+          mfaEnrollmentTokenHash: null,
+          mfaEnrollmentTokenExpiresAt: null,
           mfaRecoveryCodeHashes: hashedCodes,
           mfaLastAcceptedStep: check.acceptedStep,
           mfaFailedAttempts: 0,

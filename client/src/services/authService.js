@@ -117,6 +117,36 @@ export const authService = {
     return response.data;
   },
 
+  async registerStaff(payload) {
+    const response = await API.post('/auth/register/staff', payload);
+    return response.data;
+  },
+
+  async getAccountProfile() {
+    const response = await API.get('/account/profile');
+    return response.data;
+  },
+
+  async updateAccountProfile(payload) {
+    const response = await API.patch('/account/profile', payload);
+    return response.data;
+  },
+
+  async getAccountSettings() {
+    const response = await API.get('/account/settings');
+    return response.data;
+  },
+
+  async updateAccountSettings(payload) {
+    const response = await API.patch('/account/settings', payload);
+    return response.data;
+  },
+
+  async changeAccountPassword(payload) {
+    const response = await API.post('/account/change-password', payload);
+    return response.data;
+  },
+
   async verifyEmail(token) {
     const response = await API.post('/auth/email/verify', { token });
     return response.data;

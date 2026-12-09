@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const readline = require('readline');
 const dotenv = require('dotenv');
 const { connectDB, disconnectDB, resolveAppEnv, resolveEffectiveDbName } = require('../config/db');
@@ -141,6 +142,10 @@ async function provisionSuperAdmin({ fullName, email, password, confirmPassword,
     );
   }
 
+  const rawEnrollmentToken = crypto.randomBytes(32).toString('hex');
+  const enrollmentTokenHash = crypto.createHash('sha256').update(rawEnrollmentToken).digest('hex');
+  const enrollmentTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
   const owner = await User.create({
     fullName: cleanName,
     email: normalizedEmail,
@@ -153,6 +158,8 @@ async function provisionSuperAdmin({ fullName, email, password, confirmPassword,
     accountStatus: 'active',
     isActive: true,
     mfaEnabled: false,
+    mfaEnrollmentTokenHash: enrollmentTokenHash,
+    mfaEnrollmentTokenExpiresAt: enrollmentTokenExpiresAt,
   });
 
   await PlatformAuditLog.create({
@@ -174,6 +181,8 @@ async function provisionSuperAdmin({ fullName, email, password, confirmPassword,
     fullName: owner.fullName,
     email: owner.email,
     platformRole: owner.platformRole,
+    enrollmentToken: rawEnrollmentToken,
+    enrollmentTokenExpiresAt: enrollmentTokenExpiresAt.toISOString(),
   };
 }
 
@@ -211,6 +220,7 @@ if (require.main === module) {
     await User.syncIndexes();
     const created = await provisionSuperAdmin({ fullName, email, password, confirmPassword });
     console.log(`Super Admin provisioned successfully: ${created.email} (id: ${created.id})`);
+    console.log(`One-time MFA Enrollment Token (valid 24h, store securely): ${created.enrollmentToken}`);
     await disconnectDB();
     process.exit(0);
   })().catch(async (err) => {

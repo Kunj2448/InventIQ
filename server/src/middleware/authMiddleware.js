@@ -237,10 +237,13 @@ const requireActiveMembership = (req, res, next) => {
   if (!req.authContext.membershipId || req.authContext.membershipStatus !== 'active') {
     logSecurityEvent({
       actor: req.user,
-      action: 'MEMBERSHIP_ACCESS_DENIED',
+      action:
+        req.authContext.accountType === 'staff'
+          ? 'UNAUTHORIZED_COMPANY_ACCESS_ATTEMPT'
+          : 'MEMBERSHIP_ACCESS_DENIED',
       moduleName: 'auth',
       description: `User ${req.user.email} denied workspace access (${req.authContext.accessState})`,
-      metadata: { accessState: req.authContext.accessState, path: req.originalUrl },
+      metadata: { accessState: req.authContext.accessState, method: req.method, path: req.originalUrl },
     });
     return sendAuthError(
       res,
@@ -379,7 +382,13 @@ async function enforceWorkspaceOrLegacyGuard(req, res, next) {
     );
   }
 
+  const isV3Runtime =
+    process.env.INVENTIQ_RUNTIME_ARCHITECTURE === 'v3' ||
+    process.env.INVENTIQ_STRICT_V3_AUTH === 'true' ||
+    process.env.NODE_ENV !== 'test';
+
   // Legacy unscoped v2.0 endpoints must ALWAYS fail closed in multi-company runtime
+  // and in V3 runtime regardless of whether zero, one, or multiple companies exist.
   const companies = await Company.find({}).select('_id').limit(2).lean();
   if (companies.length > 1) {
     return sendAuthError(
@@ -391,11 +400,10 @@ async function enforceWorkspaceOrLegacyGuard(req, res, next) {
   }
 
   const isV3ManagedUser =
+    isV3Runtime ||
     Boolean(ctx.emailVerified) ||
     Boolean(ctx.accountType) ||
-    Boolean(ctx.membershipStatus) ||
-    process.env.INVENTIQ_STRICT_V3_AUTH === 'true' ||
-    process.env.NODE_ENV !== 'test';
+    Boolean(ctx.membershipStatus);
 
   if (isV3ManagedUser) {
     if (!ctx.emailVerified) {
@@ -410,6 +418,16 @@ async function enforceWorkspaceOrLegacyGuard(req, res, next) {
       return sendAuthError(res, 'Company workspace is suspended.', 403, ACCESS_STATES.COMPANY_SUSPENDED);
     }
     if (!ctx.membershipId || ctx.membershipStatus !== 'active' || !ctx.companyId) {
+      logSecurityEvent({
+        actor: req.user,
+        action:
+          ctx.accountType === 'staff'
+            ? 'UNAUTHORIZED_COMPANY_ACCESS_ATTEMPT'
+            : 'MEMBERSHIP_ACCESS_DENIED',
+        moduleName: 'auth',
+        description: `Unconnected or unauthorized user ${req.user.email} blocked from ${req.method} ${req.originalUrl}`,
+        metadata: { accessState: ctx.accessState, method: req.method, path: req.originalUrl },
+      });
       return sendAuthError(res, 'Active company membership required.', 403, ctx.accessState);
     }
     return next();

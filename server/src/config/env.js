@@ -111,6 +111,17 @@ function loadEnvConfig() {
     throw new Error('ALLOW_DEMO_SEED cannot be enabled in production or staging.');
   }
 
+  if (
+    (isLiveProduction || isStaging) &&
+    (process.env.EMAIL_TRANSPORT || '').trim().toLowerCase() === 'test'
+  ) {
+    throw new Error('EMAIL_TRANSPORT=test cannot be enabled in staging or production.');
+  }
+
+  if ((isLiveProduction || isStaging) && process.env.INVENTIQ_ALLOW_LEGACY_TESTS === 'true') {
+    throw new Error('INVENTIQ_ALLOW_LEGACY_TESTS cannot be enabled in staging or production.');
+  }
+
   let trustProxyHops = false;
   if (isProduction) {
     const rawHops = process.env.TRUST_PROXY_HOPS !== undefined ? Number(process.env.TRUST_PROXY_HOPS) : 1;
