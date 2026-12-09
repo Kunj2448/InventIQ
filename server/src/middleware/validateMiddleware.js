@@ -18,6 +18,21 @@ function validateBody(schema) {
   };
 }
 
+function validateQuery(schema) {
+  return (req, res, next) => {
+    const result = schema.safeParse(req.query);
+    if (!result.success) {
+      const errors = result.error.issues.map((issue) => {
+        const path = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
+        return `${path}${issue.message}`;
+      });
+      return sendError(res, errors[0] || 'Invalid query parameters', 400, errors, 'VALIDATION_ERROR');
+    }
+    req.query = result.data;
+    return next();
+  };
+}
+
 /**
  * Validate route :id parameter is a 24-char MongoDB ObjectId.
  */
@@ -33,5 +48,6 @@ function validateObjectIdParam(paramName = 'id') {
 
 module.exports = {
   validateBody,
+  validateQuery,
   validateObjectIdParam,
 };

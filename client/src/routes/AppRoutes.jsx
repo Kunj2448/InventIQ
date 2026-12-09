@@ -12,8 +12,10 @@ import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
 import { CompanyOnboardingPage } from '@/pages/onboarding/CompanyOnboardingPage';
 import { CompanyWorkspacePlaceholderPage } from '@/pages/company/CompanyWorkspacePlaceholderPage';
+import { CompanyConnectionRequestsPage } from '@/pages/company/CompanyConnectionRequestsPage';
 import { StaffRestrictedLayout } from '@/components/layout/StaffRestrictedLayout';
 import { StaffConnectPage } from '@/pages/staff/StaffConnectPage';
+import { StaffWorkspacePlaceholderPage } from '@/pages/staff/StaffWorkspacePlaceholderPage';
 import { StaffProfilePage } from '@/pages/staff/StaffProfilePage';
 import { StaffSettingsPage } from '@/pages/staff/StaffSettingsPage';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
@@ -164,8 +166,33 @@ export function AppRoutes() {
         <Route path="/connect" element={<Navigate to="/staff/connect" replace />} />
         <Route element={<StaffRestrictedLayout />}>
           <Route path="/staff/connect" element={<StaffConnectPage />} />
+        </Route>
+      </Route>
+
+      <Route
+        element={
+          <ProtectedRoute
+            allowedAccessStates={[
+              ACCESS_STATES.COMPANY_CONNECTION_REQUIRED,
+              ACCESS_STATES.CONNECTION_PENDING,
+              ACCESS_STATES.STAFF_READY,
+            ]}
+          />
+        }
+      >
+        <Route element={<StaffRestrictedLayout />}>
           <Route path="/staff/profile" element={<StaffProfilePage />} />
           <Route path="/staff/settings" element={<StaffSettingsPage />} />
+        </Route>
+      </Route>
+
+      <Route
+        element={
+          <ProtectedRoute allowedAccessStates={[ACCESS_STATES.STAFF_READY]} />
+        }
+      >
+        <Route element={<StaffRestrictedLayout />}>
+          <Route path="/staff/workspace" element={<StaffWorkspacePlaceholderPage />} />
         </Route>
       </Route>
 
@@ -224,6 +251,9 @@ export function AppRoutes() {
         }
       >
         <Route path="/workspace" element={<CompanyWorkspacePlaceholderPage />} />
+        <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+          <Route path="/company/requests" element={<CompanyConnectionRequestsPage />} />
+        </Route>
         <Route element={<DashboardLayout />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />

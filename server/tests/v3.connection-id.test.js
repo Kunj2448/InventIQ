@@ -266,6 +266,18 @@ describe('InventIQ 3.0 Phase 9 Company Connection ID System', () => {
     expect(logs).not.toContain(codeA1);
     expect(logs).not.toContain(codeA2);
     expect(logs).not.toContain(codeB);
+
+    // Concurrent Connection ID generate race: only 1 succeeds
+    const adminC = await registerVerifyOnboardAdmin({
+      fullName: 'Admin Gamma',
+      email: 'admin.c.p9@inventiq-synth.test',
+      companyName: 'Gamma Co',
+    });
+    const [g1, g2] = await Promise.all([
+      request(app).post('/api/company/connection-id/generate').set('Authorization', `Bearer ${adminC.token}`).send({}),
+      request(app).post('/api/company/connection-id/generate').set('Authorization', `Bearer ${adminC.token}`).send({}),
+    ]);
+    expect([g1.status, g2.status].sort()).toEqual([201, 409]);
   });
 
   it('enforces lookup rate limiting when enabled', async () => {

@@ -16,7 +16,7 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const from = location.state?.from?.pathname || '/dashboard';
+  const from = location.state?.from?.pathname || null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -32,7 +32,7 @@ export function LoginPage() {
       const target =
         result.accessState && !['COMPANY_ADMIN_READY', 'STAFF_READY'].includes(result.accessState)
           ? resolveDefaultRouteForAccessState(result.accessState)
-          : from;
+          : from || resolveDefaultRouteForAccessState(result.accessState);
       navigate(target, { replace: true });
     }
   };

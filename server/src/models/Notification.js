@@ -74,6 +74,10 @@ const notificationSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    dedupKey: {
+      type: String,
+      default: null,
+    },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -97,6 +101,10 @@ notificationSchema.pre('validate', function validateNotificationScope() {
 notificationSchema.index({ companyId: 1, isRead: 1, module: 1, createdAt: -1 });
 notificationSchema.index({ companyId: 1, module: 1, createdAt: -1 });
 notificationSchema.index({ recipientUserId: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index(
+  { dedupKey: 1 },
+  { unique: true, partialFilterExpression: { dedupKey: { $type: 'string' } } }
+);
 
 const Notification = mongoose.models.Notification || mongoose.model('Notification', notificationSchema);
 module.exports = Notification;

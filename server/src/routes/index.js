@@ -20,6 +20,10 @@ const {
   companyConnectionRouter,
   staffConnectionLookupRouter,
 } = require('./connectionInviteRoutes');
+const {
+  staffRequestRouter,
+  companyRequestRouter,
+} = require('./connectionRequestRoutes');
 
 const router = express.Router();
 
@@ -60,6 +64,8 @@ router.use('/platform', platformRoutes);
 router.use('/onboarding', onboardingRoutes);
 router.use('/account', accountRoutes);
 router.use('/company/connection-id', companyConnectionRouter);
+router.use('/company/connection-requests', companyRequestRouter);
 router.use('/connections', staffConnectionLookupRouter);
+router.use('/connections', staffRequestRouter);
 
 module.exports = router;

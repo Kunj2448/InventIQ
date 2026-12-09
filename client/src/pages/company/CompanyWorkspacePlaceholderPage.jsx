@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, CheckCircle2, User, LogOut } from 'lucide-react';
+import { Building2, CheckCircle2, User, LogOut, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { formatAccessStateLabel, formatRoleLabel } from '@/utils/accessLabels';
 import { CompanyConnectionIdPanel } from '@/components/company/CompanyConnectionIdPanel';
@@ -55,6 +55,12 @@ export function CompanyWorkspacePlaceholderPage() {
           <CompanyConnectionIdPanel />
 
           <div className="flex flex-wrap gap-2">
+            <Link to="/company/requests">
+              <Button type="button" size="sm">
+                <Users className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                Team Connection Requests
+              </Button>
+            </Link>
             <Link to="/account/profile">
               <Button type="button" variant="outline" size="sm">
                 <User className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />

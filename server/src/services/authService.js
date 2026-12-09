@@ -66,6 +66,7 @@ async function resolveAuthContext(user, session = null) {
       const pending = await ConnectionRequest.findOne({
         requesterUserId: user._id,
         status: 'pending',
+        expiresAt: { $gt: new Date() },
       })
         .select('_id')
         .lean();

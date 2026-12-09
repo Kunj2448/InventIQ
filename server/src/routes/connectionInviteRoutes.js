@@ -24,7 +24,10 @@ const { ACCESS_STATES } = require('../utils/accessStates');
 
 const connectionLookupLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  max: () =>
+    process.env.NODE_ENV === 'production' || process.env.INVENTIQ_TEST_LOOKUP_RATELIMIT === 'true'
+      ? 10
+      : 100,
   standardHeaders: true,
   legacyHeaders: false,
   skip: () => process.env.NODE_ENV === 'test' && process.env.INVENTIQ_TEST_LOOKUP_RATELIMIT !== 'true',

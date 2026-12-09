@@ -175,6 +175,47 @@ export const authService = {
     return response.data;
   },
 
+  async submitConnectionRequest({ connectionCode, message = '', idempotencyKey = '' }) {
+    const response = await API.post(
+      '/connections/requests',
+      { connectionCode, message },
+      idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined
+    );
+    return response.data;
+  },
+
+  async listMyConnectionRequests() {
+    const response = await API.get('/connections/requests');
+    return response.data;
+  },
+
+  async cancelMyConnectionRequest(requestId) {
+    const response = await API.post(`/connections/requests/${requestId}/cancel`);
+    return response.data;
+  },
+
+  async listCompanyConnectionRequests({ status = 'pending', search = '', page = 1, limit = 10 } = {}) {
+    const response = await API.get('/company/connection-requests', {
+      params: { status, search, page, limit },
+    });
+    return response.data;
+  },
+
+  async getCompanyConnectionRequest(requestId) {
+    const response = await API.get(`/company/connection-requests/${requestId}`);
+    return response.data;
+  },
+
+  async approveCompanyConnectionRequest(requestId) {
+    const response = await API.post(`/company/connection-requests/${requestId}/approve`, {});
+    return response.data;
+  },
+
+  async rejectCompanyConnectionRequest(requestId, { reason = '' } = {}) {
+    const response = await API.post(`/company/connection-requests/${requestId}/reject`, { reason });
+    return response.data;
+  },
+
   async verifyEmail(token) {
     const response = await API.post('/auth/email/verify', { token });
     return response.data;

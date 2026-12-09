@@ -108,11 +108,33 @@ export function CompanyConnectionIdPanel() {
   const handleCopy = async () => {
     if (!revealedCode) return;
     try {
-      await navigator.clipboard?.writeText(revealedCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(revealedCode);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+        return;
+      }
+      throw new Error('Clipboard API unavailable');
     } catch {
-      setCopied(false);
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = revealedCode;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (ok) {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+          return;
+        }
+      } catch {
+        // Ignore fallback failure
+      }
+      setStatusMessage('Clipboard unavailable — please select the Connection ID and copy manually.');
     }
   };
 

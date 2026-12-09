@@ -29,12 +29,16 @@ const connectionRequestSchema = new mongoose.Schema(
       ref: 'User',
       required: [true, 'requesterUserId is required'],
       immutable: true,
-      index: true,
     },
     companyInviteId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'CompanyInvite',
       required: [true, 'companyInviteId is required'],
+    },
+    inviteVersion: {
+      type: Number,
+      default: 1,
+      min: 1,
     },
     status: {
       type: String,
@@ -110,6 +114,16 @@ connectionRequestSchema.pre('findOneAndUpdate', async function () {
     }
   }
 });
+
+// Enforce at most ONE active pending connection request per Staff account initially
+connectionRequestSchema.index(
+  { requesterUserId: 1 },
+  {
+    name: 'uniq_pending_request_per_user',
+    unique: true,
+    partialFilterExpression: { status: 'pending' },
+  }
+);
 
 // Prevent duplicate pending requests for the same user and company while preserving historical terminal rows
 connectionRequestSchema.index(

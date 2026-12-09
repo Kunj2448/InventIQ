@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Link2,
+  Building2,
   User as UserIcon,
   Settings,
   LogOut,
@@ -11,21 +12,30 @@ import {
   X,
   Package,
 } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, ACCESS_STATES } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Button } from '@/components/ui/Button';
 
-const STAFF_NAV_ITEMS = [
-  { to: '/staff/connect', label: 'Connection', icon: Link2 },
-  { to: '/staff/profile', label: 'My Profile', icon: UserIcon },
-  { to: '/staff/settings', label: 'Settings', icon: Settings },
-];
-
 export function StaffRestrictedLayout() {
-  const { user, logout } = useAuth();
+  const { user, accessState, workspace, logout } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const isConnected = accessState === ACCESS_STATES.STAFF_READY && Boolean(workspace?.companyId);
+  const isPending = accessState === ACCESS_STATES.CONNECTION_PENDING;
+
+  const navItems = isConnected
+    ? [
+        { to: '/staff/workspace', label: 'Workspace', icon: Building2 },
+        { to: '/staff/profile', label: 'My Profile', icon: UserIcon },
+        { to: '/staff/settings', label: 'Settings', icon: Settings },
+      ]
+    : [
+        { to: '/staff/connect', label: 'Connection', icon: Link2 },
+        { to: '/staff/profile', label: 'My Profile', icon: UserIcon },
+        { to: '/staff/settings', label: 'Settings', icon: Settings },
+      ];
 
   const handleSignOut = async () => {
     await logout();
@@ -45,22 +55,31 @@ export function StaffRestrictedLayout() {
           </div>
           <div className="min-w-0">
             <div className="text-sm font-semibold tracking-tight text-foreground truncate">InventIQ</div>
-            <div className="text-[11px] text-muted-foreground truncate">Personal Staff Account</div>
+            <div className="text-[11px] text-muted-foreground truncate">
+              {isConnected ? workspace?.companyName || 'Staff Workspace' : 'Personal Staff Account'}
+            </div>
           </div>
         </div>
 
         <div className="px-3 pt-4 pb-2">
           <div className="px-2.5 py-2 rounded-[6px] border border-border bg-background flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-muted-foreground">Status</span>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
-              Not connected
-            </span>
+            {isConnected ? (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+                Connected
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                {isPending ? 'Pending Approval' : 'Not connected'}
+              </span>
+            )}
           </div>
         </div>
 
         <nav className="flex-1 px-3 py-2 space-y-1">
-          {STAFF_NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -119,9 +138,15 @@ export function StaffRestrictedLayout() {
           </div>
 
           <div className="hidden md:flex items-center gap-2 text-xs text-muted-foreground">
-            <span>Account Workspace</span>
+            <span>{isConnected ? 'Assigned Workspace' : 'Account Workspace'}</span>
             <span aria-hidden="true">•</span>
-            <span className="text-foreground font-medium">Not connected to a company</span>
+            <span className="text-foreground font-medium">
+              {isConnected
+                ? `${workspace?.companyName || 'Company'} (${workspace?.employeeId || 'Staff'})`
+                : isPending
+                  ? 'Connection request pending approval'
+                  : 'Not connected to a company'}
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -156,12 +181,13 @@ export function StaffRestrictedLayout() {
             aria-label="Mobile Staff Navigation"
             className="md:hidden border-b border-border bg-surface px-4 py-3 space-y-1"
           >
-            {STAFF_NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  end
                   onClick={() => setMobileMenuOpen(false)}
                   className={({ isActive }) =>
                     `flex items-center gap-2.5 px-3 py-2.5 rounded-[6px] text-sm font-medium transition-colors ${
