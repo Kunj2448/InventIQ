@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const EmailVerificationToken = require('../models/EmailVerificationToken');
+const PlatformSetting = require('../models/PlatformSetting');
 const { validateCompanyAdminPassword } = require('../utils/passwordPolicy');
 const { sendVerificationEmail } = require('./emailService');
 const { logSecurityEvent } = require('../utils/securityLogger');
@@ -78,6 +79,26 @@ async function registerPublicAccount({
 }) {
   if (!ALLOWED_PUBLIC_ACCOUNT_TYPES.has(accountType)) {
     return { errorStatus: 400, errorMessage: 'Invalid public registration account type.' };
+  }
+
+  const platformSettings = await PlatformSetting.findOne({ singletonKey: 'platform' }).lean();
+  if (platformSettings?.maintenanceMode) {
+    return {
+      errorStatus: 503,
+      errorMessage: 'Platform is currently in maintenance mode. New registrations are temporarily paused.',
+    };
+  }
+  if (accountType === 'company_admin' && platformSettings?.allowCompanyRegistration === false) {
+    return {
+      errorStatus: 403,
+      errorMessage: 'Company Admin registration is currently disabled by platform policy.',
+    };
+  }
+  if (accountType === 'staff' && platformSettings?.allowStaffRegistration === false) {
+    return {
+      errorStatus: 403,
+      errorMessage: 'Staff registration is currently disabled by platform policy.',
+    };
   }
 
   const normalizedEmail = email.trim().toLowerCase();

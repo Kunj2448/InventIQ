@@ -7,7 +7,7 @@ import { ACCESS_STATES } from '@/context/AuthContext';
 import { AccessStatePlaceholderPage } from '@/pages/auth/AccessStatePlaceholderPage';
 import { MfaSetupPage } from '@/pages/auth/MfaSetupPage';
 import { MfaVerifyPage } from '@/pages/auth/MfaVerifyPage';
-import { PlatformWorkspacePage } from '@/pages/platform/PlatformWorkspacePage';
+import { PlatformLayout } from '@/components/platform/PlatformLayout';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
 import { CompanyOnboardingPage } from '@/pages/onboarding/CompanyOnboardingPage';
@@ -27,6 +27,69 @@ import { RouteLoader } from '@/components/common/RouteLoader';
 // Lazily loaded page modules for route-level code splitting
 const LoginPage = lazy(() =>
   import('@/pages/auth/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const PlatformDashboardPage = lazy(() =>
+  import('@/pages/platform/PlatformDashboardPage').then((m) => ({
+    default: m.PlatformDashboardPage,
+  }))
+);
+const PlatformCompaniesPage = lazy(() =>
+  import('@/pages/platform/PlatformCompaniesPage').then((m) => ({
+    default: m.PlatformCompaniesPage,
+  }))
+);
+const PlatformCompanyDetailPage = lazy(() =>
+  import('@/pages/platform/PlatformCompanyDetailPage').then((m) => ({
+    default: m.PlatformCompanyDetailPage,
+  }))
+);
+const PlatformUsersPage = lazy(() =>
+  import('@/pages/platform/PlatformUsersPage').then((m) => ({ default: m.PlatformUsersPage }))
+);
+const PlatformUserDetailPage = lazy(() =>
+  import('@/pages/platform/PlatformUserDetailPage').then((m) => ({
+    default: m.PlatformUserDetailPage,
+  }))
+);
+const PlatformMembershipsPage = lazy(() =>
+  import('@/pages/platform/PlatformMembershipsPage').then((m) => ({
+    default: m.PlatformMembershipsPage,
+  }))
+);
+const PlatformAnalyticsPage = lazy(() =>
+  import('@/pages/platform/PlatformAnalyticsPage').then((m) => ({
+    default: m.PlatformAnalyticsPage,
+  }))
+);
+const PlatformSystemHealthPage = lazy(() =>
+  import('@/pages/platform/PlatformSystemHealthPage').then((m) => ({
+    default: m.PlatformSystemHealthPage,
+  }))
+);
+const PlatformSecurityEventsPage = lazy(() =>
+  import('@/pages/platform/PlatformSecurityEventsPage').then((m) => ({
+    default: m.PlatformSecurityEventsPage,
+  }))
+);
+const PlatformSessionsPage = lazy(() =>
+  import('@/pages/platform/PlatformSessionsPage').then((m) => ({
+    default: m.PlatformSessionsPage,
+  }))
+);
+const PlatformAuditLogsPage = lazy(() =>
+  import('@/pages/platform/PlatformAuditLogsPage').then((m) => ({
+    default: m.PlatformAuditLogsPage,
+  }))
+);
+const PlatformSettingsPage = lazy(() =>
+  import('@/pages/platform/PlatformSettingsPage').then((m) => ({
+    default: m.PlatformSettingsPage,
+  }))
+);
+const PlatformProfilePage = lazy(() =>
+  import('@/pages/platform/PlatformProfilePage').then((m) => ({
+    default: m.PlatformProfilePage,
+  }))
 );
 const DashboardPage = lazy(() =>
   import('@/pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
@@ -145,7 +208,22 @@ export function AppRoutes() {
       </Route>
 
       <Route element={<ProtectedRoute allowedAccessStates={[ACCESS_STATES.PLATFORM_READY]} />}>
-        <Route path="/platform" element={<PlatformWorkspacePage />} />
+        <Route element={<PlatformLayout />}>
+          <Route path="/platform" element={<Navigate to="/platform/dashboard" replace />} />
+          <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
+          <Route path="/platform/companies" element={<PlatformCompaniesPage />} />
+          <Route path="/platform/companies/:companyId" element={<PlatformCompanyDetailPage />} />
+          <Route path="/platform/users" element={<PlatformUsersPage />} />
+          <Route path="/platform/users/:userId" element={<PlatformUserDetailPage />} />
+          <Route path="/platform/memberships" element={<PlatformMembershipsPage />} />
+          <Route path="/platform/analytics" element={<PlatformAnalyticsPage />} />
+          <Route path="/platform/system-health" element={<PlatformSystemHealthPage />} />
+          <Route path="/platform/security" element={<PlatformSecurityEventsPage />} />
+          <Route path="/platform/sessions" element={<PlatformSessionsPage />} />
+          <Route path="/platform/audit-logs" element={<PlatformAuditLogsPage />} />
+          <Route path="/platform/settings" element={<PlatformSettingsPage />} />
+          <Route path="/platform/profile" element={<PlatformProfilePage />} />
+        </Route>
       </Route>
 
       <Route
