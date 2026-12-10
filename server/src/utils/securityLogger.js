@@ -1,7 +1,8 @@
 const ActivityLog = require('../models/ActivityLog');
+const PlatformAuditLog = require('../models/PlatformAuditLog');
 
 /**
- * Record sanitized security-relevant events in ActivityLog.
+ * Record recursively sanitized security-relevant events in ActivityLog.
  * Never logs passwords, raw tokens, cookies, or authorization headers.
  */
 async function logSecurityEvent({
@@ -15,25 +16,7 @@ async function logSecurityEvent({
   session = null,
 }) {
   try {
-    const safeMetadata = { ...metadata };
-    for (const sensitiveKey of [
-      'password',
-      'newPassword',
-      'currentPassword',
-      'token',
-      'refreshToken',
-      'accessToken',
-      'verificationToken',
-      'mfaSecret',
-      'recoveryCode',
-      'connectionCode',
-      'cookie',
-      'authorization',
-    ]) {
-      if (sensitiveKey in safeMetadata) {
-        delete safeMetadata[sensitiveKey];
-      }
-    }
+    const safeMetadata = PlatformAuditLog.sanitizeAuditValue(metadata || {});
 
     const doc = {
       companyId: companyId || null,

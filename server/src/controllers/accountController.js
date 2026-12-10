@@ -1,8 +1,11 @@
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
+const Session = require('../models/Session');
+const ActivityLog = require('../models/ActivityLog');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { validateCompanyAdminPassword } = require('../utils/passwordPolicy');
 const { revokeAllUserSessions } = require('../services/authService');
+const { createPersonalNotification } = require('../services/notificationService');
 const { clearAuthCookies } = require('../utils/cookies');
 const { logSecurityEvent } = require('../utils/securityLogger');
 const { ACCESS_STATES } = require('../utils/accessStates');
@@ -90,6 +93,16 @@ const updateProfile = async (req, res, next) => {
   }
 };
 
+function formatNotificationPrefs(prefs = {}) {
+  return {
+    emailSecurityAlerts: true,
+    emailConnectionUpdates: prefs.emailConnectionUpdates !== false,
+    emailOperationalAlerts: Boolean(prefs.emailOperationalAlerts),
+    inAppOperationalAlerts: prefs.inAppOperationalAlerts !== false,
+    inAppAnnouncements: prefs.inAppAnnouncements !== false,
+  };
+}
+
 /**
  * GET /api/account/settings
  */
@@ -99,6 +112,9 @@ const getSettings = async (req, res, next) => {
       preferences: {
         theme: req.user.personalPreferences?.theme || 'system',
         compactView: Boolean(req.user.personalPreferences?.compactView),
+        notificationPreferences: formatNotificationPrefs(
+          req.user.personalPreferences?.notificationPreferences
+        ),
       },
       passwordChangedAt: req.user.passwordChangedAt || null,
     });
@@ -118,6 +134,26 @@ const updateSettings = async (req, res, next) => {
     }
     if (req.body.compactView !== undefined) {
       setFields['personalPreferences.compactView'] = req.body.compactView;
+    }
+    if (req.body.notificationPreferences) {
+      const np = req.body.notificationPreferences;
+      setFields['personalPreferences.notificationPreferences.emailSecurityAlerts'] = true;
+      if (np.emailConnectionUpdates !== undefined) {
+        setFields['personalPreferences.notificationPreferences.emailConnectionUpdates'] =
+          np.emailConnectionUpdates;
+      }
+      if (np.emailOperationalAlerts !== undefined) {
+        setFields['personalPreferences.notificationPreferences.emailOperationalAlerts'] =
+          np.emailOperationalAlerts;
+      }
+      if (np.inAppOperationalAlerts !== undefined) {
+        setFields['personalPreferences.notificationPreferences.inAppOperationalAlerts'] =
+          np.inAppOperationalAlerts;
+      }
+      if (np.inAppAnnouncements !== undefined) {
+        setFields['personalPreferences.notificationPreferences.inAppAnnouncements'] =
+          np.inAppAnnouncements;
+      }
     }
 
     const updatedUser = await User.findByIdAndUpdate(
@@ -142,6 +178,9 @@ const updateSettings = async (req, res, next) => {
       preferences: {
         theme: updatedUser.personalPreferences?.theme || 'system',
         compactView: Boolean(updatedUser.personalPreferences?.compactView),
+        notificationPreferences: formatNotificationPrefs(
+          updatedUser.personalPreferences?.notificationPreferences
+        ),
       },
     });
   } catch (error) {
@@ -212,9 +251,144 @@ const changeAccountPassword = async (req, res, next) => {
       metadata: { sessionsRevoked: true },
     });
 
+    await createPersonalNotification({
+      recipientUserId: userDoc._id,
+      scope: 'account',
+      title: 'Password Changed',
+      message: 'Your account password was updated and all active sessions were signed out.',
+      type: 'info',
+      priority: 'high',
+      module: 'auth',
+      targetPath: '/staff/settings',
+      createdBy: userDoc._id,
+    });
+
     return sendSuccess(res, 'Password changed successfully. Please sign in again.', {
       reauthenticationRequired: true,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/account/sessions
+ * Lists active sessions belonging strictly to req.user._id (never exposes token hashes).
+ */
+const getMySessions = async (req, res, next) => {
+  try {
+    const now = new Date();
+    const sessions = await Session.find({
+      user: req.user._id,
+      revokedAt: null,
+      expiresAt: { $gt: now },
+      maxExpiresAt: { $gt: now },
+    })
+      .select('_id userAgent ipAddress lastUsedAt createdAt expiresAt mfaVerifiedAt')
+      .sort({ lastUsedAt: -1, createdAt: -1 })
+      .limit(20)
+      .lean();
+
+    const currentSessionId = req.sessionId ? String(req.sessionId) : null;
+    const formatted = sessions.map((s) => ({
+      id: String(s._id),
+      isCurrent: currentSessionId === String(s._id),
+      deviceLabel: s.userAgent ? String(s.userAgent).slice(0, 120) : 'Web Browser',
+      lastActivityAt: s.lastUsedAt || s.createdAt,
+      createdAt: s.createdAt,
+      expiresAt: s.expiresAt,
+      mfaVerified: Boolean(s.mfaVerifiedAt),
+    }));
+
+    return sendSuccess(res, 'Active sessions fetched successfully', { sessions: formatted });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/account/sessions/:id/revoke
+ */
+const revokeMySession = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const updated = await Session.findOneAndUpdate(
+      { _id: id, user: req.user._id, revokedAt: null },
+      { $set: { revokedAt: new Date(), revokedReason: 'user_revoked_session' } },
+      { returnDocument: 'after' }
+    ).lean();
+
+    if (!updated) {
+      return sendError(res, 'Session not found or already revoked.', 404);
+    }
+
+    await logSecurityEvent({
+      actor: req.user,
+      companyId: req.authContext?.companyId || null,
+      action: 'SESSION_REVOKED',
+      moduleName: 'auth',
+      description: 'User revoked an active session',
+      targetId: updated._id,
+    });
+
+    return sendSuccess(res, 'Session revoked successfully', {
+      revokedSessionId: String(updated._id),
+      isCurrentSession: req.sessionId ? String(req.sessionId) === String(updated._id) : false,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/account/sessions/revoke-others
+ */
+const revokeOtherSessions = async (req, res, next) => {
+  try {
+    const filter = {
+      user: req.user._id,
+      revokedAt: null,
+    };
+    if (req.sessionId) {
+      filter._id = { $ne: req.sessionId };
+    }
+    const result = await Session.updateMany(filter, {
+      $set: { revokedAt: new Date(), revokedReason: 'user_revoked_other_sessions' },
+    });
+
+    await logSecurityEvent({
+      actor: req.user,
+      companyId: req.authContext?.companyId || null,
+      action: 'OTHER_SESSIONS_REVOKED',
+      moduleName: 'auth',
+      description: 'Signed out from all other devices',
+      targetId: req.user._id,
+      metadata: { revokedCount: result.modifiedCount || 0 },
+    });
+
+    return sendSuccess(res, 'Signed out from all other devices.', {
+      revokedCount: result.modifiedCount || 0,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/account/security-activity
+ */
+const getMySecurityActivity = async (req, res, next) => {
+  try {
+    const logs = await ActivityLog.find({
+      user: req.user._id,
+      module: { $in: ['auth', 'account', 'connection'] },
+    })
+      .select('_id action module description createdAt')
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .lean();
+
+    return sendSuccess(res, 'Personal security activity fetched successfully', { events: logs });
   } catch (error) {
     next(error);
   }
@@ -226,4 +400,8 @@ module.exports = {
   getSettings,
   updateSettings,
   changeAccountPassword,
+  getMySessions,
+  revokeMySession,
+  revokeOtherSessions,
+  getMySecurityActivity,
 };

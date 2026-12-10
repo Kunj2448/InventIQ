@@ -11,6 +11,7 @@ const AppError = require('../utils/appError');
 const { runInTransaction } = require('../utils/transaction');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 const { buildSort } = require('../utils/queryHelpers');
+const { createPlatformNotification } = require('./notificationService');
 const pkg = require('../../package.json');
 
 const SECURITY_ACTIONS = [
@@ -553,6 +554,20 @@ async function suspendCompany({ companyId, reason, actor, ipAddress, userAgent }
       metadata: { companyName: company.companyName, publicCompanyId: company.publicCompanyId, reason },
       session,
     });
+
+    await createPlatformNotification(
+      {
+        title: 'Company Workspace Suspended',
+        message: `${company.companyName} (${company.publicCompanyId || ''}) was suspended.`,
+        type: 'warning',
+        priority: 'high',
+        module: 'platform',
+        targetPath: `/platform/companies/${company._id}`,
+        dedupKey: `platform-company-suspended:${company._id}:${Date.now()}`,
+        createdBy: actor._id,
+      },
+      session
+    );
   });
 
   return getCompanyDetails(companyId);
@@ -595,6 +610,20 @@ async function reactivateCompany({ companyId, reason = '', actor, ipAddress, use
       },
       session,
     });
+
+    await createPlatformNotification(
+      {
+        title: 'Company Workspace Reactivated',
+        message: `${company.companyName} (${company.publicCompanyId || ''}) was reactivated.`,
+        type: 'success',
+        priority: 'medium',
+        module: 'platform',
+        targetPath: `/platform/companies/${company._id}`,
+        dedupKey: `platform-company-reactivated:${company._id}:${Date.now()}`,
+        createdBy: actor._id,
+      },
+      session
+    );
   });
 
   return getCompanyDetails(companyId);

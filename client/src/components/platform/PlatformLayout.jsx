@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import { notificationService } from '@/services/notificationService';
 import { Button } from '@/components/ui/Button';
 import { APP_INFO } from '@/config/appInfo';
 
@@ -94,6 +95,24 @@ export function PlatformLayout() {
   const [searchTarget, setSearchTarget] = useState('companies');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [platformAlerts, setPlatformAlerts] = useState([]);
+  const [platformUnread, setPlatformUnread] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    if (typeof notificationService?.getPlatformNotifications !== 'function') return undefined;
+    notificationService
+      .getPlatformNotifications({ limit: 5 })
+      .then((res) => {
+        if (!active || !res?.success) return;
+        setPlatformAlerts(Array.isArray(res.data?.notifications) ? res.data.notifications : []);
+        setPlatformUnread(Number(res.data?.unreadCount || 0));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [location.pathname]);
 
   const breadcrumbs = useMemo(() => {
     const parts = location.pathname.split('/').filter(Boolean);
@@ -296,37 +315,53 @@ export function PlatformLayout() {
                   setNotificationsOpen((v) => !v);
                   setProfileMenuOpen(false);
                 }}
-                className="p-2 rounded-[6px] border border-border bg-background text-muted-foreground hover:text-foreground transition-colors"
+                className="relative p-2 rounded-[6px] border border-border bg-background text-muted-foreground hover:text-foreground transition-colors"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
+                {platformUnread > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold flex items-center justify-center">
+                    {platformUnread > 9 ? '9+' : platformUnread}
+                  </span>
+                )}
               </button>
               {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-[8px] border border-border bg-surface shadow-lg p-3 z-30 space-y-2">
-                  <div className="text-xs font-semibold text-foreground">Platform Monitoring</div>
-                  <p className="text-xs text-muted-foreground">
-                    Review security events, active sessions, and system health diagnostics.
-                  </p>
-                  <div className="flex flex-col gap-1 pt-1">
+                <div className="absolute right-0 mt-2 w-80 rounded-[8px] border border-border bg-surface shadow-lg p-3 z-30 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground">Platform Notifications</span>
+                    <Link
+                      to="/platform/notifications"
+                      onClick={() => setNotificationsOpen(false)}
+                      className="text-[11px] text-primary hover:underline"
+                    >
+                      View all
+                    </Link>
+                  </div>
+                  {platformAlerts.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-2">No recent platform notifications.</p>
+                  ) : (
+                    <ul className="divide-y divide-border max-h-52 overflow-y-auto">
+                      {platformAlerts.map((a) => (
+                        <li key={a._id} className="py-1.5 text-xs">
+                          <div className="font-medium text-foreground truncate">{a.title}</div>
+                          <div className="text-[11px] text-muted-foreground line-clamp-2">{a.message}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="flex flex-wrap gap-2 pt-1 border-t border-border">
                     <Link
                       to="/platform/security"
                       onClick={() => setNotificationsOpen(false)}
-                      className="text-xs text-primary hover:underline"
+                      className="text-[11px] text-primary hover:underline"
                     >
-                      View Security Events
-                    </Link>
-                    <Link
-                      to="/platform/system-health"
-                      onClick={() => setNotificationsOpen(false)}
-                      className="text-xs text-primary hover:underline"
-                    >
-                      Check System Health
+                      Security Events
                     </Link>
                     <Link
                       to="/platform/audit-logs"
                       onClick={() => setNotificationsOpen(false)}
-                      className="text-xs text-primary hover:underline"
+                      className="text-[11px] text-primary hover:underline"
                     >
-                      Inspect Audit Logs
+                      Audit Logs
                     </Link>
                   </div>
                 </div>

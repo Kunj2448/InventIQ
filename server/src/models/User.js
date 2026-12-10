@@ -126,6 +126,28 @@ const userSchema = new mongoose.Schema(
         type: Boolean,
         default: false,
       },
+      notificationPreferences: {
+        emailSecurityAlerts: {
+          type: Boolean,
+          default: true,
+        },
+        emailConnectionUpdates: {
+          type: Boolean,
+          default: true,
+        },
+        emailOperationalAlerts: {
+          type: Boolean,
+          default: false,
+        },
+        inAppOperationalAlerts: {
+          type: Boolean,
+          default: true,
+        },
+        inAppAnnouncements: {
+          type: Boolean,
+          default: true,
+        },
+      },
     },
     mfaRecoveryCodeHashes: {
       type: [String],

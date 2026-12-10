@@ -7,6 +7,7 @@ const Company = require('../models/Company');
 const ConnectionRequest = require('../models/ConnectionRequest');
 const PasswordResetToken = require('../models/PasswordResetToken');
 const { sendPasswordResetEmail } = require('./emailService');
+const { createPersonalNotification } = require('./notificationService');
 const generateToken = require('../utils/generateToken');
 const { ACCESS_STATES, resolveAccessState } = require('../utils/accessStates');
 const { PERMISSION_VOCABULARY, PERMISSION_SET } = require('../utils/permissions');
@@ -600,6 +601,18 @@ async function resetPasswordWithToken({ token, newPassword }) {
     moduleName: 'auth',
     description: `Password reset completed and sessions revoked for ${user.email}`,
     targetId: user._id,
+  });
+
+  await createPersonalNotification({
+    recipientUserId: user._id,
+    scope: 'account',
+    title: 'Password Reset Completed',
+    message: 'Your account password was reset and all previous sessions were signed out.',
+    type: 'info',
+    priority: 'high',
+    module: 'auth',
+    targetPath: '/staff/settings',
+    createdBy: user._id,
   });
 
   return {

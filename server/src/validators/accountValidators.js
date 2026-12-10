@@ -15,15 +15,31 @@ const updateProfileSchema = z
     message: 'Provide at least one profile field to update.',
   });
 
+const notificationPrefsSchema = z
+  .object({
+    emailConnectionUpdates: z.boolean().optional(),
+    emailOperationalAlerts: z.boolean().optional(),
+    inAppOperationalAlerts: z.boolean().optional(),
+    inAppAnnouncements: z.boolean().optional(),
+  })
+  .strict();
+
 const updateSettingsSchema = z
   .object({
     theme: z.enum(['light', 'dark', 'system']).optional(),
     compactView: z.boolean().optional(),
+    notificationPreferences: notificationPrefsSchema.optional(),
   })
   .strict()
-  .refine((data) => data.theme !== undefined || data.compactView !== undefined, {
-    message: 'Provide at least one preference to update.',
-  });
+  .refine(
+    (data) =>
+      data.theme !== undefined ||
+      data.compactView !== undefined ||
+      data.notificationPreferences !== undefined,
+    {
+      message: 'Provide at least one preference to update.',
+    }
+  );
 
 const changeAccountPasswordSchema = z
   .object({

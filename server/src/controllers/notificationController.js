@@ -4,6 +4,11 @@ const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 const { getRequestTenantContext } = require('../utils/tenantAuthorization');
+const {
+  listScopedNotifications,
+  markScopedNotificationRead,
+  markAllScopedNotificationsRead,
+} = require('../services/notificationService');
 
 const STAFF_ALLOWED_MODULES = ['products', 'sales'];
 
@@ -26,51 +31,23 @@ const getNotifications = async (req, res, next) => {
     const { type, priority, isRead, search } = req.query;
     const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
     const companyId = await resolveScopedCompanyId(req);
+    const permissions = req.authContext?.permissions || [];
 
-    const query = { companyId, scope: 'company' };
-    if (!isAdmin) {
-      query.module = { $in: STAFF_ALLOWED_MODULES };
-    }
-
-    if (type && type !== 'all') query.type = type;
-    if (priority && priority !== 'all') query.priority = priority;
-    if (isRead === 'true') query.isRead = true;
-    if (isRead === 'false') query.isRead = false;
-
-    if (search && String(search).trim() !== '') {
-      const searchRegex = new RegExp(escapeRegex(search), 'i');
-      query.$or = [{ title: searchRegex }, { message: searchRegex }];
-    }
-
-    const unreadFilter = isAdmin
-      ? { companyId, scope: 'company', isRead: false }
-      : { companyId, scope: 'company', isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
-
-    const [notifications, total, unreadCount] = await Promise.all([
-      Notification.find(query)
-        .populate('createdBy', 'fullName email role')
-        .sort({ createdAt: -1, _id: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      Notification.countDocuments(query),
-      Notification.countDocuments(unreadFilter),
-    ]);
-
-    const totalPages = Math.ceil(total / limit) || 1;
-
-    return sendSuccess(res, 'Notifications fetched successfully', {
-      notifications,
-      unreadCount,
-      pagination: {
-        total,
-        page,
-        pages: totalPages,
-        limit,
-        hasNextPage: page < totalPages,
-        hasPrevPage: page > 1,
-      },
+    const data = await listScopedNotifications({
+      scope: 'company',
+      companyId,
+      isAdmin,
+      permissions,
+      page,
+      limit,
+      skip,
+      type,
+      priority,
+      isRead,
+      search,
     });
+
+    return sendSuccess(res, 'Notifications fetched successfully', data);
   } catch (error) {
     next(error);
   }
@@ -334,6 +311,66 @@ const markAllPersonalNotificationsAsRead = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Get platform-level notifications for Super Admin
+ * @route   GET /api/platform/notifications
+ * @access  Protected (Super Admin + MFA)
+ */
+const getPlatformNotifications = async (req, res, next) => {
+  try {
+    const { page, limit, skip } = parsePagination(req.query, 15);
+    const { isRead, category, priority, search } = req.query;
+    const data = await listScopedNotifications({
+      scope: 'platform',
+      isRead,
+      category,
+      priority,
+      search,
+      page,
+      limit,
+      skip,
+    });
+    return sendSuccess(res, 'Platform notifications fetched successfully', data);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Mark a single platform notification as read
+ * @route   PUT /api/platform/notifications/:id/read
+ * @access  Protected (Super Admin + MFA)
+ */
+const markPlatformNotificationAsRead = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!id.match(/^[0-9a-fA-F]{24}$/)) {
+      return sendError(res, 'Invalid notification ID format', 400);
+    }
+    const result = await markScopedNotificationRead({ id, scope: 'platform' });
+    if (!result) {
+      return sendError(res, 'Platform notification not found', 404);
+    }
+    return sendSuccess(res, 'Platform notification marked as read', result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Mark all platform notifications as read
+ * @route   PUT /api/platform/notifications/read-all
+ * @access  Protected (Super Admin + MFA)
+ */
+const markAllPlatformNotificationsAsRead = async (req, res, next) => {
+  try {
+    const result = await markAllScopedNotificationsRead({ scope: 'platform' });
+    return sendSuccess(res, 'All platform notifications marked as read', result);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getNotifications,
   getLowStockAlerts,
@@ -344,4 +381,7 @@ module.exports = {
   getPersonalNotifications,
   markPersonalNotificationAsRead,
   markAllPersonalNotificationsAsRead,
+  getPlatformNotifications,
+  markPlatformNotificationAsRead,
+  markAllPlatformNotificationsAsRead,
 };

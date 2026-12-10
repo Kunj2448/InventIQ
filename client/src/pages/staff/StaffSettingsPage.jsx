@@ -9,10 +9,14 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Bell,
+  Laptop,
+  Shield,
 } from 'lucide-react';
 import authService from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import { formatDateTime } from '@/utils/formatters';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
@@ -42,23 +46,127 @@ export function StaffSettingsPage() {
   const [pwError, setPwError] = useState(null);
   const [pwSuccess, setPwSuccess] = useState(null);
 
+  const [notifPrefs, setNotifPrefs] = useState({
+    emailSecurityAlerts: true,
+    emailConnectionUpdates: true,
+    emailOperationalAlerts: false,
+    inAppOperationalAlerts: true,
+    inAppAnnouncements: true,
+  });
+  const [sessions, setSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [sessionActionBusy, setSessionActionBusy] = useState(false);
+  const [securityEvents, setSecurityEvents] = useState([]);
+
   useEffect(() => {
     let active = true;
     authService
       .getAccountSettings()
       .then((res) => {
         if (!active || !res.success || !res.data?.preferences) return;
-        const { theme: savedTheme, compactView: savedCompact } = res.data.preferences;
+        const {
+          theme: savedTheme,
+          compactView: savedCompact,
+          notificationPreferences,
+        } = res.data.preferences;
         if (savedTheme) {
           setSelectedTheme(savedTheme);
         }
         setCompactView(Boolean(savedCompact));
+        if (notificationPreferences) {
+          setNotifPrefs((prev) => ({ ...prev, ...notificationPreferences, emailSecurityAlerts: true }));
+        }
       })
       .catch(() => {});
+
+    if (typeof authService.getMySessions === 'function') {
+      authService
+        .getMySessions()
+        .then((res) => {
+          if (active && res?.success) {
+            setSessions(Array.isArray(res.data?.sessions) ? res.data.sessions : []);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setSessionsLoading(false);
+        });
+    } else {
+      setSessionsLoading(false);
+    }
+
+    if (typeof authService.getMySecurityActivity === 'function') {
+      authService
+        .getMySecurityActivity()
+        .then((res) => {
+          if (active && res?.success) {
+            setSecurityEvents(Array.isArray(res.data?.events) ? res.data.events : []);
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       active = false;
     };
   }, []);
+
+  const handleNotifPrefToggle = async (key) => {
+    if (key === 'emailSecurityAlerts') return;
+    const nextVal = !notifPrefs[key];
+    setNotifPrefs((prev) => ({ ...prev, [key]: nextVal }));
+    setPrefSaving(true);
+    setPrefError(null);
+    setPrefMessage(null);
+    try {
+      const res = await authService.updateAccountSettings({
+        notificationPreferences: { [key]: nextVal },
+      });
+      if (res.success) {
+        setPrefMessage('Notification preference saved.');
+      }
+    } catch (err) {
+      setNotifPrefs((prev) => ({ ...prev, [key]: !nextVal }));
+      setPrefError(err.response?.data?.message || 'Unable to update notification preference.');
+    } finally {
+      setPrefSaving(false);
+    }
+  };
+
+  const handleRevokeSession = async (id) => {
+    if (sessionActionBusy) return;
+    setSessionActionBusy(true);
+    try {
+      const res = await authService.revokeMySession(id);
+      if (res.success) {
+        if (res.data?.isCurrentSession) {
+          await logout();
+          navigate('/login', { replace: true });
+          return;
+        }
+        setSessions((prev) => prev.filter((s) => s.id !== id));
+      }
+    } catch {
+      // handled gracefully
+    } finally {
+      setSessionActionBusy(false);
+    }
+  };
+
+  const handleRevokeOthers = async () => {
+    if (sessionActionBusy) return;
+    setSessionActionBusy(true);
+    try {
+      const res = await authService.revokeOtherSessions();
+      if (res.success) {
+        setSessions((prev) => prev.filter((s) => s.isCurrent));
+      }
+    } catch {
+      // handled gracefully
+    } finally {
+      setSessionActionBusy(false);
+    }
+  };
 
   const handleThemeSelect = async (mode) => {
     setSelectedTheme(mode);
@@ -313,6 +421,138 @@ export function StaffSettingsPage() {
           </form>
         </CardContent>
       </Card>
+
+      {/* Notification Preferences */}
+      <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-primary" aria-hidden="true" />
+            <CardTitle className="text-base font-semibold text-foreground">Notification Preferences</CardTitle>
+          </div>
+          <CardDescription className="text-xs text-muted-foreground">
+            Manage optional email and in-app notifications. Mandatory security alerts remain active.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-xs">
+          <div className="flex items-center justify-between gap-3 py-1">
+            <div>
+              <div className="font-medium text-foreground">Security &amp; password alerts</div>
+              <div className="text-[11px] text-muted-foreground">Required for account protection</div>
+            </div>
+            <span className="px-2 py-0.5 rounded-[5px] bg-primary/10 text-primary text-[11px] font-medium">
+              Always On
+            </span>
+          </div>
+          {[
+            { key: 'emailConnectionUpdates', label: 'Connection request & membership emails', desc: 'Receive email updates on approvals and membership changes.' },
+            { key: 'inAppOperationalAlerts', label: 'In-app operational alerts', desc: 'Show authorized workspace alerts in your notification bell.' },
+            { key: 'inAppAnnouncements', label: 'Workspace announcements', desc: 'Receive company and platform notices.' },
+          ].map((item) => (
+            <label key={item.key} className="flex items-center justify-between gap-3 py-1 cursor-pointer">
+              <div>
+                <div className="font-medium text-foreground">{item.label}</div>
+                <div className="text-[11px] text-muted-foreground">{item.desc}</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(notifPrefs[item.key])}
+                disabled={prefSaving}
+                onChange={() => handleNotifPrefToggle(item.key)}
+                className="h-4 w-4 accent-primary"
+              />
+            </label>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Active Sessions */}
+      <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
+        <CardHeader className="flex flex-row items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Laptop className="h-4 w-4 text-primary" aria-hidden="true" />
+              <CardTitle className="text-base font-semibold text-foreground">Active Sessions</CardTitle>
+            </div>
+            <CardDescription className="text-xs text-muted-foreground">
+              Review devices signed in to your account and revoke sessions you do not recognize.
+            </CardDescription>
+          </div>
+          {sessions.length > 1 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={sessionActionBusy}
+              onClick={handleRevokeOthers}
+            >
+              Sign Out Other Devices
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent>
+          {sessionsLoading ? (
+            <p className="text-xs text-muted-foreground">Loading active sessions...</p>
+          ) : sessions.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No active session metadata available.</p>
+          ) : (
+            <ul className="divide-y divide-border text-xs">
+              {sessions.map((s) => (
+                <li key={s.id} className="py-2.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-foreground truncate">{s.deviceLabel}</span>
+                      {s.isCurrent && (
+                        <span className="px-2 py-0.5 rounded-[5px] bg-primary/10 text-primary text-[10px] font-semibold">
+                          Current
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Last active {formatDateTime(s.lastActivityAt)}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={sessionActionBusy}
+                    onClick={() => handleRevokeSession(s.id)}
+                  >
+                    Revoke
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Personal Security Activity */}
+      {securityEvents.length > 0 && (
+        <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
+              <CardTitle className="text-base font-semibold text-foreground">Security Activity</CardTitle>
+            </div>
+            <CardDescription className="text-xs text-muted-foreground">
+              Recent authentication and account security events for your personal account.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-border text-xs">
+              {securityEvents.slice(0, 6).map((ev) => (
+                <li key={ev._id} className="py-2 flex items-center justify-between gap-3">
+                  <span className="text-foreground">{ev.description}</span>
+                  <span className="text-[11px] text-muted-foreground shrink-0">
+                    {formatDateTime(ev.createdAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

@@ -74,6 +74,26 @@ export const authService = {
     return response.data;
   },
 
+  async getMySessions() {
+    const response = await API.get('/account/sessions');
+    return response.data;
+  },
+
+  async revokeMySession(id) {
+    const response = await API.post(`/account/sessions/${id}/revoke`);
+    return response.data;
+  },
+
+  async revokeOtherSessions() {
+    const response = await API.post('/account/sessions/revoke-others');
+    return response.data;
+  },
+
+  async getMySecurityActivity() {
+    const response = await API.get('/account/security-activity');
+    return response.data;
+  },
+
   async setupMfa(enrollmentToken) {
     const response = await API.post(
       '/auth/mfa/setup',

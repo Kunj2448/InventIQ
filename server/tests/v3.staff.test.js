@@ -478,7 +478,7 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
       .set('Authorization', `Bearer ${alphaToken}`)
       .send({ theme: 'dark', compactView: true });
     expect(updSet.status).toBe(200);
-    expect(updSet.body.data.preferences).toEqual({ theme: 'dark', compactView: true });
+    expect(updSet.body.data.preferences).toMatchObject({ theme: 'dark', compactView: true });
 
     const compSet = await request(app)
       .get('/api/settings')

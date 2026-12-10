@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 const SENSITIVE_KEY_PATTERN =
-  /password|secret|token|cookie|authorization|apikey|api_key|credential|mongouri|mfa|recovery|codedigest|connectioncode/i;
+  /password|secret|token|cookie|authorization|apikey|api_key|credential|mongouri|mfa|recovery|codedigest|connectioncode|connectionid|resettoken|verificationtoken|csrf|sessionhash/i;
 const URI_CREDENTIAL_PATTERN = /(mongodb(?:\+srv)?:\/\/)([^:\s/@]+):([^@\s/]+)@/gi;
 
 function sanitizeAuditValue(value, depth = 0) {

@@ -12,6 +12,7 @@ const { runInTransaction } = require('../utils/transaction');
 const { PERMISSION_VOCABULARY } = require('../utils/permissions');
 const { resolveAuthContext, buildAuthResponse } = require('../services/authService');
 const { logSecurityEvent } = require('../utils/securityLogger');
+const { createPlatformNotification } = require('../services/notificationService');
 const {
   RESEND_COOLDOWN_MS,
   issueAndDeliverVerificationEmail,
@@ -408,6 +409,20 @@ const createCompanyOnboarding = async (req, res, next) => {
           metadata: { publicCompanyId, businessCategory, lowStockThreshold },
           session,
         });
+
+        await createPlatformNotification(
+          {
+            title: 'New Company Workspace Created',
+            message: `${company.companyName} (${publicCompanyId}) completed workspace onboarding.`,
+            type: 'info',
+            priority: 'low',
+            module: 'platform',
+            targetPath: `/platform/companies/${company._id}`,
+            dedupKey: `platform-company-created:${company._id}`,
+            createdBy: user._id,
+          },
+          session
+        );
 
         return { company, membership };
       });

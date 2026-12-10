@@ -25,6 +25,11 @@ const {
   updateProfile,
 } = require('../controllers/platformController');
 const {
+  getPlatformNotifications,
+  markPlatformNotificationAsRead,
+  markAllPlatformNotificationsAsRead,
+} = require('../controllers/notificationController');
+const {
   requireAuthentication,
   requireActiveAccount,
   requireSuperAdmin,
@@ -70,6 +75,9 @@ router.post('/sessions/revoke-bulk', validateBody(bulkRevokeSessionsSchema), rev
 router.post('/sessions/:id/revoke', validateObjectIdParam('id'), validateBody(revokeSessionSchema), revokeSession);
 
 router.get('/audit-logs', getAuditLogs);
+router.get('/notifications', getPlatformNotifications);
+router.put('/notifications/read-all', markAllPlatformNotificationsAsRead);
+router.put('/notifications/:id/read', validateObjectIdParam('id'), markPlatformNotificationAsRead);
 
 router.get('/settings', getSettings);
 router.put('/settings', validateBody(updatePlatformSettingsSchema), updateSettings);

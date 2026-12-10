@@ -28,6 +28,21 @@ export const notificationService = {
     return response.data;
   },
 
+  async getPlatformNotifications(params = {}) {
+    const response = await API.get('/platform/notifications', { params });
+    return response.data;
+  },
+
+  async markPlatformAsRead(id) {
+    const response = await API.put(`/platform/notifications/${id}/read`);
+    return response.data;
+  },
+
+  async markAllPlatformAsRead() {
+    const response = await API.put('/platform/notifications/read-all');
+    return response.data;
+  },
+
   /**
    * Fetch Low Stock & Out of Stock inventory alerts
    */

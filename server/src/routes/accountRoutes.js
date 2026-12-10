@@ -5,6 +5,10 @@ const {
   getSettings,
   updateSettings,
   changeAccountPassword,
+  getMySessions,
+  revokeMySession,
+  revokeOtherSessions,
+  getMySecurityActivity,
 } = require('../controllers/accountController');
 const {
   getPersonalNotifications,
@@ -45,5 +49,9 @@ router.put(
   validateObjectIdParam('id'),
   markPersonalNotificationAsRead
 );
+router.get('/sessions', accountAuth, getMySessions);
+router.post('/sessions/revoke-others', accountAuth, revokeOtherSessions);
+router.post('/sessions/:id/revoke', accountAuth, validateObjectIdParam('id'), revokeMySession);
+router.get('/security-activity', accountAuth, getMySecurityActivity);
 
 module.exports = router;

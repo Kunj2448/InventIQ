@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, AlertTriangle, Info, CheckCircle2, AlertCircle } from 'lucide-react';
 import notificationService from '@/services/notificationService';
+import { useAuth } from '@/context/AuthContext';
 import { formatDateTime } from '@/utils/formatters';
 
 const TYPE_ICONS = {
@@ -13,6 +14,10 @@ const TYPE_ICONS = {
 
 export function NotificationPanel() {
   const navigate = useNavigate();
+  const auth = useAuth();
+  const userId = auth?.user?.id || null;
+  const companyId = auth?.workspace?.companyId || auth?.workspace?.id || null;
+  const accessState = auth?.accessState || null;
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -47,14 +52,27 @@ export function NotificationPanel() {
   }, []);
 
   useEffect(() => {
+    // Clear stale notifications immediately when identity, tenant, or access state changes
+    setNotifications([]);
+    setUnreadCount(0);
+    if (!userId && auth?.isAuthenticated === false) {
+      return undefined;
+    }
     fetchNotifications();
     const handleSync = () => fetchNotifications();
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        fetchNotifications();
+      }
+    };
     window.addEventListener('inventiq:notifications-updated', handleSync);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       abortRef.current?.abort();
       window.removeEventListener('inventiq:notifications-updated', handleSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [fetchNotifications]);
+  }, [fetchNotifications, userId, companyId, accessState, auth?.isAuthenticated]);
 
   useEffect(() => {
     if (!open) return undefined;

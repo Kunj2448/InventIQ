@@ -14,9 +14,24 @@ const notificationSchema = new mongoose.Schema(
     },
     scope: {
       type: String,
-      enum: ['account', 'membership', 'company'],
+      enum: ['platform', 'account', 'membership', 'company'],
       default: 'company',
       immutable: true,
+    },
+    targetPath: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    requiredPermission: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    eventId: {
+      type: String,
+      trim: true,
+      default: null,
     },
     recipientUserId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -101,6 +116,7 @@ notificationSchema.pre('validate', function validateNotificationScope() {
 notificationSchema.index({ companyId: 1, isRead: 1, module: 1, createdAt: -1 });
 notificationSchema.index({ companyId: 1, module: 1, createdAt: -1 });
 notificationSchema.index({ recipientUserId: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index({ scope: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index(
   { companyId: 1, scope: 1, dedupKey: 1 },
   { unique: true, partialFilterExpression: { dedupKey: { $type: 'string' } } }

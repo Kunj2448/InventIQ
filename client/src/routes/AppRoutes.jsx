@@ -99,6 +99,11 @@ const PlatformProfilePage = lazy(() =>
     default: m.PlatformProfilePage,
   }))
 );
+const PlatformNotificationsPage = lazy(() =>
+  import('@/pages/platform/PlatformNotificationsPage').then((m) => ({
+    default: m.PlatformNotificationsPage,
+  }))
+);
 const DashboardPage = lazy(() =>
   import('@/pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
@@ -239,6 +244,7 @@ export function AppRoutes() {
           <Route path="/platform/security" element={<PlatformSecurityEventsPage />} />
           <Route path="/platform/sessions" element={<PlatformSessionsPage />} />
           <Route path="/platform/audit-logs" element={<PlatformAuditLogsPage />} />
+          <Route path="/platform/notifications" element={<PlatformNotificationsPage />} />
           <Route path="/platform/settings" element={<PlatformSettingsPage />} />
           <Route path="/platform/profile" element={<PlatformProfilePage />} />
         </Route>
