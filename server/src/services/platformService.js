@@ -142,6 +142,7 @@ async function getPlatformDashboard(range = '30d') {
     companyTrendAgg,
     userTrendAgg,
     health,
+    superAdminDoc,
   ] = await Promise.all([
     Company.aggregate([
       {
@@ -210,6 +211,7 @@ async function getPlatformDashboard(range = '30d') {
       { $limit: 90 },
     ]),
     getSystemHealthSummary(),
+    User.findOne({ platformRole: 'super_admin' }).select('mfaRecoveryCodeHashes').lean(),
   ]);
 
   const recentCompanyIds = recentCompanies.map((c) => c._id);
@@ -272,6 +274,18 @@ async function getPlatformDashboard(range = '30d') {
       title: 'Database connectivity degraded',
       description: 'MongoDB primary connection is not ready.',
       link: '/platform/system-health',
+    });
+  }
+  const remainingRecoveryCodes = Array.isArray(superAdminDoc?.mfaRecoveryCodeHashes)
+    ? superAdminDoc.mfaRecoveryCodeHashes.filter((r) => !r?.usedAt).length
+    : null;
+  if (remainingRecoveryCodes === 0) {
+    attentionItems.push({
+      id: 'no-recovery-codes',
+      severity: 'critical',
+      title: 'No remaining MFA recovery codes',
+      description: 'Regenerate single-use recovery codes in Account Security immediately.',
+      link: '/platform/profile',
     });
   }
 
@@ -1256,6 +1270,9 @@ async function updatePlatformSettings({ payload, actor, ipAddress, userAgent }) 
   if (payload.requireSuperAdminMfa === false) {
     throw new AppError('Mandatory Super Admin MFA cannot be disabled.', 400, 'MFA_POLICY_IMMUTABLE');
   }
+  if (payload.requireEmailVerification === false) {
+    throw new AppError('Mandatory email verification cannot be disabled.', 400, 'EMAIL_VERIFICATION_POLICY_IMMUTABLE');
+  }
 
   let settings = await PlatformSetting.findOne({ singletonKey: 'platform' });
   if (!settings) {
@@ -1267,7 +1284,6 @@ async function updatePlatformSettings({ payload, actor, ipAddress, userAgent }) 
     'platformName',
     'allowCompanyRegistration',
     'allowStaffRegistration',
-    'requireEmailVerification',
     'connectionRequestExpiryHours',
     'maintenanceMode',
   ]) {
@@ -1276,6 +1292,7 @@ async function updatePlatformSettings({ payload, actor, ipAddress, userAgent }) 
       changedFields.push(field);
     }
   }
+  settings.requireEmailVerification = true;
   settings.requireSuperAdminMfa = true;
   settings.updatedBy = actor._id;
   await settings.save();

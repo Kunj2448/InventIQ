@@ -29,6 +29,42 @@ const STATUS_STYLE_MAP = {
   info: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30',
 };
 
+const ACTION_LABELS = {
+  COMPANY_SUSPENDED: 'Company Suspended',
+  COMPANY_REACTIVATED: 'Company Reactivated',
+  USER_SUSPENDED: 'User Suspended',
+  USER_REACTIVATED: 'User Reactivated',
+  USER_SESSIONS_REVOKED: 'User Sessions Revoked',
+  SESSION_REVOKED: 'Session Revoked',
+  SESSIONS_BULK_REVOKED: 'Bulk Sessions Revoked',
+  PLATFORM_SETTINGS_UPDATED: 'Platform Settings Updated',
+  PLATFORM_PROFILE_UPDATED: 'Owner Profile Updated',
+  SUPER_ADMIN_PROVISIONED: 'Super Admin Provisioned',
+  MFA_ENROLLMENT_STARTED: 'MFA Enrollment Started',
+  MFA_ENABLED: 'MFA Enabled',
+  MFA_VERIFICATION_SUCCESS: 'MFA Verification Succeeded',
+  MFA_VERIFICATION_FAILED: 'MFA Verification Failed',
+  MFA_RECOVERY_USED: 'MFA Recovery Code Used',
+  MFA_RECOVERY_REGENERATED: 'MFA Recovery Codes Regenerated',
+  LOGIN_FAILED: 'Login Failed',
+  ACCOUNT_LOCKED: 'Account Locked',
+  PLATFORM_ACCESS_DENIED: 'Platform Access Denied',
+  UNAUTHORIZED_COMPANY_ACCESS_ATTEMPT: 'Unauthorized Company Access Attempt',
+  PERMISSION_DENIED: 'Permission Denied',
+  REFRESH_TOKEN_REUSE_DETECTED: 'Refresh Token Replay Detected',
+  PASSWORD_CHANGED: 'Password Changed',
+};
+
+export function formatPlatformActionLabel(action) {
+  const key = String(action || '').trim();
+  if (!key) return 'Unknown Event';
+  if (ACTION_LABELS[key]) return ACTION_LABELS[key];
+  return key
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function PlatformStatusBadge({ status, label }) {
   const key = String(status || '').toLowerCase();
   const display =
@@ -55,12 +91,12 @@ export function PlatformMetricCard({ title, value, subtitle, icon: Icon }) {
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground truncate">{title}</p>
+            <p className="text-xs font-medium text-muted-foreground leading-snug">{title}</p>
             <p className="text-2xl font-semibold text-foreground tracking-tight mt-1 tabular-nums">
               {value ?? '—'}
             </p>
             {subtitle && (
-              <p className="text-[11px] text-muted-foreground mt-1 truncate">{subtitle}</p>
+              <p className="text-[11px] text-muted-foreground mt-1 leading-snug">{subtitle}</p>
             )}
           </div>
           {Icon && (

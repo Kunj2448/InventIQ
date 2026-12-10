@@ -56,7 +56,6 @@ export function PlatformSettingsPage() {
         platformName: form.platformName,
         allowCompanyRegistration: form.allowCompanyRegistration,
         allowStaffRegistration: form.allowStaffRegistration,
-        requireEmailVerification: form.requireEmailVerification,
         connectionRequestExpiryHours: Number(form.connectionRequestExpiryHours),
         maintenanceMode: form.maintenanceMode,
       });
@@ -154,22 +153,15 @@ export function PlatformSettingsPage() {
             />
           </label>
 
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
-            <div>
-              <div className="text-sm font-medium text-foreground">Require Email Verification</div>
-              <div className="text-xs text-muted-foreground">
-                Mandate verified email addresses before onboarding or company connection.
-              </div>
+          <div className="rounded-[6px] border border-border bg-muted/40 p-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-foreground">
+              <Lock className="h-4 w-4 text-primary shrink-0" />
+              <span>
+                <strong>Require Email Verification:</strong> Permanently enforced before company onboarding or staff connection.
+              </span>
             </div>
-            <input
-              type="checkbox"
-              checked={form.requireEmailVerification}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, requireEmailVerification: e.target.checked }))
-              }
-              className="h-4 w-4 accent-primary"
-            />
-          </label>
+            <span className="text-[11px] font-semibold text-primary shrink-0">Locked ON</span>
+          </div>
 
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <div>

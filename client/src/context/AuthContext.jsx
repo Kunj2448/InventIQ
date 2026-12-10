@@ -36,7 +36,7 @@ export function resolveDefaultRouteForAccessState(accessState) {
     case ACCESS_STATES.ACCOUNT_DISABLED:
       return '/workspace-status';
     case ACCESS_STATES.COMPANY_ADMIN_READY:
-      return '/workspace';
+      return '/dashboard';
     case ACCESS_STATES.STAFF_READY:
       return '/staff/workspace';
     default:

@@ -2,7 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ScrollText, Search, RefreshCw } from 'lucide-react';
 import platformService from '@/services/platformService';
-import { PlatformStatusBadge, PlatformPagination } from '@/components/platform/PlatformComponents';
+import {
+  PlatformStatusBadge,
+  PlatformPagination,
+  formatPlatformActionLabel,
+} from '@/components/platform/PlatformComponents';
 import { Button } from '@/components/ui/Button';
 
 export function PlatformAuditLogsPage() {
@@ -148,7 +152,12 @@ export function PlatformAuditLogsPage() {
               <tbody className="divide-y divide-border">
                 {items.map((l) => (
                   <tr key={l.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3 font-mono text-xs text-foreground">{l.action}</td>
+                    <td className="px-4 py-3">
+                      <div className="text-xs font-medium text-foreground">
+                        {formatPlatformActionLabel(l.action)}
+                      </div>
+                      <div className="text-[11px] font-mono text-muted-foreground">{l.action}</div>
+                    </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
                       {l.actor?.fullName || 'Super Admin'}
                     </td>

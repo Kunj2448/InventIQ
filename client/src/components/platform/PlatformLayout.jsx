@@ -259,7 +259,7 @@ export function PlatformLayout() {
             {/* Global Platform Search */}
             <form
               onSubmit={handleGlobalSearch}
-              className="hidden lg:flex items-center rounded-[6px] border border-border bg-background overflow-hidden"
+              className="hidden xl:flex items-center rounded-[6px] border border-border bg-background overflow-hidden"
             >
               <select
                 aria-label="Platform search scope"

@@ -90,7 +90,7 @@ describe('Phase 7 Application Shell, Navigation, Command Palette & Topbar', () =
     expect(screen.getByText('Dashboard Overview')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Skip to main content/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Reports' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Company Settings/i })).toBeInTheDocument();
 
     const collapseBtn = screen.getByRole('button', { name: 'Collapse sidebar' });
     fireEvent.click(collapseBtn);

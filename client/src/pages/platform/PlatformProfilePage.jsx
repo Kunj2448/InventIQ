@@ -176,6 +176,15 @@ export function PlatformProfilePage() {
             </span>
           </div>
 
+          {!loadingSecurity && securityStatus?.remainingRecoveryCodesCount === 0 && (
+            <div
+              role="alert"
+              className="rounded-[6px] border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-xs text-red-700 dark:text-red-300"
+            >
+              <strong>Security Warning:</strong> You have 0 remaining single-use recovery codes. Regenerate recovery codes below immediately.
+            </div>
+          )}
+
           <dl className="space-y-2 text-xs">
             <div className="flex justify-between py-1 border-b border-border">
               <dt className="text-muted-foreground">Authentication Level</dt>

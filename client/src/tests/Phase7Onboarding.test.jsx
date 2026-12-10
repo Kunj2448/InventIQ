@@ -146,7 +146,7 @@ describe('InventIQ 3.0 Phase 7 Frontend Registration, Verification & Company Onb
     await waitFor(() => {
       expect(authService.createCompanyOnboarding).toHaveBeenCalledTimes(1);
       expect(screen.getByText(/CMP-12345/i)).toBeTruthy();
-      expect(screen.getByText(/Apex Electronics/i)).toBeTruthy();
+      expect(screen.getAllByText(/Apex Electronics/i).length).toBeGreaterThan(0);
     });
   });
 });

@@ -153,7 +153,7 @@ export function PlatformCompaniesPage() {
                   <th className="text-left px-4 py-3 font-medium">Company</th>
                   <th className="text-left px-4 py-3 font-medium">Owner</th>
                   <th className="text-left px-4 py-3 font-medium">Category</th>
-                  <th className="text-left px-4 py-3 font-medium">Employees</th>
+                  <th className="text-left px-4 py-3 font-medium">Memberships (Active / Total)</th>
                   <th className="text-left px-4 py-3 font-medium">Status</th>
                   <th className="text-right px-4 py-3 font-medium">Actions</th>
                 </tr>

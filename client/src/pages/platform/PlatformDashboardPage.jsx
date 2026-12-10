@@ -12,7 +12,11 @@ import {
   Clock,
 } from 'lucide-react';
 import platformService from '@/services/platformService';
-import { PlatformMetricCard, PlatformStatusBadge } from '@/components/platform/PlatformComponents';
+import {
+  PlatformMetricCard,
+  PlatformStatusBadge,
+  formatPlatformActionLabel,
+} from '@/components/platform/PlatformComponents';
 import { Button } from '@/components/ui/Button';
 
 const RANGES = [
@@ -409,7 +413,7 @@ export function PlatformDashboardPage() {
                     <li key={log.id} className="px-4 py-2.5 flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-foreground truncate">
-                          {log.action}
+                          {formatPlatformActionLabel(log.action)}
                         </div>
                         <div className="text-[11px] text-muted-foreground truncate">
                           {log.actorName || 'Platform'} · {log.targetType}

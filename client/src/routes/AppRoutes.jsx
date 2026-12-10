@@ -11,7 +11,9 @@ import { PlatformLayout } from '@/components/platform/PlatformLayout';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
 import { CompanyOnboardingPage } from '@/pages/onboarding/CompanyOnboardingPage';
-import { CompanyWorkspacePlaceholderPage } from '@/pages/company/CompanyWorkspacePlaceholderPage';
+import { CompanyConnectionIdPage } from '@/pages/company/CompanyConnectionIdPage';
+import { StockMovementsPage } from '@/pages/inventory/StockMovementsPage';
+import { AccountProfileSecurityPage } from '@/pages/account/AccountProfileSecurityPage';
 import { CompanyConnectionRequestsPage } from '@/pages/company/CompanyConnectionRequestsPage';
 import { CompanyEmployeesPage } from '@/pages/company/CompanyEmployeesPage';
 import { CompanyEmployeeDetailPage } from '@/pages/company/CompanyEmployeeDetailPage';
@@ -300,24 +302,10 @@ export function AppRoutes() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
-        <Route
-          path="/account/profile"
-          element={
-            <AccessStatePlaceholderPage
-              title="Account Profile"
-              description="Manage your personal InventIQ account profile."
-            />
-          }
-        />
-        <Route
-          path="/account/settings"
-          element={
-            <AccessStatePlaceholderPage
-              title="Account Settings"
-              description="Manage your personal security and session preferences."
-            />
-          }
-        />
+        <Route element={<DashboardLayout />}>
+          <Route path="/account/profile" element={<AccountProfileSecurityPage />} />
+          <Route path="/account/settings" element={<Navigate to="/account/profile" replace />} />
+        </Route>
       </Route>
 
       {/* Protected Workspace Routes */}
@@ -331,16 +319,20 @@ export function AppRoutes() {
           />
         }
       >
-        <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
-          <Route path="/workspace" element={<CompanyWorkspacePlaceholderPage />} />
-          <Route path="/company/requests" element={<CompanyConnectionRequestsPage />} />
-          <Route path="/company/employees" element={<CompanyEmployeesPage />} />
-          <Route path="/company/employees/:membershipId" element={<CompanyEmployeeDetailPage />} />
-        </Route>
         <Route element={<DashboardLayout />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+            <Route path="/workspace" element={<CompanyConnectionIdPage />} />
+            <Route path="/company/connection-id" element={<CompanyConnectionIdPage />} />
+            <Route path="/company/requests" element={<CompanyConnectionRequestsPage />} />
+            <Route path="/company/employees" element={<CompanyEmployeesPage />} />
+            <Route path="/company/employees/:membershipId" element={<CompanyEmployeeDetailPage />} />
+          </Route>
           <Route element={<ProtectedRoute requiredPermission={['sales:read_own', 'sales:read_all', 'products:read', 'reports:read']} />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission="inventory:read" />}>
+            <Route path="/inventory/ledger" element={<StockMovementsPage />} />
           </Route>
           <Route element={<ProtectedRoute requiredPermission="products:read" />}>
             <Route path="/products" element={<ProductsPage />} />

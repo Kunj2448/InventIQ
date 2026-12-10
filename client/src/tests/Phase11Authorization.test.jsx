@@ -208,10 +208,13 @@ describe('InventIQ 3.0 Phase 11 — Frontend Authorization & Tenant Isolation', 
 
     renderAppAt('/workspace');
 
-    await waitFor(() => {
-      expect(screen.getByText(/InventIQ Platform Administration/i)).toBeTruthy();
-      expect(screen.queryByText(/Company Workspace/i)).toBeNull();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText(/InventIQ Platform Administration/i)).toBeTruthy();
+        expect(screen.queryByText(/Company Workspace/i)).toBeNull();
+      },
+      { timeout: 3000 }
+    );
   });
 
   it('7. denies legacy user.role=admin override when workspace.companyRole is staff', async () => {

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, ArrowUpRight } from 'lucide-react';
+import { ShoppingCart, ArrowUpRight, Plus, PackagePlus, Truck, UserPlus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import api from '@/services/api';
 import { useDashboard } from '@/hooks/useDashboard';
 import { ErrorCard } from '@/components/common/ErrorCard';
 import { InlineAlert } from '@/components/ui/InlineAlert';
@@ -22,12 +23,32 @@ import { ActivityFeedCard } from '@/components/dashboard/ActivityFeedCard';
 import { formatCurrency, formatPercentage, formatDateTime, formatCount } from '@/utils/formatters';
 
 export function DashboardPage() {
-  const { user, isAdmin: authIsAdmin, hasPermission } = useAuth();
+  const { user, workspace, isAdmin: authIsAdmin, hasPermission } = useAuth();
   const isAdmin = authIsAdmin !== undefined ? authIsAdmin : user?.role === 'admin';
   const canOperatePos =
     isAdmin || (typeof hasPermission === 'function' ? hasPermission('pos:operate') : true);
   const [ledgerTab, setLedgerTab] = useState('sales');
   const [opsTab, setOpsTab] = useState('activity');
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    if (!isAdmin) return undefined;
+    api
+      .get('/company/connection-requests', { params: { status: 'pending', limit: 1 } })
+      .then((res) => {
+        if (!active) return;
+        const payload = res?.data?.data || res?.data || {};
+        const total =
+          payload?.pagination?.total ??
+          (Array.isArray(payload?.requests) ? payload.requests.length : 0);
+        setPendingRequestsCount(Number(total || 0));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
 
   const {
     data,
@@ -57,6 +78,16 @@ export function DashboardPage() {
             <h1 className="text-xl font-semibold tracking-tight text-foreground">
               {isAdmin ? 'Business Overview' : 'Staff Operations'}
             </h1>
+            {workspace?.companyName && (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] border border-border bg-surface text-xs font-medium text-foreground">
+                <span>{workspace.companyName}</span>
+                {workspace.publicCompanyId && (
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {workspace.publicCompanyId}
+                  </span>
+                )}
+              </span>
+            )}
             {isAdmin && data && !meta.hasUnverifiedCost && (
               <DataQualityIndicator
                 hasUnverifiedCost={false}
@@ -93,6 +124,41 @@ export function DashboardPage() {
           )}
         </div>
       </div>
+
+      {isAdmin && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-surface px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground mr-1">Quick Actions:</span>
+            <Link to="/pos">
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                <ShoppingCart className="h-3 w-3 mr-1" /> New Sale
+              </Button>
+            </Link>
+            <Link to="/products/new">
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                <Plus className="h-3 w-3 mr-1" /> Add Product
+              </Button>
+            </Link>
+            <Link to="/purchases/new">
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                <PackagePlus className="h-3 w-3 mr-1" /> Record Purchase
+              </Button>
+            </Link>
+            <Link to="/suppliers">
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                <Truck className="h-3 w-3 mr-1" /> Add Supplier
+              </Button>
+            </Link>
+            <Link to="/company/requests">
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                <UserPlus className="h-3 w-3 mr-1" />
+                Review Staff Requests
+                {pendingRequestsCount > 0 ? ` (${pendingRequestsCount})` : ''}
+              </Button>
+            </Link>
+          </div>
+        </div>
+      )}
 
       {error && !data && (
         <ErrorCard

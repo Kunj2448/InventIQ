@@ -64,8 +64,12 @@ export function PlatformSystemHealthPage() {
             </div>
             <dl className="space-y-1.5 text-xs">
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Version</dt>
+                <dt className="text-muted-foreground">Application Version</dt>
                 <dd className="font-mono text-foreground">{health.application?.version || '3.0.0'}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Platform API</dt>
+                <dd className="font-mono text-foreground">v3</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Environment</dt>

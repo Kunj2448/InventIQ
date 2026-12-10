@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert, Search, RefreshCw } from 'lucide-react';
 import platformService from '@/services/platformService';
-import { PlatformStatusBadge, PlatformPagination } from '@/components/platform/PlatformComponents';
+import {
+  PlatformStatusBadge,
+  PlatformPagination,
+  formatPlatformActionLabel,
+} from '@/components/platform/PlatformComponents';
 import { Button } from '@/components/ui/Button';
 
 export function PlatformSecurityEventsPage() {
@@ -110,7 +114,12 @@ export function PlatformSecurityEventsPage() {
               <tbody className="divide-y divide-border">
                 {items.map((ev) => (
                   <tr key={ev.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3 font-mono text-xs text-foreground">{ev.action}</td>
+                    <td className="px-4 py-3">
+                      <div className="text-xs font-medium text-foreground">
+                        {formatPlatformActionLabel(ev.action)}
+                      </div>
+                      <div className="text-[11px] font-mono text-muted-foreground">{ev.action}</div>
+                    </td>
                     <td className="px-4 py-3">
                       <PlatformStatusBadge status={ev.severity} />
                     </td>
