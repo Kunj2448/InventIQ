@@ -15,6 +15,20 @@ export const formatCurrency = (amount = 0, showDecimals = true, currency = 'INR'
   }).format(numericAmount);
 };
 
+export const formatCompactCurrency = (amount = 0, currency = 'INR') => {
+  if (amount === null || amount === undefined) return 'Unavailable';
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return 'Unavailable';
+  const symbol = currency === 'INR' ? '₹' : `${currency} `;
+  const sign = num < 0 ? '-' : '';
+  const abs = Math.abs(num);
+
+  if (abs >= 1e7) return `${sign}${symbol}${(abs / 1e7).toFixed(2)}Cr`;
+  if (abs >= 1e5) return `${sign}${symbol}${(abs / 1e5).toFixed(2)}L`;
+  if (abs >= 1e3) return `${sign}${symbol}${(abs / 1e3).toFixed(1)}K`;
+  return `${sign}${symbol}${Math.round(abs).toLocaleString('en-IN')}`;
+};
+
 export const formatPercentage = (value, decimals = 1) => {
   if (value === null || value === undefined) return 'Unavailable';
   const num = Number(value);
@@ -61,6 +75,7 @@ export const formatCount = (count, singular, plural = `${singular}s`) => {
 
 export default {
   formatCurrency,
+  formatCompactCurrency,
   formatPercentage,
   formatDate,
   formatDateTime,

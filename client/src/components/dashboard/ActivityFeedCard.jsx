@@ -5,6 +5,20 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { EmptyState } from '@/components/common/EmptyState';
 import { formatDateTime } from '@/utils/formatters';
 
+function formatActivityDescription(raw = '') {
+  const text = String(raw || '').trim();
+  if (!text) return 'Activity recorded';
+  if (/signed in.*COMPANY_ADMIN_READY/i.test(text)) return 'Signed in to the company workspace';
+  if (/signed in.*STAFF_READY/i.test(text)) return 'Staff member signed in to the workspace';
+  if (/Created active Staff membership/i.test(text)) return 'Staff member joined the company';
+  if (/Generated new Company Connection ID/i.test(text)) return 'Company connection ID generated';
+  if (/Rotated Company Connection ID/i.test(text)) return 'Company connection ID rotated';
+  if (/Revoked Company Connection ID/i.test(text)) return 'Company connection ID revoked';
+  if (/Approved Staff connection request/i.test(text)) return 'Staff connection request approved';
+  if (/submitted a connection request/i.test(text)) return 'New staff connection request received';
+  return text;
+}
+
 export function ActivityFeedCard({ activities = [], timeZone = 'Asia/Kolkata', isAdmin = false }) {
   return (
     <Card className="h-full flex flex-col">
@@ -36,7 +50,9 @@ export function ActivityFeedCard({ activities = [], timeZone = 'Asia/Kolkata', i
           <div className="divide-y divide-border text-xs">
             {activities.map((log) => (
               <div key={log._id} className="py-2.5 space-y-0.5">
-                <p className="text-foreground font-medium">{log.description}</p>
+                <p className="text-foreground font-medium">
+                  {formatActivityDescription(log.description)}
+                </p>
                 <p className="text-[11px] text-muted-foreground">
                   {log.user?.fullName || 'System'} · {formatDateTime(log.createdAt, timeZone)}
                 </p>

@@ -144,7 +144,22 @@ export function InventoryHealthCard({
             )}
           </div>
 
-          {attentionItems.length === 0 ? (
+          {total === 0 ? (
+            <div className="my-auto py-3 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                No products in catalog yet. Add products to monitor stock health.
+              </p>
+              {isAdmin && (
+                <Link
+                  to="/products/new"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
+                  <span>Add your first product</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              )}
+            </div>
+          ) : attentionItems.length === 0 ? (
             <p className="text-xs text-muted-foreground my-auto py-3">
               All active SKUs are above their low-stock thresholds.
             </p>

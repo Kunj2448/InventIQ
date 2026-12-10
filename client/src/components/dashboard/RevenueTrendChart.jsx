@@ -17,7 +17,7 @@ import {
   CHART_TOOLTIP_STYLE,
 } from '@/lib/chartTheme';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
-import { formatCurrency, formatCount } from '@/utils/formatters';
+import { formatCurrency, formatCompactCurrency, formatCount } from '@/utils/formatters';
 
 /**
  * RevenueTrendChart
@@ -92,14 +92,14 @@ export function RevenueTrendChart({
     if (mode === 'comparison' && isAdmin) {
       return (
         <ResponsiveContainer width="100%" height={224}>
-          <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={4}>
+          <BarChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 0 }} barGap={4}>
             <CartesianGrid {...CHART_GRID_PROPS} />
             <XAxis dataKey="label" {...CHART_AXIS_PROPS} />
             <YAxis
               {...CHART_AXIS_PROPS}
-              width={56}
+              width={64}
               domain={[0, 'auto']}
-              tickFormatter={(v) => formatCurrency(v, false, currency)}
+              tickFormatter={(v) => formatCompactCurrency(v, currency)}
             />
             <Tooltip
               contentStyle={CHART_TOOLTIP_STYLE}
@@ -129,14 +129,14 @@ export function RevenueTrendChart({
     if (mode === 'profit' && isAdmin) {
       return (
         <ResponsiveContainer width="100%" height={224}>
-          <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <LineChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
             <CartesianGrid {...CHART_GRID_PROPS} />
             <XAxis dataKey="label" {...CHART_AXIS_PROPS} />
             <YAxis
               {...CHART_AXIS_PROPS}
-              width={56}
+              width={64}
               domain={[0, 'auto']}
-              tickFormatter={(v) => formatCurrency(v, false, currency)}
+              tickFormatter={(v) => formatCompactCurrency(v, currency)}
             />
             <Tooltip
               contentStyle={CHART_TOOLTIP_STYLE}

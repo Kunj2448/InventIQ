@@ -187,6 +187,49 @@ export function DashboardPage() {
               />
             )}
 
+            {Number(op.totalActiveProducts || 0) === 0 && Number(op.periodSalesCount || 0) === 0 && (
+              <section
+                aria-label="New company setup checklist"
+                className="rounded-[8px] border border-border bg-surface p-4 space-y-3"
+              >
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Set up {workspace?.companyName || 'your company'} workspace
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Start recording real inventory and transactions. No sample data has been added.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link to="/categories">
+                    <Button type="button" variant="outline" size="sm" className="h-8 text-xs">
+                      Add your first category
+                    </Button>
+                  </Link>
+                  <Link to="/suppliers">
+                    <Button type="button" variant="outline" size="sm" className="h-8 text-xs">
+                      Add a supplier
+                    </Button>
+                  </Link>
+                  <Link to="/products/new">
+                    <Button type="button" variant="primary" size="sm" className="h-8 text-xs">
+                      Add your first product
+                    </Button>
+                  </Link>
+                  <Link to="/company/connection-id">
+                    <Button type="button" variant="outline" size="sm" className="h-8 text-xs">
+                      Invite or connect staff
+                    </Button>
+                  </Link>
+                  <Link to="/pos">
+                    <Button type="button" variant="outline" size="sm" className="h-8 text-xs">
+                      Complete your first sale
+                    </Button>
+                  </Link>
+                </div>
+              </section>
+            )}
+
             {/* Row 1: Unified Financial Ledger (8 cols) + Live Inventory Health (4 cols) */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
               <section
@@ -194,7 +237,7 @@ export function DashboardPage() {
                 className="xl:col-span-8 rounded-[8px] border border-border bg-surface overflow-hidden flex flex-col"
               >
                 <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border border-b border-border">
-                  <div className="p-4 sm:p-5">
+                  <div className="p-4 sm:p-5 min-w-0">
                     <MetricDisplay
                       size="hero"
                       label="Net Sales (Excl. Tax)"
@@ -204,7 +247,7 @@ export function DashboardPage() {
                       deltaLabel={`Payable: ${formatCurrency(fin.periodTotalPayable, true, currency)}`}
                     />
                   </div>
-                  <div className="p-4 sm:p-5">
+                  <div className="p-4 sm:p-5 min-w-0">
                     <MetricDisplay
                       size="md"
                       label="Gross Profit"

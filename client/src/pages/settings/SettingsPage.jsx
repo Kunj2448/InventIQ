@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { ErrorCard } from '@/components/common/ErrorCard';
 import { Button } from '@/components/ui/Button';
@@ -524,38 +525,21 @@ export function SettingsPage() {
                 </div>
               </form>
 
-              <form onSubmit={handleChangePassword} className="space-y-4">
-                <FormSection title="Change Admin Password" description="Update your administrator login password.">
-                  {pwError && (
-                    <InlineAlert variant="error" title="Password error">
-                      <p>{pwError}</p>
-                    </InlineAlert>
-                  )}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <Input
-                      label="Current Password"
-                      type="password"
-                      value={pwForm.currentPassword}
-                      onChange={(e) => setPwForm((p) => ({ ...p, currentPassword: e.target.value }))}
-                    />
-                    <Input
-                      label="New Password"
-                      type="password"
-                      value={pwForm.newPassword}
-                      onChange={(e) => setPwForm((p) => ({ ...p, newPassword: e.target.value }))}
-                    />
-                    <Input
-                      label="Confirm Password"
-                      type="password"
-                      value={pwForm.confirmPassword}
-                      onChange={(e) => setPwForm((p) => ({ ...p, confirmPassword: e.target.value }))}
-                    />
-                  </div>
-                </FormSection>
-                <div className="flex justify-end">
-                  <Button type="submit" variant="outline" isLoading={saving}>Update Password</Button>
+              <FormSection
+                title="Personal Account & Password"
+                description="Personal identity, password changes, and device session sign-out are managed separately from company configuration."
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-muted-foreground">
+                    Manage your personal password, email verification status, and active sessions.
+                  </p>
+                  <Link to="/account/profile">
+                    <Button type="button" variant="outline" size="sm">
+                      Open My Profile &amp; Security
+                    </Button>
+                  </Link>
                 </div>
-              </form>
+              </FormSection>
             </div>
           )}
         </div>

@@ -276,7 +276,7 @@ describe('DashboardPage Phase 8 Business Intelligence', () => {
 
     expect(screen.getAllByText('Net Sales (Excl. Tax)').length).toBeGreaterThan(0);
     expect(screen.getByText(/No (daily|monthly) transactions recorded for this period/i)).toBeInTheDocument();
-    expect(screen.getByText(/All active SKUs are above their low-stock thresholds/i)).toBeInTheDocument();
+    expect(screen.getByText(/No products in catalog yet/i)).toBeInTheDocument();
     expect(screen.getByText('No recent sales')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Recent Purchases' }));
     expect(screen.getByText('No recent purchases')).toBeInTheDocument();
@@ -307,9 +307,9 @@ describe('DashboardPage Phase 8 Business Intelligence', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Orders' }));
 
     // Toggle product performance ranking
-    expect(screen.getByText('Pixel Buds Pro')).toBeInTheDocument();
+    expect(screen.getAllByText('Pixel Buds Pro').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('tab', { name: 'By Quantity' }));
-    expect(screen.getByText('USB-C Fast Cable')).toBeInTheDocument();
+    expect(screen.getAllByText('USB-C Fast Cable').length).toBeGreaterThan(0);
   });
 
   it('displays error state on API failure and retries cleanly', async () => {

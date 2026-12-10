@@ -73,8 +73,52 @@ export function TopProductsTable({
             description="Complete sales in this period to see top-performing products."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <>
+            {/* Mobile Compact Cards */}
+            <div className="sm:hidden space-y-2.5">
+              {rows.map((item, idx) => (
+                <div
+                  key={item._id || `${item.sku}-${idx}`}
+                  className="rounded-md border border-border bg-muted/20 p-3 space-y-1.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium text-foreground truncate">
+                        {item.productName || 'Catalog Product'}
+                      </p>
+                      {item.sku && (
+                        <p className="text-[11px] text-muted-foreground font-mono">{item.sku}</p>
+                      )}
+                    </div>
+                    <span className="font-mono text-muted-foreground shrink-0">
+                      {item.unitsSold ?? 0} {item.unit || 'pcs'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1 border-t border-border/60">
+                    <div>
+                      <span className="text-muted-foreground">Revenue: </span>
+                      <span className="font-semibold text-foreground tabular-nums">
+                        {formatCurrency(item.revenue || 0, true, currency)}
+                      </span>
+                    </div>
+                    {isAdmin && (
+                      <div>
+                        <span className="text-muted-foreground">Profit: </span>
+                        <span className="font-semibold text-[var(--iq-success)] tabular-nums">
+                          {item.grossProfit === null || item.grossProfit === undefined
+                            ? 'Unavailable'
+                            : formatCurrency(item.grossProfit, true, currency)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-muted-foreground">
                   <th className="py-2 pr-3 font-medium">Product</th>
@@ -123,6 +167,7 @@ export function TopProductsTable({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </CardContent>
     </Card>

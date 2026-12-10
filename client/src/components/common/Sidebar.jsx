@@ -7,6 +7,7 @@ import { useBusinessIdentity } from '@/hooks/useBusinessIdentity';
 import { getAuthorizedNavGroups } from '@/config/navigation';
 import { Tooltip } from '@/components/ui/Dialog';
 import { cn } from '@/utils/cn';
+import { APP_INFO } from '@/config/appInfo';
 
 export function Sidebar() {
   const { user, workspace, permissions, isAdmin } = useAuth();
@@ -144,8 +145,8 @@ export function Sidebar() {
       {/* Subtle System Status Footer (no duplicate profile/logout controls) */}
       {!isCollapsed && (
         <div className="px-3.5 py-2.5 border-t border-border text-[11px] text-muted-foreground flex items-center justify-between">
-          <span>InventIQ Retail OS</span>
-          <span className="font-mono text-[10px]">v2.0</span>
+          <span>{APP_INFO.edition}</span>
+          <span className="font-mono text-[10px]">{APP_INFO.version}</span>
         </div>
       )}
     </aside>

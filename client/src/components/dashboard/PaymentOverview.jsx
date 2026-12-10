@@ -35,22 +35,22 @@ export function PaymentOverview({ financial = {}, currency = 'INR' }) {
 
       <CardContent className="flex-1 flex flex-col justify-between gap-4">
         <div className="space-y-3">
-          <div className="grid grid-cols-3 gap-2.5 text-xs">
-            <div className="rounded-md border border-border p-2.5 bg-muted/20">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className="rounded-md border border-border p-2.5 bg-muted/20 min-w-0">
               <p className="text-muted-foreground">Total Payable</p>
-              <p className="font-semibold text-foreground tabular-nums mt-1 text-sm">
+              <p className="font-semibold text-foreground tabular-nums mt-1 text-sm break-words">
                 {formatCurrency(totalPayable, true, currency)}
               </p>
             </div>
-            <div className="rounded-md border border-border p-2.5 bg-[var(--iq-success-bg)]/50">
+            <div className="rounded-md border border-border p-2.5 bg-[var(--iq-success-bg)]/50 min-w-0">
               <p className="text-muted-foreground">Collected</p>
-              <p className="font-semibold text-[var(--iq-success)] tabular-nums mt-1 text-sm">
+              <p className="font-semibold text-[var(--iq-success)] tabular-nums mt-1 text-sm break-words">
                 {formatCurrency(collected, true, currency)}
               </p>
             </div>
-            <div className="rounded-md border border-border p-2.5 bg-[var(--iq-warning-bg)]/50">
+            <div className="rounded-md border border-border p-2.5 bg-[var(--iq-warning-bg)]/50 min-w-0">
               <p className="text-muted-foreground">Outstanding</p>
-              <p className="font-semibold text-[var(--iq-warning)] tabular-nums mt-1 text-sm">
+              <p className="font-semibold text-[var(--iq-warning)] tabular-nums mt-1 text-sm break-words">
                 {formatCurrency(outstanding, true, currency)}
               </p>
             </div>

@@ -27,6 +27,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Button } from '@/components/ui/Button';
+import { APP_INFO } from '@/config/appInfo';
 
 const NAV_GROUPS = [
   {
@@ -194,8 +195,8 @@ export function PlatformLayout() {
         <div className="p-3 border-t border-border space-y-2">
           {!collapsed && (
             <div className="px-2 py-1 flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>InventIQ Console</span>
-              <span className="font-mono">v3.0.0</span>
+              <span>{APP_INFO.edition}</span>
+              <span className="font-mono">{APP_INFO.version}</span>
             </div>
           )}
           <Button
