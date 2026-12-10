@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { Clock, ArrowUpRight } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { EmptyState } from '@/components/common/EmptyState';
-import { formatDateTime } from '@/utils/formatters';
+import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
-function formatActivityDescription(raw = '') {
+function formatActivityDescription(raw = '', currency = 'INR') {
   const text = String(raw || '').trim();
   if (!text) return 'Activity recorded';
   if (/signed in.*COMPANY_ADMIN_READY/i.test(text)) return 'Signed in to the company workspace';
@@ -16,7 +16,10 @@ function formatActivityDescription(raw = '') {
   if (/Revoked Company Connection ID/i.test(text)) return 'Company connection ID revoked';
   if (/Approved Staff connection request/i.test(text)) return 'Staff connection request approved';
   if (/submitted a connection request/i.test(text)) return 'New staff connection request received';
-  return text;
+  return text.replace(
+    /\b(for|amount|total)\s+(\d+(?:\.\d+)?)\b/gi,
+    (_, kw, num) => `${kw} ${formatCurrency(Number(num), true, currency)}`
+  );
 }
 
 export function ActivityFeedCard({ activities = [], timeZone = 'Asia/Kolkata', isAdmin = false }) {

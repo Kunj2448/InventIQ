@@ -32,7 +32,7 @@ export function MetricDisplay({
   return (
     <div className={cn('min-w-0', className)}>
       <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-        <span className="truncate">{label}</span>
+        <span className="leading-snug">{label}</span>
         {meta && <span className="font-mono text-[11px] text-muted-foreground shrink-0">{meta}</span>}
       </div>
       <div className={cn('mt-1 tabular-nums leading-tight', valueSizes[size] || valueSizes.md, toneClasses[tone] || toneClasses.default)}>
@@ -55,7 +55,7 @@ export function MetricDisplay({
               {Math.abs(deltaPct).toFixed(1)}%
             </span>
           )}
-          {deltaLabel && <span className="text-muted-foreground truncate">{deltaLabel}</span>}
+          {deltaLabel && <span className="text-muted-foreground leading-snug">{deltaLabel}</span>}
         </div>
       )}
     </div>

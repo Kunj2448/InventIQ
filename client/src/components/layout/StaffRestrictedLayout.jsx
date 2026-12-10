@@ -11,6 +11,10 @@ import {
   Menu,
   X,
   Package,
+  LayoutDashboard,
+  ClipboardList,
+  Bell,
+  HelpCircle,
 } from 'lucide-react';
 import { useAuth, ACCESS_STATES } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -27,14 +31,20 @@ export function StaffRestrictedLayout() {
 
   const navItems = isConnected
     ? [
-        { to: '/staff/workspace', label: 'Workspace', icon: Building2 },
+        { to: '/dashboard', label: 'My Dashboard', icon: LayoutDashboard },
+        { to: '/staff/workspace', label: 'My Company', icon: Building2 },
         { to: '/staff/profile', label: 'My Profile', icon: UserIcon },
-        { to: '/staff/settings', label: 'Settings', icon: Settings },
+        { to: '/staff/settings', label: 'Personal Settings', icon: Settings },
+        { to: '/staff/help', label: 'Help & Support', icon: HelpCircle },
       ]
     : [
-        { to: '/staff/connect', label: 'Connection', icon: Link2 },
+        { to: '/staff/overview', label: 'Overview', icon: LayoutDashboard },
+        { to: '/staff/connect', label: 'Connect to Company', icon: Link2 },
+        { to: '/staff/requests', label: 'My Connection Requests', icon: ClipboardList },
+        { to: '/staff/notifications', label: 'Notifications', icon: Bell },
         { to: '/staff/profile', label: 'My Profile', icon: UserIcon },
-        { to: '/staff/settings', label: 'Settings', icon: Settings },
+        { to: '/staff/settings', label: 'Personal Settings', icon: Settings },
+        { to: '/staff/help', label: 'Help & Support', icon: HelpCircle },
       ];
 
   const handleSignOut = async () => {

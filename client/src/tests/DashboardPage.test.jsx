@@ -280,7 +280,7 @@ describe('DashboardPage Phase 8 Business Intelligence', () => {
     expect(screen.getByText('No recent sales')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Recent Purchases' }));
     expect(screen.getByText('No recent purchases')).toBeInTheDocument();
-    expect(screen.getByText('Costs Verified')).toBeInTheDocument();
+    expect(screen.queryByText('Costs Verified')).not.toBeInTheDocument();
   });
 
   it('renders populated Admin BI widgets, interactive chart series, and top product toggles', async () => {

@@ -73,6 +73,16 @@ export function StaffConnectPage() {
     loadRequests();
   }, [loadRequests]);
 
+  // Controlled visibility-aware polling while a request is pending approval
+  useEffect(() => {
+    if (currentRequest?.status !== 'pending') return undefined;
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      loadRequests({ alsoRefreshAuth: true });
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [currentRequest?.status, loadRequests]);
+
   const handleLookup = async (e) => {
     e.preventDefault();
     if (lookingUp) return;

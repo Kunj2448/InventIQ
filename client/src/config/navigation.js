@@ -15,6 +15,8 @@ import {
   UserPlus,
   KeyRound,
   UserCog,
+  Building2,
+  HelpCircle,
 } from 'lucide-react';
 
 /**
@@ -228,6 +230,46 @@ export const NAVIGATION_GROUPS = [
         groupLabel: 'Account',
         keywords: ['profile', 'password', 'security', 'session'],
       },
+      {
+        id: 'staff-company',
+        label: 'My Company',
+        path: '/staff/company',
+        icon: Building2,
+        roles: ['staff'],
+        allowStaffWithoutPermission: true,
+        groupLabel: 'Account',
+        keywords: ['company', 'membership', 'employee id', 'permissions'],
+      },
+      {
+        id: 'staff-profile',
+        label: 'My Profile & Security',
+        path: '/staff/profile',
+        icon: UserCog,
+        roles: ['staff'],
+        allowStaffWithoutPermission: true,
+        groupLabel: 'Account',
+        keywords: ['profile', 'password', 'security'],
+      },
+      {
+        id: 'staff-settings',
+        label: 'Personal Settings',
+        path: '/staff/settings',
+        icon: Settings,
+        roles: ['staff'],
+        allowStaffWithoutPermission: true,
+        groupLabel: 'Account',
+        keywords: ['theme', 'preferences', 'personal'],
+      },
+      {
+        id: 'staff-help',
+        label: 'Help & Support',
+        path: '/staff/help',
+        icon: HelpCircle,
+        roles: ['staff'],
+        allowStaffWithoutPermission: true,
+        groupLabel: 'Account',
+        keywords: ['help', 'support', 'guide'],
+      },
     ],
   },
 ];
@@ -251,6 +293,7 @@ export function getAuthorizedNavGroups(roleOrContext = 'staff', explicitPermissi
   return NAVIGATION_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
+      if (normalizedRole === 'admin' && !item.roles.includes('admin')) return false;
       if (Array.isArray(permissions)) {
         if (normalizedRole === 'admin') {
           if (!item.requiredPermission || permissions.length === 0) return true;

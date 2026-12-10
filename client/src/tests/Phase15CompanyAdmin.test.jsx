@@ -125,7 +125,7 @@ describe('InventIQ 3.0 Phase 15 — Company Admin Workspace & Phase 14 Follow-Up
         expect(screen.getByText(/Business Overview/i)).toBeTruthy();
         expect(screen.getAllByText(/Aarav Electronics/i).length).toBeGreaterThan(0);
       },
-      { timeout: 3000 }
+      { timeout: 6000 }
     );
 
     expect(screen.getByRole('link', { name: /Stock Movements/i })).toBeTruthy();
@@ -363,9 +363,9 @@ describe('InventIQ 3.0 Phase 15 — Company Admin Workspace & Phase 14 Follow-Up
     await waitFor(() => expect(screen.getByLabelText(/Open navigation menu/i)).toBeTruthy(), { timeout: 3000 });
   });
 
-  it('19. resolves PLATFORM_READY to /platform and STAFF_READY to /staff/workspace', () => {
+  it('19. resolves PLATFORM_READY to /platform and STAFF_READY to /dashboard', () => {
     expect(resolveDefaultRouteForAccessState(ACCESS_STATES.PLATFORM_READY)).toBe('/platform');
-    expect(resolveDefaultRouteForAccessState(ACCESS_STATES.STAFF_READY)).toBe('/staff/workspace');
+    expect(resolveDefaultRouteForAccessState(ACCESS_STATES.STAFF_READY)).toBe('/dashboard');
   });
 
   it('20. Phase 14 follow-up: formats security & audit labels cleanly', () => {

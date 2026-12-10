@@ -45,7 +45,16 @@ export function DashboardPage() {
         setPendingRequestsCount(Number(total || 0));
       })
       .catch(() => {});
-    return () => {
+    const canBrowseProducts =
+    isAdmin || (typeof hasPermission === 'function' ? hasPermission('products:read') : false);
+  const canViewSales =
+    isAdmin ||
+    (typeof hasPermission === 'function'
+      ? hasPermission('sales:read_own') || hasPermission('sales:read_all')
+      : false);
+  const canViewNotifications = canOperatePos || canBrowseProducts || canViewSales;
+
+  return () => {
       active = false;
     };
   }, [isAdmin]);
@@ -69,6 +78,15 @@ export function DashboardPage() {
   const currency = meta.currency || 'INR';
   const timeZone = meta.timeZone || 'Asia/Kolkata';
 
+  const canBrowseProducts =
+    isAdmin || (typeof hasPermission === 'function' ? hasPermission('products:read') : false);
+  const canViewSales =
+    isAdmin ||
+    (typeof hasPermission === 'function'
+      ? hasPermission('sales:read_own') || hasPermission('sales:read_all')
+      : false);
+  const canViewNotifications = canOperatePos || canBrowseProducts || canViewSales;
+
   return (
     <div className="space-y-5 max-w-[1440px] mx-auto">
       {/* Contextual Business Overview Header */}
@@ -88,13 +106,16 @@ export function DashboardPage() {
                 )}
               </span>
             )}
-            {isAdmin && data && !meta.hasUnverifiedCost && (
-              <DataQualityIndicator
-                hasUnverifiedCost={false}
-                unverifiedSalesCount={0}
-                compactWhenVerified
-              />
-            )}
+            {isAdmin &&
+              data &&
+              !meta.hasUnverifiedCost &&
+              (Number(op.periodSalesCount || 0) > 0 || Number(op.totalActiveProducts || 0) > 0) && (
+                <DataQualityIndicator
+                  hasUnverifiedCost={false}
+                  unverifiedSalesCount={0}
+                  compactWhenVerified
+                />
+              )}
           </div>
           <p className="text-xs text-muted-foreground">
             {isAdmin
@@ -124,6 +145,52 @@ export function DashboardPage() {
           )}
         </div>
       </div>
+
+      {!isAdmin && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-surface px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground mr-1">Quick Actions:</span>
+            {canOperatePos && (
+              <Link to="/pos">
+                <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                  <ShoppingCart className="h-3 w-3 mr-1" /> Open POS
+                </Button>
+              </Link>
+            )}
+            {canBrowseProducts && (
+              <Link to="/products">
+                <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                  Browse Products
+                </Button>
+              </Link>
+            )}
+            {canViewSales && (
+              <Link to="/sales">
+                <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                  View My Sales
+                </Button>
+              </Link>
+            )}
+            {canViewNotifications && (
+              <Link to="/notifications">
+                <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                  View Notifications
+                </Button>
+              </Link>
+            )}
+            <Link to="/staff/company">
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
+                My Company
+              </Button>
+            </Link>
+          </div>
+          {workspace?.employeeId && (
+            <span className="text-[11px] font-mono text-muted-foreground">
+              Employee ID: {workspace.employeeId}
+            </span>
+          )}
+        </div>
+      )}
 
       {isAdmin && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-surface px-3.5 py-2.5">

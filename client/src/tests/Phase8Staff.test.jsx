@@ -134,9 +134,9 @@ describe('InventIQ 3.0 Phase 8 Staff Registration & Restricted Workspace Fronten
     });
 
     // Sidebar displays only Connection, My Profile, Settings — never company modules
-    expect(screen.getByRole('link', { name: /^Connection$/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Connect to Company/i })).toBeTruthy();
     expect(screen.getByRole('link', { name: /^My Profile$/i })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /^Settings$/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Personal Settings/i })).toBeTruthy();
     expect(screen.queryByText(/Point of Sale/i)).toBeNull();
     expect(screen.queryByText(/Purchases/i)).toBeNull();
     expect(screen.queryByText(/Suppliers/i)).toBeNull();
@@ -221,7 +221,7 @@ describe('InventIQ 3.0 Phase 8 Staff Registration & Restricted Workspace Fronten
     // Settings theme switching + password change -> sign out
     renderAppAt('/staff/settings');
     await waitFor(() => {
-      expect(screen.getByText(/Personal Settings/i)).toBeTruthy();
+      expect(screen.getAllByText(/Personal Settings/i).length).toBeGreaterThan(0);
     });
     fireEvent.click(screen.getByRole('radio', { name: /Dark/i }));
     await waitFor(() => {

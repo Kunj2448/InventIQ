@@ -38,7 +38,7 @@ export function resolveDefaultRouteForAccessState(accessState) {
     case ACCESS_STATES.COMPANY_ADMIN_READY:
       return '/dashboard';
     case ACCESS_STATES.STAFF_READY:
-      return '/staff/workspace';
+      return '/dashboard';
     default:
       return '/dashboard';
   }

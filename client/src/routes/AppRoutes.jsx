@@ -3,7 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
-import { ACCESS_STATES } from '@/context/AuthContext';
+import { ACCESS_STATES, useAuth } from '@/context/AuthContext';
 import { AccessStatePlaceholderPage } from '@/pages/auth/AccessStatePlaceholderPage';
 import { MfaSetupPage } from '@/pages/auth/MfaSetupPage';
 import { MfaVerifyPage } from '@/pages/auth/MfaVerifyPage';
@@ -20,6 +20,9 @@ import { CompanyEmployeeDetailPage } from '@/pages/company/CompanyEmployeeDetail
 import { WorkspaceStatusPage } from '@/pages/auth/WorkspaceStatusPage';
 import { StaffRestrictedLayout } from '@/components/layout/StaffRestrictedLayout';
 import { StaffConnectPage } from '@/pages/staff/StaffConnectPage';
+import { StaffOverviewPage } from '@/pages/staff/StaffOverviewPage';
+import { StaffRequestsPage } from '@/pages/staff/StaffRequestsPage';
+import { StaffHelpPage } from '@/pages/staff/StaffHelpPage';
 import { StaffWorkspacePlaceholderPage } from '@/pages/staff/StaffWorkspacePlaceholderPage';
 import { StaffProfilePage } from '@/pages/staff/StaffProfilePage';
 import { StaffSettingsPage } from '@/pages/staff/StaffSettingsPage';
@@ -145,6 +148,14 @@ const DesignSystemPage = SHOW_DESIGN_SHOWCASE
     )
   : null;
 
+function StaffAccountLayout() {
+  const { accessState } = useAuth();
+  if (accessState === ACCESS_STATES.STAFF_READY) {
+    return <DashboardLayout />;
+  }
+  return <StaffRestrictedLayout />;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -251,7 +262,17 @@ export function AppRoutes() {
       >
         <Route path="/connect" element={<Navigate to="/staff/connect" replace />} />
         <Route element={<StaffRestrictedLayout />}>
+          <Route path="/staff/overview" element={<StaffOverviewPage />} />
           <Route path="/staff/connect" element={<StaffConnectPage />} />
+          <Route path="/staff/requests" element={<StaffRequestsPage />} />
+          <Route
+            path="/staff/notifications"
+            element={
+              <Suspense fallback={<RouteLoader />}>
+                <NotificationsPage />
+              </Suspense>
+            }
+          />
         </Route>
       </Route>
 
@@ -261,26 +282,17 @@ export function AppRoutes() {
             allowedAccessStates={[
               ACCESS_STATES.COMPANY_CONNECTION_REQUIRED,
               ACCESS_STATES.CONNECTION_PENDING,
-              ACCESS_STATES.STAFF_READY,
               ACCESS_STATES.MEMBERSHIP_SUSPENDED,
               ACCESS_STATES.COMPANY_SUSPENDED,
+              ACCESS_STATES.STAFF_READY,
             ]}
           />
         }
       >
-        <Route element={<StaffRestrictedLayout />}>
+        <Route element={<StaffAccountLayout />}>
           <Route path="/staff/profile" element={<StaffProfilePage />} />
           <Route path="/staff/settings" element={<StaffSettingsPage />} />
-        </Route>
-      </Route>
-
-      <Route
-        element={
-          <ProtectedRoute allowedAccessStates={[ACCESS_STATES.STAFF_READY]} />
-        }
-      >
-        <Route element={<StaffRestrictedLayout />}>
-          <Route path="/staff/workspace" element={<StaffWorkspacePlaceholderPage />} />
+          <Route path="/staff/help" element={<StaffHelpPage />} />
         </Route>
       </Route>
 
@@ -328,8 +340,10 @@ export function AppRoutes() {
             <Route path="/company/employees" element={<CompanyEmployeesPage />} />
             <Route path="/company/employees/:membershipId" element={<CompanyEmployeeDetailPage />} />
           </Route>
-          <Route element={<ProtectedRoute requiredPermission={['sales:read_own', 'sales:read_all', 'products:read', 'reports:read']} />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route element={<ProtectedRoute allowedAccessStates={[ACCESS_STATES.STAFF_READY]} />}>
+            <Route path="/staff/workspace" element={<StaffWorkspacePlaceholderPage />} />
+            <Route path="/staff/company" element={<StaffWorkspacePlaceholderPage />} />
           </Route>
           <Route element={<ProtectedRoute requiredPermission="inventory:read" />}>
             <Route path="/inventory/ledger" element={<StockMovementsPage />} />
