@@ -7,6 +7,7 @@ const Counter = require('../models/Counter');
 const Session = require('../models/Session');
 const IdempotencyRecord = require('../models/IdempotencyRecord');
 const EmailVerificationToken = require('../models/EmailVerificationToken');
+const PlatformSetting = require('../models/PlatformSetting');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { runInTransaction } = require('../utils/transaction');
 const { PERMISSION_VOCABULARY } = require('../utils/permissions');
@@ -465,7 +466,26 @@ const createCompanyOnboarding = async (req, res, next) => {
   }
 };
 
+const getRegistrationStatus = async (req, res, next) => {
+  try {
+    const settings = await PlatformSetting.findOne({ singletonKey: 'platform' })
+      .select('allowCompanyRegistration allowStaffRegistration maintenanceMode maintenanceMessage')
+      .lean();
+    return sendSuccess(res, 'Registration availability fetched', {
+      allowCompanyRegistration: settings?.allowCompanyRegistration ?? true,
+      allowStaffRegistration: settings?.allowStaffRegistration ?? true,
+      maintenanceMode: Boolean(settings?.maintenanceMode),
+      maintenanceMessage:
+        settings?.maintenanceMessage ||
+        'Platform is currently in maintenance mode. New registrations are temporarily paused.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
+  getRegistrationStatus,
   registerCompanyAdmin,
   registerStaff,
   verifyEmail,

@@ -12,6 +12,7 @@ export function PlatformSettingsPage() {
     requireSuperAdminMfa: true,
     connectionRequestExpiryHours: 72,
     maintenanceMode: false,
+    maintenanceMessage: 'InventIQ is undergoing scheduled maintenance. Business operations are temporarily paused.',
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -33,6 +34,9 @@ export function PlatformSettingsPage() {
           requireSuperAdminMfa: true,
           connectionRequestExpiryHours: Number(data.connectionRequestExpiryHours || 72),
           maintenanceMode: Boolean(data.maintenanceMode),
+          maintenanceMessage:
+            data.maintenanceMessage ||
+            'InventIQ is undergoing scheduled maintenance. Business operations are temporarily paused.',
         });
       }
     } catch (err) {
@@ -58,6 +62,7 @@ export function PlatformSettingsPage() {
         allowStaffRegistration: form.allowStaffRegistration,
         connectionRequestExpiryHours: Number(form.connectionRequestExpiryHours),
         maintenanceMode: form.maintenanceMode,
+        maintenanceMessage: form.maintenanceMessage,
       });
       setSuccess('Platform settings updated and recorded in audit log.');
     } catch (err) {
@@ -167,7 +172,7 @@ export function PlatformSettingsPage() {
             <div>
               <div className="text-sm font-medium text-foreground">Maintenance Mode</div>
               <div className="text-xs text-muted-foreground">
-                Temporarily pause new public registrations across the platform.
+                Pause company business operations and new registrations while preserving Super Admin and personal account access.
               </div>
             </div>
             <input
@@ -177,6 +182,20 @@ export function PlatformSettingsPage() {
               className="h-4 w-4 accent-primary"
             />
           </label>
+
+          <div>
+            <label htmlFor="maintenanceMessage" className="block text-xs font-medium text-foreground mb-1">
+              Maintenance Message
+            </label>
+            <input
+              id="maintenanceMessage"
+              type="text"
+              maxLength={300}
+              value={form.maintenanceMessage}
+              onChange={(e) => setForm((f) => ({ ...f, maintenanceMessage: e.target.value }))}
+              className="w-full h-9 px-3 rounded-[6px] border border-border bg-background text-sm text-foreground"
+            />
+          </div>
         </div>
 
         <div className="pt-2 border-t border-border">

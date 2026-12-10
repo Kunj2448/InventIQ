@@ -1,7 +1,18 @@
 const { z } = require('zod');
 
+const SUSPENSION_REASON_CATEGORIES = [
+  'security_investigation',
+  'policy_violation',
+  'suspicious_activity',
+  'administrative_restriction',
+  'company_requested',
+  'other',
+];
+
 const reasonSchema = z.object({
   reason: z.string().trim().min(3, 'Reason must be at least 3 characters.').max(300, 'Reason cannot exceed 300 characters.'),
+  reasonCategory: z.enum(SUSPENSION_REASON_CATEGORIES).optional(),
+  internalNote: z.string().trim().max(500, 'Internal note cannot exceed 500 characters.').optional(),
 });
 
 const optionalReasonSchema = z.object({
@@ -28,6 +39,13 @@ const updatePlatformSettingsSchema = z.object({
   requireSuperAdminMfa: z.boolean().optional(),
   connectionRequestExpiryHours: z.number().int().min(1).max(720).optional(),
   maintenanceMode: z.boolean().optional(),
+  maintenanceMessage: z.string().trim().max(300, 'Maintenance message cannot exceed 300 characters.').optional(),
+});
+
+const announcementSchema = z.object({
+  title: z.string().trim().min(3, 'Announcement title must be at least 3 characters.').max(120),
+  message: z.string().trim().min(5, 'Announcement message must be at least 5 characters.').max(500),
+  priority: z.enum(['low', 'medium', 'high', 'critical']).optional().default('medium'),
 });
 
 const updatePlatformProfileSchema = z.object({
@@ -36,10 +54,12 @@ const updatePlatformProfileSchema = z.object({
 });
 
 module.exports = {
+  SUSPENSION_REASON_CATEGORIES,
   reasonSchema,
   optionalReasonSchema,
   revokeSessionSchema,
   bulkRevokeSessionsSchema,
   updatePlatformSettingsSchema,
   updatePlatformProfileSchema,
+  announcementSchema,
 };

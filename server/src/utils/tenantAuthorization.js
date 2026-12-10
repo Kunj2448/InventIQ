@@ -28,9 +28,21 @@ async function assertActiveTenantAuthorization({
     throw new TenantAuthorizationError('Active company context is required.', 403, 'TENANT_CONTEXT_REQUIRED');
   }
 
-  const companyQuery = Company.findById(companyId).select('status ownerUserId companyName');
-  if (session) companyQuery.session(session);
-  const company = await companyQuery.lean();
+  let company = null;
+  if (session) {
+    // Write-fence on Company document forces MongoDB transaction serialization against concurrent suspendCompany
+    company = await Company.findOneAndUpdate(
+      { _id: companyId, status: 'active' },
+      { $set: { lastActivityAt: new Date() } },
+      { session, returnDocument: 'after' }
+    )
+      .select('status ownerUserId companyName authVersion')
+      .lean();
+  } else {
+    company = await Company.findById(companyId)
+      .select('status ownerUserId companyName authVersion')
+      .lean();
+  }
 
   if (!company || company.status === 'suspended' || company.status === 'archived') {
     throw new TenantAuthorizationError('Company workspace is suspended or unavailable.', 403, 'COMPANY_SUSPENDED');

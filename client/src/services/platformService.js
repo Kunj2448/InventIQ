@@ -25,8 +25,8 @@ const platformService = {
     const res = await api.get(`/platform/companies/${companyId}`, { signal });
     return res.data;
   },
-  suspendCompany: async (companyId, reason) => {
-    const res = await api.post(`/platform/companies/${companyId}/suspend`, { reason });
+  suspendCompany: async (companyId, reason, extra = {}) => {
+    const res = await api.post(`/platform/companies/${companyId}/suspend`, { reason, ...extra });
     return res.data;
   },
   reactivateCompany: async (companyId, reason = '') => {
@@ -91,6 +91,10 @@ const platformService = {
   },
   updateSettings: async (payload) => {
     const res = await api.put('/platform/settings', payload);
+    return res.data;
+  },
+  publishAnnouncement: async (payload) => {
+    const res = await api.post('/platform/announcements', payload);
     return res.data;
   },
 };

@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Session = require('../models/Session');
 const Company = require('../models/Company');
+const PlatformSetting = require('../models/PlatformSetting');
 const { sendError } = require('../utils/apiResponse');
 const { ACCESS_COOKIE, parseCookies } = require('../utils/cookies');
 const { JWT_ISSUER, JWT_AUDIENCE } = require('../utils/generateToken');
@@ -270,7 +271,7 @@ const requireActiveMembership = (req, res, next) => {
 /**
  * 7. Require active Company workspace.
  */
-const requireActiveCompany = (req, res, next) => {
+const requireActiveCompany = async (req, res, next) => {
   if (!req.authContext) {
     return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
   }
@@ -288,6 +289,21 @@ const requireActiveCompany = (req, res, next) => {
       403,
       req.authContext.companyStatus ? ACCESS_STATES.COMPANY_SUSPENDED : 'COMPANY_CONTEXT_REQUIRED'
     );
+  }
+  try {
+    const settings = await PlatformSetting.findOne({ singletonKey: 'platform' })
+      .select('maintenanceMode maintenanceMessage')
+      .lean();
+    if (settings?.maintenanceMode) {
+      return sendAuthError(
+        res,
+        settings.maintenanceMessage || 'Platform is undergoing scheduled maintenance. Business operations are temporarily paused.',
+        503,
+        'MAINTENANCE_MODE'
+      );
+    }
+  } catch {
+    // Do not crash operational requests if settings lookup encounters a transient error
   }
   next();
 };
@@ -612,6 +628,23 @@ const requireOperationalAccess = (permissionKeyOrKeys = null) => {
                 403,
                 'PERMISSION_DENIED'
               );
+            }
+
+            try {
+              const settings = await PlatformSetting.findOne({ singletonKey: 'platform' })
+                .select('maintenanceMode maintenanceMessage')
+                .lean();
+              if (settings?.maintenanceMode) {
+                return sendAuthError(
+                  res,
+                  settings.maintenanceMessage ||
+                    'Platform is undergoing scheduled maintenance. Business operations are temporarily paused.',
+                  503,
+                  'MAINTENANCE_MODE'
+                );
+              }
+            } catch {
+              // Do not crash operational requests if settings lookup encounters a transient error
             }
 
             req.companyId = ctx.companyId;

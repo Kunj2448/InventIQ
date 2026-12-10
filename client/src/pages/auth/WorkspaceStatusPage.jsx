@@ -31,7 +31,7 @@ export function WorkspaceStatusPage() {
   const description = isSuspendedMembership
     ? 'Your company workspace access has been temporarily suspended by a Company Administrator. Your personal InventIQ account remains active.'
     : isSuspendedCompany
-      ? 'Your company workspace is currently suspended or unavailable. Please contact your Company Administrator or platform support.'
+      ? 'Your company workspace is temporarily unavailable. Your account remains active, but company operations are restricted until the workspace is restored.'
       : 'Your InventIQ account is currently deactivated. Please contact support for assistance.';
 
   return (
@@ -48,6 +48,51 @@ export function WorkspaceStatusPage() {
         </CardHeader>
 
         <CardContent className="space-y-4">
+          {isSuspendedCompany && (
+            <div className="rounded-md border border-border bg-muted/40 p-3.5 text-xs space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Company
+                </span>
+                <span className="font-semibold text-foreground">
+                  {membershipContext?.companyName || 'Assigned Company'}
+                </span>
+              </div>
+              {membershipContext?.publicCompanyId && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Public Company ID</span>
+                  <span className="font-mono text-foreground">{membershipContext.publicCompanyId}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Workspace Status</span>
+                <span className="px-2 py-0.5 rounded border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400 font-medium">
+                  Suspended
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Suspension Date</span>
+                <span className="text-foreground">
+                  {membershipContext?.companySuspendedAt
+                    ? formatDateTime(membershipContext.companySuspendedAt)
+                    : '—'}
+                </span>
+              </div>
+              {membershipContext?.companySuspendedReason && (
+                <div className="pt-1 border-t border-border">
+                  <span className="text-muted-foreground block mb-1">Reason Provided</span>
+                  <p className="text-foreground bg-background p-2 rounded border border-border">
+                    {membershipContext.companySuspendedReason}
+                  </p>
+                </div>
+              )}
+              <p className="text-[11px] text-muted-foreground pt-1">
+                Need help? Review your personal notifications or contact InventIQ platform support.
+              </p>
+            </div>
+          )}
+
           {isSuspendedMembership && (
             <div className="rounded-md border border-border bg-muted/40 p-3.5 text-xs space-y-2">
               <div className="flex items-center justify-between gap-2">

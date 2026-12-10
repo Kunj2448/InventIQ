@@ -35,12 +35,12 @@ export function PlatformCompanyDetailPage() {
     loadCompany();
   }, [loadCompany]);
 
-  const handleConfirm = async (reason) => {
+  const handleConfirm = async (reason, extra = {}) => {
     setActionLoading(true);
     setActionError('');
     try {
       if (dialogType === 'suspend') {
-        await platformService.suspendCompany(companyId, reason);
+        await platformService.suspendCompany(companyId, reason, extra);
       } else {
         await platformService.reactivateCompany(companyId, reason);
       }
@@ -257,6 +257,8 @@ export function PlatformCompanyDetailPage() {
         confirmLabel={dialogType === 'suspend' ? 'Confirm Suspension' : 'Confirm Reactivation'}
         variant={dialogType === 'suspend' ? 'danger' : 'primary'}
         requireReason={dialogType === 'suspend'}
+        showReasonCategory={dialogType === 'suspend'}
+        showInternalNote={dialogType === 'suspend'}
         reasonLabel="Reason"
         loading={actionLoading}
         error={actionError}

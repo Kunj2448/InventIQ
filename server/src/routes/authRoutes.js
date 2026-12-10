@@ -20,6 +20,7 @@ const {
   changeOwnerPassword,
 } = require('../controllers/mfaController');
 const {
+  getRegistrationStatus,
   registerCompanyAdmin,
   registerStaff,
   verifyEmail,
@@ -86,6 +87,7 @@ const registrationLimiter = rateLimit({
 });
 
 router.get('/csrf', getCsrfToken);
+router.get('/registration-status', getRegistrationStatus);
 router.post('/register', protect, authorize('admin'), validateBody(registerSchema), register);
 router.post(
   '/register/company-admin',

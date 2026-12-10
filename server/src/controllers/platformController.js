@@ -73,6 +73,8 @@ const suspendCompany = async (req, res, next) => {
     const data = await platformService.suspendCompany({
       companyId: req.params.id,
       reason: req.body.reason,
+      reasonCategory: req.body.reasonCategory,
+      internalNote: req.body.internalNote || '',
       actor: req.user,
       ipAddress: req.ip || '',
       userAgent: req.get('user-agent') || '',
@@ -286,6 +288,22 @@ const updateProfile = async (req, res, next) => {
   }
 };
 
+const publishAnnouncement = async (req, res, next) => {
+  try {
+    const data = await platformService.publishPlatformAnnouncement({
+      title: req.body.title,
+      message: req.body.message,
+      priority: req.body.priority || 'medium',
+      actor: req.user,
+      ipAddress: req.ip || '',
+      userAgent: req.get('user-agent') || '',
+    });
+    return sendSuccess(res, 'Platform announcement published', { announcement: data }, 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getPlatformMe,
   getPlatformSecurityStatus,
@@ -309,5 +327,6 @@ module.exports = {
   getAuditLogs,
   getSettings,
   updateSettings,
+  publishAnnouncement,
   updateProfile,
 };

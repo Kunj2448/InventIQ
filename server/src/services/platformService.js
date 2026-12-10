@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Company = require('../models/Company');
 const User = require('../models/User');
 const Membership = require('../models/Membership');
+const CompanyInvite = require('../models/CompanyInvite');
 const ConnectionRequest = require('../models/ConnectionRequest');
 const Session = require('../models/Session');
 const ActivityLog = require('../models/ActivityLog');
@@ -11,7 +12,7 @@ const AppError = require('../utils/appError');
 const { runInTransaction } = require('../utils/transaction');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 const { buildSort } = require('../utils/queryHelpers');
-const { createPlatformNotification } = require('./notificationService');
+const { createPlatformNotification, createPersonalNotification } = require('./notificationService');
 const pkg = require('../../package.json');
 
 const SECURITY_ACTIONS = [
@@ -30,6 +31,7 @@ const SECURITY_ACTIONS = [
   'USER_REACTIVATED',
   'COMPANY_SUSPENDED',
   'COMPANY_REACTIVATED',
+  'COMPANY_SUSPENDED_DENIAL',
   'AUTHORIZATION_FAILED',
 ];
 
@@ -433,9 +435,12 @@ async function getCompanyDetails(companyId) {
     throw new AppError('Invalid company ID format.', 400);
   }
   const company = await Company.findById(companyId)
-    .select('companyName legalBusinessName publicCompanyId businessCategory businessEmail businessPhone address gstNumber status onboardingStatus ownerUserId suspendedAt suspendedReason suspendedBy createdAt updatedAt')
+    .select(
+      'companyName legalBusinessName publicCompanyId businessCategory businessEmail businessPhone address gstNumber status onboardingStatus ownerUserId suspendedAt suspendedReason suspendedReasonCategory internalSuspensionNote suspendedBy reactivatedAt reactivatedBy reactivationReason lastActivityAt createdAt updatedAt'
+    )
     .populate('ownerUserId', 'fullName email phone accountStatus emailVerifiedAt')
     .populate('suspendedBy', 'fullName email')
+    .populate('reactivatedBy', 'fullName email')
     .lean();
 
   if (!company) {
@@ -481,7 +486,13 @@ async function getCompanyDetails(companyId) {
       onboardingStatus: company.onboardingStatus,
       suspendedAt: company.suspendedAt || null,
       suspendedReason: company.suspendedReason || '',
+      suspendedReasonCategory: company.suspendedReasonCategory || '',
+      internalSuspensionNote: company.internalSuspensionNote || '',
       suspendedBy: company.suspendedBy ? { fullName: company.suspendedBy.fullName, email: company.suspendedBy.email } : null,
+      reactivatedAt: company.reactivatedAt || null,
+      reactivationReason: company.reactivationReason || '',
+      reactivatedBy: company.reactivatedBy ? { fullName: company.reactivatedBy.fullName, email: company.reactivatedBy.email } : null,
+      lastActivityAt: company.lastActivityAt || null,
       createdAt: company.createdAt,
       updatedAt: company.updatedAt,
     },
@@ -514,7 +525,15 @@ async function getCompanyDetails(companyId) {
   };
 }
 
-async function suspendCompany({ companyId, reason, actor, ipAddress, userAgent }) {
+async function suspendCompany({
+  companyId,
+  reason,
+  reasonCategory = 'administrative_restriction',
+  internalNote = '',
+  actor,
+  ipAddress,
+  userAgent,
+}) {
   if (!mongoose.Types.ObjectId.isValid(companyId)) {
     throw new AppError('Invalid company ID format.', 400);
   }
@@ -530,11 +549,30 @@ async function suspendCompany({ companyId, reason, actor, ipAddress, userAgent }
       throw new AppError('Company is already suspended.', 409);
     }
 
+    const now = new Date();
+    const nextAuthVersion = (company.authVersion || 1) + 1;
     company.status = 'suspended';
-    company.suspendedAt = new Date();
+    company.suspendedAt = now;
     company.suspendedReason = reason;
+    company.suspendedReasonCategory = reasonCategory || 'administrative_restriction';
+    company.internalSuspensionNote = internalNote || '';
     company.suspendedBy = actor._id;
+    company.authVersion = nextAuthVersion;
     await company.save({ session });
+
+    // Revoke active Company Connection IDs so no new connection requests can use them
+    const inviteRes = await CompanyInvite.updateMany(
+      { companyId: company._id, status: 'active' },
+      { $set: { status: 'revoked', revokedAt: now, revokedBy: actor._id, revokedReason: 'company_suspended' } },
+      { session }
+    );
+
+    // Expire pending connection requests while preserving historical request records
+    const reqRes = await ConnectionRequest.updateMany(
+      { companyId: company._id, status: 'pending' },
+      { $set: { status: 'expired', expiredAt: now } },
+      { session }
+    );
 
     // Clear active company tenant context from live sessions without deleting company records
     await Session.updateMany(
@@ -542,6 +580,30 @@ async function suspendCompany({ companyId, reason, actor, ipAddress, userAgent }
       { $set: { activeCompanyId: null, activeMembershipId: null } },
       { session }
     );
+
+    // Notify active members with user-safe reason only (never expose internalNote)
+    const activeMembers = await Membership.find({ companyId: company._id, status: 'active' })
+      .select('userId companyRole')
+      .session(session)
+      .lean();
+
+    for (const member of activeMembers) {
+      await createPersonalNotification(
+        {
+          recipientUserId: member.userId,
+          scope: 'account',
+          category: 'workspace_management',
+          type: 'warning',
+          priority: 'high',
+          title: 'Company Workspace Suspended',
+          message: `${company.companyName} workspace is temporarily unavailable: ${reason}`,
+          targetPath: '/workspace-status',
+          dedupKey: `company-suspended:${company._id}:v${nextAuthVersion}:${member.userId}`,
+          createdBy: actor._id,
+        },
+        session
+      );
+    }
 
     await recordPlatformAudit({
       actor,
@@ -551,7 +613,15 @@ async function suspendCompany({ companyId, reason, actor, ipAddress, userAgent }
       companyId: company._id,
       ipAddress,
       userAgent,
-      metadata: { companyName: company.companyName, publicCompanyId: company.publicCompanyId, reason },
+      metadata: {
+        companyName: company.companyName,
+        publicCompanyId: company.publicCompanyId,
+        reason,
+        reasonCategory: company.suspendedReasonCategory,
+        hasInternalNote: Boolean(internalNote),
+        revokedInvitesCount: inviteRes?.modifiedCount || 0,
+        expiredRequestsCount: reqRes?.modifiedCount || 0,
+      },
       session,
     });
 
@@ -563,7 +633,7 @@ async function suspendCompany({ companyId, reason, actor, ipAddress, userAgent }
         priority: 'high',
         module: 'platform',
         targetPath: `/platform/companies/${company._id}`,
-        dedupKey: `platform-company-suspended:${company._id}:${Date.now()}`,
+        dedupKey: `platform-company-suspended:${company._id}:v${nextAuthVersion}`,
         createdBy: actor._id,
       },
       session
@@ -589,11 +659,51 @@ async function reactivateCompany({ companyId, reason = '', actor, ipAddress, use
       throw new AppError('Only suspended companies can be reactivated.', 409);
     }
 
+    const now = new Date();
+    const nextAuthVersion = (company.authVersion || 1) + 1;
+    const effectiveReason = reason || 'Reactivated by platform administrator';
     company.status = 'active';
     company.suspendedAt = null;
     company.suspendedReason = '';
+    company.suspendedReasonCategory = '';
+    company.internalSuspensionNote = '';
     company.suspendedBy = null;
+    company.reactivatedAt = now;
+    company.reactivatedBy = actor._id;
+    company.reactivationReason = effectiveReason;
+    company.authVersion = nextAuthVersion;
     await company.save({ session });
+
+    // Notify eligible active members (never auto-reactivate suspended/removed Staff or disabled users)
+    const activeMembers = await Membership.find({ companyId: company._id, status: 'active' })
+      .select('userId')
+      .session(session)
+      .lean();
+    const activeMemberUserIds = activeMembers.map((m) => m.userId);
+    const eligibleUsers = activeMemberUserIds.length
+      ? await User.find({ _id: { $in: activeMemberUserIds }, accountStatus: 'active', isActive: true })
+          .select('_id')
+          .session(session)
+          .lean()
+      : [];
+
+    for (const u of eligibleUsers) {
+      await createPersonalNotification(
+        {
+          recipientUserId: u._id,
+          scope: 'account',
+          category: 'workspace_management',
+          type: 'success',
+          priority: 'medium',
+          title: 'Company Workspace Restored',
+          message: `${company.companyName} workspace has been reactivated. You may now resume authorized operations.`,
+          targetPath: '/dashboard',
+          dedupKey: `company-reactivated:${company._id}:v${nextAuthVersion}:${u._id}`,
+          createdBy: actor._id,
+        },
+        session
+      );
+    }
 
     await recordPlatformAudit({
       actor,
@@ -606,7 +716,7 @@ async function reactivateCompany({ companyId, reason = '', actor, ipAddress, use
       metadata: {
         companyName: company.companyName,
         publicCompanyId: company.publicCompanyId,
-        reason: reason || 'Reactivated by platform administrator',
+        reason: effectiveReason,
       },
       session,
     });
@@ -619,7 +729,7 @@ async function reactivateCompany({ companyId, reason = '', actor, ipAddress, use
         priority: 'medium',
         module: 'platform',
         targetPath: `/platform/companies/${company._id}`,
-        dedupKey: `platform-company-reactivated:${company._id}:${Date.now()}`,
+        dedupKey: `platform-company-reactivated:${company._id}:v${nextAuthVersion}`,
         createdBy: actor._id,
       },
       session
@@ -865,6 +975,22 @@ async function reactivateUserAccount({ userId, reason = '', actor, ipAddress, us
     user.accountStatus = 'active';
     user.isActive = true;
     await user.save({ session });
+
+    await createPersonalNotification(
+      {
+        recipientUserId: user._id,
+        scope: 'account',
+        category: 'account_security',
+        type: 'success',
+        priority: 'medium',
+        title: 'Account Access Restored',
+        message: 'Your InventIQ personal account has been restored by platform administration.',
+        targetPath: '/staff/profile',
+        dedupKey: `user-reactivated:${user._id}:${Date.now()}`,
+        createdBy: actor._id,
+      },
+      session
+    );
 
     await recordPlatformAudit({
       actor,
@@ -1291,6 +1417,9 @@ async function getPlatformSettings() {
     requireSuperAdminMfa: settings.requireSuperAdminMfa,
     connectionRequestExpiryHours: settings.connectionRequestExpiryHours,
     maintenanceMode: settings.maintenanceMode,
+    maintenanceMessage:
+      settings.maintenanceMessage ||
+      'InventIQ is undergoing scheduled maintenance. Business operations are temporarily paused.',
     updatedAt: settings.updatedAt,
   };
 }
@@ -1315,6 +1444,7 @@ async function updatePlatformSettings({ payload, actor, ipAddress, userAgent }) 
     'allowStaffRegistration',
     'connectionRequestExpiryHours',
     'maintenanceMode',
+    'maintenanceMessage',
   ]) {
     if (payload[field] !== undefined && payload[field] !== settings[field]) {
       settings[field] = payload[field];
@@ -1367,6 +1497,32 @@ async function updateSuperAdminProfile({ payload, actor, ipAddress, userAgent })
   };
 }
 
+async function publishPlatformAnnouncement({ title, message, priority = 'medium', actor, ipAddress, userAgent }) {
+  const notification = await createPlatformNotification({
+    title,
+    message,
+    category: 'platform_announcements',
+    type: priority === 'critical' || priority === 'high' ? 'warning' : 'info',
+    priority,
+    module: 'platform',
+    targetPath: '/platform/notifications',
+    dedupKey: `platform-announcement:${Date.now()}:${title.slice(0, 24)}`,
+    createdBy: actor._id,
+  });
+
+  await recordPlatformAudit({
+    actor,
+    action: 'PLATFORM_ANNOUNCEMENT_PUBLISHED',
+    targetType: 'platform',
+    targetId: notification?._id || actor._id,
+    ipAddress,
+    userAgent,
+    metadata: { title, priority },
+  });
+
+  return notification;
+}
+
 module.exports = {
   getPlatformDashboard,
   listCompanies,
@@ -1388,5 +1544,6 @@ module.exports = {
   listAuditLogs,
   getPlatformSettings,
   updatePlatformSettings,
+  publishPlatformAnnouncement,
   updateSuperAdminProfile,
 };

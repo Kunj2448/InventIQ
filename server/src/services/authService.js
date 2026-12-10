@@ -62,7 +62,9 @@ async function resolveAuthContext(user, session = null) {
     }
 
     if (membership) {
-      company = await Company.findById(membership.companyId).select('publicCompanyId companyName status').lean();
+      company = await Company.findById(membership.companyId)
+        .select('publicCompanyId companyName status suspendedAt suspendedReason')
+        .lean();
     }
 
     if (!membership || membership.status === 'revoked') {
@@ -134,8 +136,11 @@ async function resolveAuthContext(user, session = null) {
     membershipContext: membership
       ? {
           membershipId: String(membership._id),
+          publicCompanyId: company?.publicCompanyId || '',
           companyName: company?.companyName || '',
           companyStatus: company?.status || null,
+          companySuspendedAt: company?.suspendedAt || null,
+          companySuspendedReason: company?.status === 'suspended' ? company?.suspendedReason || '' : '',
           status: membership.status,
           employeeId: membership.employeeId || '',
           designation: membership.designation || '',

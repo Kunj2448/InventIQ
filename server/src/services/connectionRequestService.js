@@ -610,10 +610,13 @@ async function approveCompanyConnectionRequest({ companyId, requestId, adminUser
       );
     }
 
-    // 2. Revalidate company is active
-    const company = await Company.findOne({ _id: companyId, status: 'active' })
+    // 2. Write-fence on Company document forces serialization against concurrent suspension
+    const company = await Company.findOneAndUpdate(
+      { _id: companyId, status: 'active' },
+      { $set: { lastActivityAt: now } },
+      { session, returnDocument: 'after' }
+    )
       .select('companyName status')
-      .session(session)
       .lean();
     if (!company) {
       throw new ConnectionRequestError('Company workspace is suspended or inactive.', 403, 'COMPANY_SUSPENDED');

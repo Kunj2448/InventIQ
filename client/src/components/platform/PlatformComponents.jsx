@@ -153,15 +153,23 @@ export function AdministrativeConfirmationDialog({
   requireReason = false,
   reasonLabel = 'Administrative Reason',
   reasonPlaceholder = 'Provide an audit reason...',
+  showReasonCategory = false,
+  showInternalNote = false,
   loading = false,
   error = null,
   onConfirm,
   onClose,
 }) {
   const [reason, setReason] = useState('');
+  const [reasonCategory, setReasonCategory] = useState('administrative_restriction');
+  const [internalNote, setInternalNote] = useState('');
 
   useEffect(() => {
-    if (!open) setReason('');
+    if (!open) {
+      setReason('');
+      setReasonCategory('administrative_restriction');
+      setInternalNote('');
+    }
   }, [open]);
 
   if (!open) return null;
@@ -188,7 +196,14 @@ export function AdministrativeConfirmationDialog({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (canSubmit) onConfirm(reason.trim());
+              if (canSubmit) {
+                onConfirm(
+                  reason.trim(),
+                  showReasonCategory || showInternalNote
+                    ? { reasonCategory, internalNote: internalNote.trim() }
+                    : undefined
+                );
+              }
             }}
             className="space-y-3.5"
           >
@@ -199,6 +214,26 @@ export function AdministrativeConfirmationDialog({
               >
                 <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
+              </div>
+            )}
+            {showReasonCategory && (
+              <div className="space-y-1.5">
+                <label htmlFor="admin-reason-category" className="text-xs font-medium text-foreground">
+                  Suspension Category
+                </label>
+                <select
+                  id="admin-reason-category"
+                  value={reasonCategory}
+                  onChange={(e) => setReasonCategory(e.target.value)}
+                  className="w-full h-9 px-3 rounded-[6px] border border-border bg-background text-sm text-foreground"
+                >
+                  <option value="administrative_restriction">Administrative restriction</option>
+                  <option value="security_investigation">Security investigation</option>
+                  <option value="policy_violation">Policy violation</option>
+                  <option value="suspicious_activity">Suspicious account activity</option>
+                  <option value="company_requested">Company-requested temporary suspension</option>
+                  <option value="other">Other</option>
+                </select>
               </div>
             )}
             <div className="space-y-1.5">
@@ -214,6 +249,20 @@ export function AdministrativeConfirmationDialog({
                 required={requireReason}
               />
             </div>
+            {showInternalNote && (
+              <div className="space-y-1.5">
+                <label htmlFor="admin-internal-note" className="text-xs font-medium text-foreground">
+                  Internal Platform Note (Optional — not shown to company users)
+                </label>
+                <Input
+                  id="admin-internal-note"
+                  value={internalNote}
+                  onChange={(e) => setInternalNote(e.target.value)}
+                  placeholder="Internal investigation or review context..."
+                  maxLength={500}
+                />
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={loading}>
                 Cancel

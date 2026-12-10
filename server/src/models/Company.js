@@ -94,9 +94,52 @@ const companySchema = new mongoose.Schema(
       maxlength: 300,
       default: '',
     },
+    suspendedReasonCategory: {
+      type: String,
+      enum: [
+        'security_investigation',
+        'policy_violation',
+        'suspicious_activity',
+        'administrative_restriction',
+        'company_requested',
+        'other',
+        '',
+      ],
+      default: '',
+    },
+    internalSuspensionNote: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
     suspendedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
+      default: null,
+    },
+    reactivatedAt: {
+      type: Date,
+      default: null,
+    },
+    reactivatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    reactivationReason: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: '',
+    },
+    authVersion: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    lastActivityAt: {
+      type: Date,
       default: null,
     },
     archivedAt: {

@@ -49,13 +49,13 @@ export function PlatformCompaniesPage() {
     return () => clearTimeout(timer);
   }, [loadCompanies]);
 
-  const handleConfirmAction = async (reason) => {
+  const handleConfirmAction = async (reason, extra = {}) => {
     if (!actionTarget) return;
     setActionLoading(true);
     setActionError('');
     try {
       if (actionTarget.type === 'suspend') {
-        await platformService.suspendCompany(actionTarget.company.id, reason);
+        await platformService.suspendCompany(actionTarget.company.id, reason, extra);
       } else {
         await platformService.reactivateCompany(actionTarget.company.id, reason);
       }
@@ -247,7 +247,9 @@ export function PlatformCompaniesPage() {
         confirmLabel={actionTarget?.type === 'suspend' ? 'Suspend Company' : 'Reactivate Company'}
         variant={actionTarget?.type === 'suspend' ? 'danger' : 'primary'}
         requireReason={actionTarget?.type === 'suspend'}
-        reasonLabel="Administrative Reason"
+        showReasonCategory={actionTarget?.type === 'suspend'}
+        showInternalNote={actionTarget?.type === 'suspend'}
+        reasonLabel="User-Safe Suspension Reason"
         reasonPlaceholder="Enter documented reason for audit log..."
         loading={actionLoading}
         error={actionError}

@@ -22,6 +22,7 @@ const {
   getAuditLogs,
   getSettings,
   updateSettings,
+  publishAnnouncement,
   updateProfile,
 } = require('../controllers/platformController');
 const {
@@ -42,6 +43,7 @@ const {
   bulkRevokeSessionsSchema,
   updatePlatformSettingsSchema,
   updatePlatformProfileSchema,
+  announcementSchema,
 } = require('../validators/platformValidators');
 
 const router = express.Router();
@@ -76,6 +78,7 @@ router.post('/sessions/:id/revoke', validateObjectIdParam('id'), validateBody(re
 
 router.get('/audit-logs', getAuditLogs);
 router.get('/notifications', getPlatformNotifications);
+router.post('/announcements', validateBody(announcementSchema), publishAnnouncement);
 router.put('/notifications/read-all', markAllPlatformNotificationsAsRead);
 router.put('/notifications/:id/read', validateObjectIdParam('id'), markPlatformNotificationAsRead);
 

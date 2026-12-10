@@ -52,6 +52,12 @@ const platformSettingSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    maintenanceMessage: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: 'InventIQ is undergoing scheduled maintenance. Business operations are temporarily paused.',
+    },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
