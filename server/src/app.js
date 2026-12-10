@@ -5,6 +5,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const jwt = require('jsonwebtoken');
 const apiRoutes = require('./routes');
 const errorMiddleware = require('./middleware/errorMiddleware');
 const { sanitizeRequest } = require('./middleware/securityMiddleware');
@@ -77,16 +78,38 @@ function createApp(envConfig) {
   };
   app.use(cors(corsOptions));
 
-  // General API rate limiter
+  // General API rate limiter: user-aware bucket for authenticated traffic, IP fallback otherwise
   const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 300,
     standardHeaders: true,
     legacyHeaders: false,
+    validate: { keyGeneratorIpFallback: false },
+    keyGenerator: (req) => {
+      try {
+        const cookieHeader = req.headers.cookie || '';
+        const match = cookieHeader.match(/(?:^|;\s*)inventiq_access=([^;]+)/);
+        const token =
+          (match ? decodeURIComponent(match[1]) : null) ||
+          (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')
+            ? req.headers.authorization.split(' ')[1]
+            : null);
+        if (token) {
+          const decoded = jwt.decode(token);
+          if (decoded && decoded.id) {
+            return `user:${String(decoded.id)}`;
+          }
+        }
+      } catch {
+        // Fallback to IP key
+      }
+      return req.ip;
+    },
     skip: () => process.env.NODE_ENV === 'test',
     message: {
       success: false,
-      message: 'Too many requests from this IP. Please try again later.',
+      code: 'RATE_LIMITED',
+      message: 'Too many requests. Please wait a moment and try again.',
       data: null,
     },
   });

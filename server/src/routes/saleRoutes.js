@@ -8,7 +8,7 @@ const {
   recordSalePayment,
   deleteSale,
 } = require('../controllers/saleController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { requireOperationalAccess } = require('../middleware/authMiddleware');
 const { validateBody, validateObjectIdParam } = require('../middleware/validateMiddleware');
 const {
   createSaleSchema,
@@ -19,30 +19,32 @@ const {
 
 const router = express.Router();
 
-router.use(protect);
-
-router.get('/export', exportSalesCsv);
+router.get(
+  '/export',
+  requireOperationalAccess(['reports:export', 'sales:read_all', 'sales:read_own']),
+  exportSalesCsv
+);
 
 router.route('/')
-  .get(getSales)
-  .post(validateBody(createSaleSchema), createSale);
+  .get(requireOperationalAccess(['sales:read_all', 'sales:read_own']), getSales)
+  .post(requireOperationalAccess('pos:operate'), validateBody(createSaleSchema), createSale);
 
 router.route('/:id')
   .all(validateObjectIdParam('id'))
-  .get(getSaleById)
-  .put(authorize('admin'), validateBody(updateSaleSchema), updateSale)
-  .delete(authorize('admin'), deleteSale);
+  .get(requireOperationalAccess(['sales:read_all', 'sales:read_own']), getSaleById)
+  .put(requireOperationalAccess('sales:manage'), validateBody(updateSaleSchema), updateSale)
+  .delete(requireOperationalAccess('sales:manage'), deleteSale);
 
 router.post(
   '/:id/payments',
-  authorize('admin'),
+  requireOperationalAccess('sales:manage'),
   validateObjectIdParam('id'),
   validateBody(recordSalePaymentSchema),
   recordSalePayment
 );
 router.post(
   '/:id/cancel',
-  authorize('admin'),
+  requireOperationalAccess('sales:manage'),
   validateObjectIdParam('id'),
   validateBody(cancelSaleSchema),
   deleteSale

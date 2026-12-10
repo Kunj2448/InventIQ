@@ -4,11 +4,18 @@ const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { getSecurityPolicies } = require('../utils/securityPolicy');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 
-// Helper to retrieve or initialize singleton settings document
-const getSingletonSettings = async () => {
-  let settings = await Setting.findOne();
+async function resolveScopedCompanyId(req) {
+  return (
+    req.companyId ||
+    req.tenantContext?.companyId ||
+    (await resolveLegacyCompanyId({ allowAutoTestCompany: true }))
+  );
+}
+
+// Helper to retrieve or initialize company-scoped settings document
+const getCompanySettings = async (companyId) => {
+  let settings = await Setting.findOne({ companyId });
   if (!settings) {
-    const companyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
     settings = await Setting.create({ companyId });
   }
   return settings;
@@ -21,7 +28,8 @@ const getSingletonSettings = async () => {
  */
 const getSettings = async (req, res, next) => {
   try {
-    const settings = await getSingletonSettings();
+    const companyId = await resolveScopedCompanyId(req);
+    const settings = await getCompanySettings(companyId);
     return sendSuccess(res, 'System settings fetched successfully', { settings });
   } catch (error) {
     next(error);
@@ -35,7 +43,8 @@ const getSettings = async (req, res, next) => {
  */
 const updateBusinessProfile = async (req, res, next) => {
   try {
-    const settings = await getSingletonSettings();
+    const companyId = await resolveScopedCompanyId(req);
+    const settings = await getCompanySettings(companyId);
     const {
       businessName,
       businessLogo,
@@ -83,7 +92,8 @@ const updateBusinessProfile = async (req, res, next) => {
  */
 const updateInvoiceSettings = async (req, res, next) => {
   try {
-    const settings = await getSingletonSettings();
+    const companyId = await resolveScopedCompanyId(req);
+    const settings = await getCompanySettings(companyId);
     const {
       invoicePrefix,
       startingInvoiceNumber,
@@ -113,7 +123,8 @@ const updateInvoiceSettings = async (req, res, next) => {
  */
 const updatePreferences = async (req, res, next) => {
   try {
-    const settings = await getSingletonSettings();
+    const companyId = await resolveScopedCompanyId(req);
+    const settings = await getCompanySettings(companyId);
     const { dateFormat, timeFormat, language, theme, pageSize } = req.body;
 
     if (dateFormat && ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'].includes(dateFormat)) {
@@ -143,7 +154,8 @@ const updatePreferences = async (req, res, next) => {
  */
 const updateSecuritySettings = async (req, res, next) => {
   try {
-    const settings = await getSingletonSettings();
+    const companyId = await resolveScopedCompanyId(req);
+    const settings = await getCompanySettings(companyId);
     const { sessionTimeoutMinutes, minPasswordLength, maxLoginAttempts } = req.body;
 
     if (sessionTimeoutMinutes) settings.sessionTimeoutMinutes = Number(sessionTimeoutMinutes);

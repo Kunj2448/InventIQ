@@ -382,11 +382,17 @@ describe('InventIQ 3.0 Phase 7 Company Admin Registration, Email Verification & 
     expect(await Counter.countDocuments({ companyId: createA.body.data.company.id })).toBe(3);
     expect(await Counter.countDocuments({ companyId: createB.body.data.company.id })).toBe(3);
 
-    // Legacy unscoped /api/products blocked in multi-company state
-    const legacyProd = await request(app)
+    // Unmigrated legacy /api/staff remains blocked in V3 while migrated /api/products is tenant-isolated
+    const legacyStaff = await request(app)
+      .get('/api/staff')
+      .set('Authorization', `Bearer ${loginA.body.data.token}`);
+    expect(legacyStaff.status).toBe(403);
+    expect(legacyStaff.body.code).toBe('MULTI_TENANT_LEGACY_BLOCKED');
+
+    const scopedProd = await request(app)
       .get('/api/products')
       .set('Authorization', `Bearer ${loginA.body.data.token}`);
-    expect(legacyProd.status).toBe(403);
-    expect(legacyProd.body.code).toBe('MULTI_TENANT_LEGACY_BLOCKED');
+    expect(scopedProd.status).toBe(200);
+    expect(scopedProd.body.data.products).toEqual([]);
   });
 });

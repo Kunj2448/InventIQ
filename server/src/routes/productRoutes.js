@@ -11,7 +11,7 @@ const {
   exportProductsCsv,
   deleteProduct,
 } = require('../controllers/productController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { requireOperationalAccess } = require('../middleware/authMiddleware');
 const { validateBody, validateObjectIdParam } = require('../middleware/validateMiddleware');
 const { manualAdjustmentSchema } = require('../validators/inventoryValidators');
 const {
@@ -22,29 +22,32 @@ const {
 
 const router = express.Router();
 
-router.use(protect);
-
-router.get('/export', exportProductsCsv);
-router.post('/bulk', authorize('admin'), validateBody(productBulkActionSchema), bulkProductAction);
+router.get('/export', requireOperationalAccess('products:export'), exportProductsCsv);
+router.post(
+  '/bulk',
+  requireOperationalAccess('products:write'),
+  validateBody(productBulkActionSchema),
+  bulkProductAction
+);
 
 router.route('/')
-  .post(authorize('admin'), validateBody(productCreateSchema), createProduct)
-  .get(getProducts);
+  .post(requireOperationalAccess('products:write'), validateBody(productCreateSchema), createProduct)
+  .get(requireOperationalAccess('products:read'), getProducts);
 
 router.route('/:id')
   .all(validateObjectIdParam('id'))
-  .get(getProductById)
-  .put(authorize('admin'), validateBody(productUpdateSchema), updateProduct)
-  .delete(authorize('admin'), deleteProduct);
+  .get(requireOperationalAccess('products:read'), getProductById)
+  .put(requireOperationalAccess('products:write'), validateBody(productUpdateSchema), updateProduct)
+  .delete(requireOperationalAccess('products:write'), deleteProduct);
 
 router.post(
   '/:id/adjust-stock',
-  authorize('admin'),
+  requireOperationalAccess('inventory:adjust'),
   validateObjectIdParam('id'),
   validateBody(manualAdjustmentSchema),
   adjustProductStockEndpoint
 );
-router.patch('/:id/archive', authorize('admin'), validateObjectIdParam('id'), archiveProduct);
-router.patch('/:id/restore', authorize('admin'), validateObjectIdParam('id'), restoreProduct);
+router.patch('/:id/archive', requireOperationalAccess('products:write'), validateObjectIdParam('id'), archiveProduct);
+router.patch('/:id/restore', requireOperationalAccess('products:write'), validateObjectIdParam('id'), restoreProduct);
 
 module.exports = router;

@@ -22,8 +22,10 @@ import { ActivityFeedCard } from '@/components/dashboard/ActivityFeedCard';
 import { formatCurrency, formatPercentage, formatDateTime, formatCount } from '@/utils/formatters';
 
 export function DashboardPage() {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { user, isAdmin: authIsAdmin, hasPermission } = useAuth();
+  const isAdmin = authIsAdmin !== undefined ? authIsAdmin : user?.role === 'admin';
+  const canOperatePos =
+    isAdmin || (typeof hasPermission === 'function' ? hasPermission('pos:operate') : true);
   const [ledgerTab, setLedgerTab] = useState('sales');
   const [opsTab, setOpsTab] = useState('activity');
 
@@ -81,12 +83,14 @@ export function DashboardPage() {
             onRefresh={refresh}
             loading={loading || isRefreshing}
           />
-          <Link to="/pos">
-            <Button variant="primary" size="sm" className="h-9">
-              <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Open POS</span>
-            </Button>
-          </Link>
+          {canOperatePos && (
+            <Link to="/pos">
+              <Button variant="primary" size="sm" className="h-9">
+                <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Open POS</span>
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 

@@ -340,7 +340,7 @@ const createCompanyOnboarding = async (req, res, next) => {
               companyId: company._id,
               userId: user._id,
               companyRole: 'company_admin',
-              employeeId: 'EMP-001',
+              employeeId: 'OWN-0001',
               permissions: [...PERMISSION_VOCABULARY],
               status: 'active',
               approvedBy: user._id,

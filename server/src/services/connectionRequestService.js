@@ -763,6 +763,8 @@ async function approveCompanyConnectionRequest({ companyId, requestId, adminUser
           membershipId: membershipDoc._id,
           targetUserId: staffUser._id,
           actorUserId: adminUser._id,
+          actorNameSnapshot: adminUser.fullName || '',
+          actorEmailSnapshot: adminUser.email || '',
           eventType: existingPairMembership ? 'membership_rejoined' : 'membership_approved',
           previousStatus: existingPairMembership ? existingPairMembership.status : '',
           newStatus: 'active',

@@ -295,7 +295,13 @@ export function CompanyEmployeeDetailPage() {
           {isStaffMember && !isRevoked && (
             <div className="flex flex-wrap gap-2">
               {member.status === 'active' && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setSuspendOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/10"
+                  onClick={() => setSuspendOpen(true)}
+                >
                   <UserX className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                   Suspend
                 </Button>
@@ -308,9 +314,8 @@ export function CompanyEmployeeDetailPage() {
               )}
               <Button
                 type="button"
-                variant="outline"
+                variant="destructive"
                 size="sm"
-                className="text-destructive border-[var(--iq-destructive-border)]"
                 onClick={() => setRemoveOpen(true)}
               >
                 <Trash2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
@@ -427,7 +432,7 @@ export function CompanyEmployeeDetailPage() {
                 )}
               </div>
               <CardDescription className="text-xs text-muted-foreground">
-                Changes take effect immediately across active sessions. Operational business modules (Products, POS, Sales, Purchases, Reports) activate in Phase 13.
+                Changes take effect immediately across active sessions and authorized company modules.
               </CardDescription>
 
               {/* Presets */}
@@ -622,7 +627,7 @@ export function CompanyEmployeeDetailPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-xs text-muted-foreground">
-                These permissions take effect immediately. Operational modules activate in Phase 13.
+                These permissions take effect immediately across authorized company operations.
               </p>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => setPermConfirmOpen(false)}>
@@ -669,7 +674,12 @@ export function CompanyEmployeeDetailPage() {
                   <Button type="button" variant="outline" size="sm" onClick={() => setSuspendOpen(false)}>
                     Cancel
                   </Button>
-                  <Button type="submit" size="sm" disabled={lifecycleBusy || suspendReason.trim().length < 3}>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="bg-amber-600 hover:bg-amber-700 text-white"
+                    disabled={lifecycleBusy || suspendReason.trim().length < 3}
+                  >
                     {lifecycleBusy ? 'Suspending...' : 'Confirm Suspension'}
                   </Button>
                 </div>
@@ -751,7 +761,12 @@ export function CompanyEmployeeDetailPage() {
                   <Button type="button" variant="outline" size="sm" onClick={() => setRemoveOpen(false)}>
                     Cancel
                   </Button>
-                  <Button type="submit" size="sm" disabled={lifecycleBusy || removeReason.trim().length < 3}>
+                  <Button
+                    type="submit"
+                    variant="destructive"
+                    size="sm"
+                    disabled={lifecycleBusy || removeReason.trim().length < 3}
+                  >
                     {lifecycleBusy ? 'Removing...' : 'Confirm Removal'}
                   </Button>
                 </div>

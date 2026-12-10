@@ -650,7 +650,7 @@ describe('InventIQ 3.0 Phase 12 — Staff Membership & Permission Management Bac
     ).rejects.toThrow(/append-only/);
   });
 
-  it('39. preserves legacy endpoint restrictions even after granting Staff broad permissions', async () => {
+  it('39. preserves unmigrated /api/staff restrictions even after granting Staff broad permissions while allowing migrated /api/products', async () => {
     const admin = await createCompanyWithAdmin({ fullName: 'Adm39', email: 'a39@p12.test', companyName: 'Co39' });
     const s1 = await createVerifiedStaff({ fullName: 'Stf39', email: 's39@p12.test' });
     const { membershipId } = await connectStaffToCompany({ staffToken: s1.token, connectionCode: admin.connectionCode, adminToken: admin.token });
@@ -658,9 +658,12 @@ describe('InventIQ 3.0 Phase 12 — Staff Membership & Permission Management Bac
       .put(`/api/company/members/${membershipId}/permissions`)
       .set('Authorization', `Bearer ${admin.token}`)
       .send({ permissions: [...PERMISSION_PRESETS.sales_staff, 'reports:read'] });
-    const legacy = await request(app).get('/api/products').set('Authorization', `Bearer ${s1.token}`);
+    const legacy = await request(app).get('/api/staff').set('Authorization', `Bearer ${s1.token}`);
     expect(legacy.status).toBe(403);
     expect(legacy.body.code).toBe('MULTI_TENANT_LEGACY_BLOCKED');
+
+    const prod = await request(app).get('/api/products').set('Authorization', `Bearer ${s1.token}`);
+    expect(prod.status).toBe(200);
   });
 
   it('40. refresh token rotation after suspension returns MEMBERSHIP_SUSPENDED and does not restore access', async () => {

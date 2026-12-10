@@ -7,25 +7,22 @@ const {
   updateSupplier,
   deleteSupplier,
 } = require('../controllers/supplierController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { requireOperationalAccess } = require('../middleware/authMiddleware');
 const { validateBody, validateObjectIdParam } = require('../middleware/validateMiddleware');
 const { supplierSchema, supplierUpdateSchema } = require('../validators/domainValidators');
 
 const router = express.Router();
 
-router.use(protect);
-router.use(authorize('admin'));
-
-router.get('/options', getSupplierOptions);
+router.get('/options', requireOperationalAccess('suppliers:read'), getSupplierOptions);
 
 router.route('/')
-  .get(getSuppliers)
-  .post(validateBody(supplierSchema), createSupplier);
+  .get(requireOperationalAccess('suppliers:read'), getSuppliers)
+  .post(requireOperationalAccess('suppliers:write'), validateBody(supplierSchema), createSupplier);
 
 router.route('/:id')
   .all(validateObjectIdParam('id'))
-  .get(getSupplierById)
-  .put(validateBody(supplierUpdateSchema), updateSupplier)
-  .delete(deleteSupplier);
+  .get(requireOperationalAccess('suppliers:read'), getSupplierById)
+  .put(requireOperationalAccess('suppliers:write'), validateBody(supplierUpdateSchema), updateSupplier)
+  .delete(requireOperationalAccess('suppliers:write'), deleteSupplier);
 
 module.exports = router;

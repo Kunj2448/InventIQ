@@ -9,11 +9,16 @@ import { getAuthorizedNavGroups } from '@/config/navigation';
 import { cn } from '@/utils/cn';
 
 export function MobileNavigation() {
-  const { user, logout } = useAuth();
+  const { user, workspace, permissions, isAdmin, logout } = useAuth();
   const { isMobileOpen, closeMobile } = useSidebar();
   const { businessName } = useBusinessIdentity();
   const drawerRef = useRef(null);
-  const navGroups = getAuthorizedNavGroups(user?.role);
+  const navGroups = getAuthorizedNavGroups({
+    role: user?.role,
+    companyRole: workspace?.companyRole,
+    isAdmin,
+    permissions,
+  });
 
   useFocusTrap(isMobileOpen, drawerRef, closeMobile);
 
@@ -51,10 +56,10 @@ export function MobileNavigation() {
             </div>
             <div className="min-w-0">
               <p className="text-[13px] font-semibold leading-tight text-foreground truncate">
-                {businessName}
+                {workspace?.companyName || businessName}
               </p>
               <p className="text-[10.5px] text-muted-foreground capitalize">
-                {user?.role || 'staff'}
+                {isAdmin ? 'Company Admin' : 'Staff'}
               </p>
             </div>
           </div>

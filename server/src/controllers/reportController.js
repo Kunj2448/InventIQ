@@ -19,6 +19,16 @@ const {
   sumMoney,
   calculateGrossMarginPct,
 } = require('../utils/money');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { toObjectId } = require('../utils/tenantRepository');
+
+async function resolveScopedCompanyId(req) {
+  return (
+    req.companyId ||
+    req.tenantContext?.companyId ||
+    (await resolveLegacyCompanyId({ allowAutoTestCompany: true }))
+  );
+}
 
 const MAX_EXPORT_ROWS = 5000;
 
@@ -82,8 +92,11 @@ const getSalesReport = async (req, res, next) => {
   try {
     const { datePreset, startDate, endDate, paymentMethod, paymentStatus } = req.query;
     const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
 
     const query = {
+      companyId: companyOid,
       ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
       status: { $ne: 'cancelled' },
     };
@@ -166,8 +179,11 @@ const getPurchaseReport = async (req, res, next) => {
     const { datePreset, startDate, endDate, supplier, paymentStatus } = req.query;
     const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
     const mongoose = require('mongoose');
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
 
     const query = {
+      companyId: companyOid,
       ...getDateRangeFilter(datePreset, startDate, endDate, 'purchaseDate'),
       status: { $ne: 'cancelled' },
     };
@@ -235,8 +251,10 @@ const getPurchaseReport = async (req, res, next) => {
 const getInventoryReport = async (req, res, next) => {
   try {
     const { category, supplier, stockStatus } = req.query;
+    const companyId = await resolveScopedCompanyId(req);
 
     const query = {
+      companyId,
       $or: [{ status: 'active', isActive: true }, { stockQuantity: { $gt: 0 } }],
     };
 
@@ -316,8 +334,10 @@ const getInventoryReport = async (req, res, next) => {
 const getProfitReport = async (req, res, next) => {
   try {
     const { datePreset, startDate, endDate } = req.query;
+    const companyId = await resolveScopedCompanyId(req);
 
     const saleQuery = {
+      companyId,
       ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
       status: { $ne: 'cancelled' },
     };
@@ -441,8 +461,10 @@ const getProfitReport = async (req, res, next) => {
 const getProductPerformanceReport = async (req, res, next) => {
   try {
     const { datePreset, startDate, endDate } = req.query;
+    const companyId = await resolveScopedCompanyId(req);
 
     const saleQuery = {
+      companyId,
       ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
       status: { $ne: 'cancelled' },
     };
@@ -537,17 +559,19 @@ const getProductPerformanceReport = async (req, res, next) => {
  */
 const getSupplierReport = async (req, res, next) => {
   try {
-    const suppliers = await Supplier.find().sort({ supplierName: 1 });
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
+    const suppliers = await Supplier.find({ companyId }).sort({ supplierName: 1 });
 
     const supplierIds = suppliers.map((sup) => sup._id);
 
     const [productCounts, purchaseMetrics] = await Promise.all([
       Product.aggregate([
-        { $match: { supplier: { $in: supplierIds } } },
+        { $match: { companyId: companyOid, supplier: { $in: supplierIds } } },
         { $group: { _id: '$supplier', count: { $sum: 1 } } },
       ]),
       Purchase.aggregate([
-        { $match: { supplier: { $in: supplierIds }, status: { $ne: 'cancelled' } } },
+        { $match: { companyId: companyOid, supplier: { $in: supplierIds }, status: { $ne: 'cancelled' } } },
         {
           $group: {
             _id: '$supplier',
@@ -614,6 +638,7 @@ const getSupplierReport = async (req, res, next) => {
  */
 const exportReport = async (req, res, next) => {
   try {
+    const companyId = await resolveScopedCompanyId(req);
     const {
       reportType = 'sales',
       format = 'csv',
@@ -645,6 +670,7 @@ const exportReport = async (req, res, next) => {
 
     if (safeType === 'sales') {
       const salesQuery = {
+        companyId,
         ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
         status: { $ne: 'cancelled' },
       };
@@ -668,6 +694,7 @@ const exportReport = async (req, res, next) => {
       ]);
     } else if (safeType === 'purchases') {
       const purchaseQuery = {
+        companyId,
         ...getDateRangeFilter(datePreset, startDate, endDate, 'purchaseDate'),
         status: { $ne: 'cancelled' },
       };
@@ -694,6 +721,7 @@ const exportReport = async (req, res, next) => {
       ]);
     } else if (safeType === 'inventory') {
       const invQuery = {
+        companyId,
         $or: [{ status: 'active', isActive: true }, { stockQuantity: { $gt: 0 } }],
       };
       if (category && category !== 'all' && category.match(/^[0-9a-fA-F]{24}$/)) {
@@ -730,6 +758,7 @@ const exportReport = async (req, res, next) => {
       ]);
     } else if (safeType === 'profit') {
       const salesQuery = {
+        companyId,
         ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
         status: { $ne: 'cancelled' },
       };
@@ -759,6 +788,7 @@ const exportReport = async (req, res, next) => {
       ]);
     } else if (safeType === 'product' || safeType === 'product-performance') {
       const salesQuery = {
+        companyId,
         ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
         status: { $ne: 'cancelled' },
       };
@@ -787,8 +817,8 @@ const exportReport = async (req, res, next) => {
         .sort((a, b) => b.revenue - a.revenue)
         .map((r) => [r.name, r.sku, r.units, r.revenue, r.profit, r.stock]);
     } else {
-      const suppliers = await Supplier.find().lean();
-      const purchases = await Purchase.find({ status: { $ne: 'cancelled' } }).lean();
+      const suppliers = await Supplier.find({ companyId }).lean();
+      const purchases = await Purchase.find({ companyId, status: { $ne: 'cancelled' } }).lean();
       const spendMap = new Map();
       for (const pur of purchases) {
         const sid = String(pur.supplier || '');

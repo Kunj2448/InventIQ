@@ -6,6 +6,15 @@ const { escapeRegex, parsePagination } = require('../middleware/securityMiddlewa
 const { buildSort } = require('../utils/queryHelpers');
 const { roundMoney } = require('../utils/money');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { toObjectId } = require('../utils/tenantRepository');
+
+async function resolveScopedCompanyId(req) {
+  return (
+    req.companyId ||
+    req.tenantContext?.companyId ||
+    (await resolveLegacyCompanyId({ allowAutoTestCompany: true }))
+  );
+}
 
 // Seed default suppliers if collection is empty
 const seedDefaultSuppliers = async () => {
@@ -94,9 +103,11 @@ const createSupplier = async (req, res, next) => {
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedName = supplierName.trim();
     const trimmedPhone = phone.trim();
+    const companyId = await resolveScopedCompanyId(req);
 
-    // Prevent duplicate supplier based on Email or (Name + Phone)
+    // Prevent duplicate supplier within company based on Email or (Name + Phone)
     const existing = await Supplier.findOne({
+      companyId,
       $or: [
         { email: trimmedEmail },
         {
@@ -114,7 +125,6 @@ const createSupplier = async (req, res, next) => {
       );
     }
 
-    const companyId = req.companyId || (await resolveLegacyCompanyId({ allowAutoTestCompany: true }));
     const supplier = await Supplier.create({
       companyId,
       supplierName: trimmedName,
@@ -150,8 +160,10 @@ const getSuppliers = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 10);
     const { search, status, sortBy, sortOrder } = req.query;
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
 
-    const matchStage = {};
+    const matchStage = { companyId: companyOid };
 
     if (search && String(search).trim() !== '') {
       const searchRegex = new RegExp(escapeRegex(search), 'i');
@@ -190,7 +202,7 @@ const getSuppliers = async (req, res, next) => {
             from: 'products',
             localField: '_id',
             foreignField: 'supplier',
-            pipeline: [{ $count: 'count' }],
+            pipeline: [{ $match: { companyId: companyOid } }, { $count: 'count' }],
             as: 'productStats',
           },
         },
@@ -200,7 +212,7 @@ const getSuppliers = async (req, res, next) => {
             localField: '_id',
             foreignField: 'supplier',
             pipeline: [
-              { $match: { status: { $ne: 'cancelled' } } },
+              { $match: { companyId: companyOid, status: { $ne: 'cancelled' } } },
               {
                 $group: {
                   _id: null,
@@ -231,6 +243,7 @@ const getSuppliers = async (req, res, next) => {
         },
       ]),
       Supplier.aggregate([
+        { $match: { companyId: companyOid } },
         {
           $group: {
             _id: null,
@@ -243,6 +256,7 @@ const getSuppliers = async (req, res, next) => {
       Purchase.aggregate([
         {
           $match: {
+            companyId: companyOid,
             status: { $ne: 'cancelled' },
             purchaseDate: { $gte: thirtyDaysAgo },
           },
@@ -304,7 +318,8 @@ const getSupplierOptions = async (req, res, next) => {
   try {
     const { limit } = parsePagination(req.query, 50);
     const { search } = req.query;
-    const query = { isActive: true };
+    const companyId = await resolveScopedCompanyId(req);
+    const query = { companyId, isActive: true };
     if (search && String(search).trim() !== '') {
       query.supplierName = new RegExp(escapeRegex(search), 'i');
     }
@@ -333,7 +348,10 @@ const getSupplierById = async (req, res, next) => {
       return sendError(res, 'Invalid supplier ID format', 400);
     }
 
-    const supplier = await Supplier.findById(id).lean();
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
+
+    const supplier = await Supplier.findOne({ _id: id, companyId }).lean();
     if (!supplier) {
       return sendError(res, 'Supplier not found', 404);
     }
@@ -344,19 +362,19 @@ const getSupplierById = async (req, res, next) => {
     );
 
     const [productsSupplied, purchasesHistory, lifetimeStats] = await Promise.all([
-      Product.find({ supplier: id })
+      Product.find({ companyId, supplier: id })
         .select('productName sku stockQuantity purchasePrice sellingPrice unit isActive status')
         .populate('category', 'categoryName')
         .sort({ productName: 1 })
         .lean(),
-      Purchase.find({ supplier: id, status: { $ne: 'cancelled' } })
+      Purchase.find({ companyId, supplier: id, status: { $ne: 'cancelled' } })
         .select('invoiceNumber purchaseDate totalAmount paymentStatus status items')
         .sort({ purchaseDate: -1, _id: -1 })
         .skip(purchaseSkip)
         .limit(purchaseLimit)
         .lean(),
       Purchase.aggregate([
-        { $match: { supplier: supplier._id, status: { $ne: 'cancelled' } } },
+        { $match: { companyId: companyOid, supplier: supplier._id, status: { $ne: 'cancelled' } } },
         {
           $group: {
             _id: null,
@@ -411,7 +429,8 @@ const updateSupplier = async (req, res, next) => {
       return sendError(res, 'Invalid supplier ID format', 400);
     }
 
-    const supplier = await Supplier.findById(id);
+    const companyId = await resolveScopedCompanyId(req);
+    const supplier = await Supplier.findOne({ _id: id, companyId });
     if (!supplier) {
       return sendError(res, 'Supplier not found', 404);
     }
@@ -437,6 +456,7 @@ const updateSupplier = async (req, res, next) => {
         return sendError(res, 'Please provide a valid email address', 400);
       }
       const existingEmail = await Supplier.findOne({
+        companyId,
         email: email.trim().toLowerCase(),
         _id: { $ne: id },
       });
@@ -460,8 +480,8 @@ const updateSupplier = async (req, res, next) => {
     await supplier.save();
 
     const [productsCount, purchasesCount] = await Promise.all([
-      Product.countDocuments({ supplier: id }),
-      Purchase.countDocuments({ supplier: id }),
+      Product.countDocuments({ companyId, supplier: id }),
+      Purchase.countDocuments({ companyId, supplier: id }),
     ]);
 
     return sendSuccess(res, 'Supplier updated successfully', {
@@ -488,10 +508,12 @@ const deleteSupplier = async (req, res, next) => {
       return sendError(res, 'Invalid supplier ID format', 400);
     }
 
+    const companyId = await resolveScopedCompanyId(req);
+
     // Business Rule Check: Check assigned products & purchases
     const [productsCount, purchasesCount] = await Promise.all([
-      Product.countDocuments({ supplier: id }),
-      Purchase.countDocuments({ supplier: id }),
+      Product.countDocuments({ companyId, supplier: id }),
+      Purchase.countDocuments({ companyId, supplier: id }),
     ]);
 
     if (productsCount > 0 || purchasesCount > 0) {
@@ -502,7 +524,7 @@ const deleteSupplier = async (req, res, next) => {
       );
     }
 
-    const supplier = await Supplier.findByIdAndDelete(id);
+    const supplier = await Supplier.findOneAndDelete({ _id: id, companyId });
     if (!supplier) {
       return sendError(res, 'Supplier not found', 404);
     }

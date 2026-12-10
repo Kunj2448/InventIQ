@@ -76,8 +76,13 @@ function serializeHistoryItem(doc) {
     previousDepartment: doc.previousDepartment || '',
     newDepartment: doc.newDepartment || '',
     reason: doc.reason || '',
-    actorName: actorObj?.fullName || 'System',
-    actorEmail: actorObj?.email || '',
+    actorName:
+      actorObj?.fullName ||
+      doc.actorNameSnapshot ||
+      actorObj?.email ||
+      doc.actorEmailSnapshot ||
+      (doc.actorUserId ? 'Company Administrator' : 'System'),
+    actorEmail: actorObj?.email || doc.actorEmailSnapshot || '',
     createdAt: doc.createdAt,
   };
 }
@@ -313,6 +318,8 @@ async function updateMemberProfile({ companyId, membershipId, actorUser, designa
         membershipId: existing._id,
         targetUserId: existing.userId._id || existing.userId,
         actorUserId: actorUser._id,
+        actorNameSnapshot: actorUser.fullName || '',
+        actorEmailSnapshot: actorUser.email || '',
         eventType: 'designation_updated',
         previousStatus: existing.status,
         newStatus: existing.status,
@@ -407,6 +414,8 @@ async function updateMemberPermissions({ companyId, membershipId, actorUser, per
         membershipId: existing._id,
         targetUserId: existing.userId._id || existing.userId,
         actorUserId: actorUser._id,
+        actorNameSnapshot: actorUser.fullName || '',
+        actorEmailSnapshot: actorUser.email || '',
         eventType: 'permissions_updated',
         previousStatus: existing.status,
         newStatus: existing.status,
@@ -512,6 +521,8 @@ async function suspendMember({ companyId, membershipId, actorUser, reason }) {
         membershipId: existing._id,
         targetUserId,
         actorUserId: actorUser._id,
+        actorNameSnapshot: actorUser.fullName || '',
+        actorEmailSnapshot: actorUser.email || '',
         eventType: 'membership_suspended',
         previousStatus: 'active',
         newStatus: 'suspended',
@@ -636,6 +647,8 @@ async function reactivateMember({ companyId, membershipId, actorUser, reason = '
         membershipId: existing._id,
         targetUserId: targetUser._id,
         actorUserId: actorUser._id,
+        actorNameSnapshot: actorUser.fullName || '',
+        actorEmailSnapshot: actorUser.email || '',
         eventType: 'membership_reactivated',
         previousStatus: 'suspended',
         newStatus: 'active',
@@ -735,6 +748,8 @@ async function removeMember({ companyId, membershipId, actorUser, reason }) {
         membershipId: existing._id,
         targetUserId,
         actorUserId: actorUser._id,
+        actorNameSnapshot: actorUser.fullName || '',
+        actorEmailSnapshot: actorUser.email || '',
         eventType: 'membership_removed',
         previousStatus: existing.status,
         newStatus: 'revoked',
@@ -903,6 +918,8 @@ async function leaveCompanyAsStaff({ userId, currentPassword, reason = '' }) {
         membershipId: activeMembership._id,
         targetUserId: user._id,
         actorUserId: user._id,
+        actorNameSnapshot: user.fullName || '',
+        actorEmailSnapshot: user.email || '',
         eventType: 'staff_departed',
         previousStatus: 'active',
         newStatus: 'revoked',

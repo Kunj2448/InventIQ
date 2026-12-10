@@ -5,12 +5,23 @@ const { executeIdempotent, completeIdempotencyRecord } = require('../utils/idemp
 const { buildSort, getStartOfDayInTimeZone } = require('../utils/queryHelpers');
 const { roundMoney } = require('../utils/money');
 const Setting = require('../models/Setting');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { getRequestTenantContext } = require('../utils/tenantAuthorization');
+const { toObjectId } = require('../utils/tenantRepository');
 const {
   createSaleTransaction,
   updateSaleTransaction,
   cancelSaleTransaction,
   recordSalePaymentTransaction,
 } = require('../services/saleService');
+
+async function resolveScopedCompanyId(req) {
+  return (
+    req.companyId ||
+    req.tenantContext?.companyId ||
+    (await resolveLegacyCompanyId({ allowAutoTestCompany: true }))
+  );
+}
 
 function escapeCsvCell(value) {
   const str = value === null || value === undefined ? '' : String(value);
@@ -45,10 +56,9 @@ function sanitizeSaleForRole(saleObj, isAdmin) {
   return plain;
 }
 
-function buildSaleQuery(reqQuery = {}, user = null) {
+function buildSaleQuery(reqQuery = {}, user = null, isAdmin = false) {
   const { search, paymentMethod, paymentStatus, status, startDate, endDate, soldBy } = reqQuery;
   const query = {};
-  const isAdmin = user?.role === 'admin';
 
   if (user && !isAdmin) {
     query.soldBy = user._id;
@@ -106,9 +116,12 @@ const createSale = async (req, res, next) => {
   try {
     const idempotencyKey = req.headers['idempotency-key'] || req.body.idempotencyKey;
     const payload = { ...req.body, idempotencyKey };
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
 
     const result = await executeIdempotent({
       userId: req.user._id,
+      companyId,
       scope: 'sale_create',
       idempotencyKey,
       payload,
@@ -117,8 +130,13 @@ const createSale = async (req, res, next) => {
           payload,
           actor: req.user,
           ipAddress: req.ip || '',
+          companyId,
+          actorContext: {
+            membershipId: req.tenantContext?.membershipId || null,
+            isCompanyAdmin: isAdmin,
+            requiredPermissions: ['pos:operate'],
+          },
         });
-        const isAdmin = req.user?.role === 'admin';
         return { sale: sanitizeSaleForRole(sale, isAdmin) };
       },
     });
@@ -149,8 +167,10 @@ const getSales = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 10);
     const { sortBy, sortOrder } = req.query;
-    const isAdmin = req.user?.role === 'admin';
-    const query = buildSaleQuery(req.query, req.user);
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
+    const query = { ...buildSaleQuery(req.query, req.user, isAdmin), companyId: companyOid };
 
     const sort = buildSort(
       sortBy,
@@ -159,10 +179,11 @@ const getSales = async (req, res, next) => {
       { saleDate: -1, _id: -1 }
     );
 
-    const settings = await Setting.findOne().select('timeZone').lean();
+    const settings = await Setting.findOne({ companyId }).select('timeZone').lean();
     const todayStart = getStartOfDayInTimeZone(new Date(), settings?.timeZone || 'Asia/Kolkata');
     const summaryMatch = { ...query, status: { $ne: 'cancelled' } };
     const todayMatch = {
+      companyId: companyOid,
       ...(isAdmin ? {} : { soldBy: req.user._id }),
       status: { $ne: 'cancelled' },
       saleDate: { $gte: todayStart },
@@ -278,8 +299,9 @@ const getSaleById = async (req, res, next) => {
       return sendError(res, 'Invalid sale ID format', 400);
     }
 
-    const isAdmin = req.user?.role === 'admin';
-    const sale = await Sale.findById(id)
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
+    const sale = await Sale.findOne({ _id: id, companyId })
       .select(isAdmin ? '' : '-totalCogs -totalGrossProfit -hasUnverifiedCost')
       .populate('soldBy', 'fullName email role')
       .populate('cancelledBy', 'fullName')
@@ -324,11 +346,17 @@ const updateSale = async (req, res, next) => {
       return sendError(res, 'Invalid sale ID format', 400);
     }
 
+    const companyId = await resolveScopedCompanyId(req);
     const updatedSale = await updateSaleTransaction({
       saleId: id,
       payload: req.body,
       actor: req.user,
       ipAddress: req.ip || '',
+      companyId,
+      actorContext: {
+        membershipId: req.tenantContext?.membershipId || null,
+        requiredPermissions: ['sales:manage'],
+      },
     });
 
     return sendSuccess(res, 'Sale transaction updated and stock reconciled successfully', {
@@ -352,11 +380,17 @@ const deleteSale = async (req, res, next) => {
     }
 
     const reason = req.body?.reason || 'Sale cancelled by administrator';
+    const companyId = await resolveScopedCompanyId(req);
     const cancelledSale = await cancelSaleTransaction({
       saleId: id,
       reason,
       actor: req.user,
       ipAddress: req.ip || '',
+      companyId,
+      actorContext: {
+        membershipId: req.tenantContext?.membershipId || null,
+        requiredPermissions: ['sales:manage'],
+      },
     });
 
     return sendSuccess(res, 'Sale transaction cancelled and stock restored successfully', {
@@ -377,8 +411,10 @@ const recordSalePayment = async (req, res, next) => {
   try {
     const { id } = req.params;
     const idempotencyKey = req.headers['idempotency-key'] || req.body.idempotencyKey;
+    const companyId = await resolveScopedCompanyId(req);
     const result = await executeIdempotent({
       userId: req.user._id,
+      companyId,
       scope: `sale_payment:${id}`,
       idempotencyKey,
       payload: { id, ...req.body },
@@ -388,6 +424,11 @@ const recordSalePayment = async (req, res, next) => {
           payload: req.body,
           actor: req.user,
           ipAddress: req.ip || '',
+          companyId,
+          actorContext: {
+            membershipId: req.tenantContext?.membershipId || null,
+            requiredPermissions: ['sales:manage'],
+          },
         });
         return { sale: updatedSale };
       },
@@ -416,8 +457,9 @@ const recordSalePayment = async (req, res, next) => {
  */
 const exportSalesCsv = async (req, res, next) => {
   try {
-    const isAdmin = req.user?.role === 'admin';
-    const query = buildSaleQuery(req.query, req.user);
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
+    const query = { ...buildSaleQuery(req.query, req.user, isAdmin), companyId };
     const sort = buildSort(
       req.query.sortBy,
       req.query.sortOrder,

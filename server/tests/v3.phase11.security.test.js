@@ -1109,42 +1109,58 @@ describe('InventIQ 3.0 Phase 11 — Tenant Isolation & Backend Authorization Sec
   // 7. LEGACY ENDPOINT PROTECTION (5 tests)
   // =========================================================================
 
-  it('56. blocks unmigrated /api/products for V3 user when 0 or 1 company exists', async () => {
+  it('56. blocks unmigrated /api/staff for V3 user when 1 company exists while allowing scoped /api/products', async () => {
     const admin = await createCompanyWithAdmin({ fullName: 'Adm56', email: 'adm56@p11.test', companyName: 'SingleCo56' });
     expect(await Company.countDocuments({})).toBe(1);
-    const res = await request(app)
+    const staffRes = await request(app)
+      .get('/api/staff')
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(staffRes.status).toBe(403);
+    expect(staffRes.body.code).toBe('MULTI_TENANT_LEGACY_BLOCKED');
+
+    const prodRes = await request(app)
       .get('/api/products')
       .set('Authorization', `Bearer ${admin.token}`);
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('MULTI_TENANT_LEGACY_BLOCKED');
+    expect(prodRes.status).toBe(200);
   });
 
-  it('57. blocks unmigrated /api/sales and /api/purchases in explicit V3 runtime when 1 company exists', async () => {
+  it('57. blocks unmigrated /api/staff and /api/auth/register in explicit V3 runtime while allowing scoped /api/sales and /api/purchases', async () => {
     const admin = await createCompanyWithAdmin({ fullName: 'Adm57', email: 'adm57@p11.test', companyName: 'SingleCo57' });
     process.env.INVENTIQ_RUNTIME_ARCHITECTURE = 'v3';
     try {
+      const legacyStaff = await request(app).get('/api/staff').set('Authorization', `Bearer ${admin.token}`);
+      const legacyReg = await request(app)
+        .post('/api/auth/register')
+        .set('Authorization', `Bearer ${admin.token}`)
+        .send({ fullName: 'X', email: 'x57@p11.test', password: 'Password!2026' });
+      expect(legacyStaff.status).toBe(403);
+      expect(legacyReg.status).toBe(403);
+
       const sRes = await request(app).get('/api/sales').set('Authorization', `Bearer ${admin.token}`);
       const pRes = await request(app).get('/api/purchases').set('Authorization', `Bearer ${admin.token}`);
-      expect(sRes.status).toBe(403);
-      expect(pRes.status).toBe(403);
+      expect(sRes.status).toBe(200);
+      expect(pRes.status).toBe(200);
     } finally {
       delete process.env.INVENTIQ_RUNTIME_ARCHITECTURE;
     }
   });
 
-  it('58. blocks unmigrated /api/reports/sales, /api/dashboard/summary, /api/settings, /api/notifications, /api/activity-logs', async () => {
+  it('58. allows authorized Company Admin on migrated /api/reports/sales, /api/dashboard/summary, /api/settings, /api/notifications, /api/activity-logs while blocking unconnected Staff', async () => {
     const admin = await createCompanyWithAdmin({ fullName: 'Adm58', email: 'adm58@p11.test', companyName: 'SingleCo58' });
+    const staff = await createVerifiedStaff({ fullName: 'Unc58', email: 'unc58@p11.test' });
     for (const path of ['/api/reports/sales', '/api/dashboard/summary', '/api/settings', '/api/notifications', '/api/activity-logs']) {
-      const res = await request(app).get(path).set('Authorization', `Bearer ${admin.token}`);
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe('MULTI_TENANT_LEGACY_BLOCKED');
+      const adminRes = await request(app).get(path).set('Authorization', `Bearer ${admin.token}`);
+      expect(adminRes.status).toBe(200);
+
+      const staffRes = await request(app).get(path).set('Authorization', `Bearer ${staff.token}`);
+      expect(staffRes.status).toBe(403);
     }
   });
 
-  it('59. blocks alternate HTTP methods (POST/PUT/DELETE) on legacy business endpoints for V3 users', async () => {
+  it('59. blocks alternate HTTP methods (POST/PUT/DELETE) on unmigrated /api/staff for V3 users', async () => {
     const admin = await createCompanyWithAdmin({ fullName: 'Adm59', email: 'adm59@p11.test', companyName: 'SingleCo59' });
-    const postRes = await request(app).post('/api/products').set('Authorization', `Bearer ${admin.token}`).send({ name: 'X' });
-    const delRes = await request(app).delete(`/api/products/${new mongoose.Types.ObjectId()}`).set('Authorization', `Bearer ${admin.token}`);
+    const postRes = await request(app).post('/api/staff').set('Authorization', `Bearer ${admin.token}`).send({ fullName: 'X' });
+    const delRes = await request(app).delete(`/api/staff/${new mongoose.Types.ObjectId()}`).set('Authorization', `Bearer ${admin.token}`);
     expect(postRes.status).toBe(403);
     expect(delRes.status).toBe(403);
   });

@@ -8,20 +8,16 @@ const {
   getSupplierReport,
   exportReport,
 } = require('../controllers/reportController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { requireOperationalAccess } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-// Require JWT protect
-router.use(protect);
-
-// Require Admin authorization for financial and audit reports
-router.get('/sales', authorize('admin'), getSalesReport);
-router.get('/purchases', authorize('admin'), getPurchaseReport);
-router.get('/inventory', authorize('admin'), getInventoryReport);
-router.get('/profit', authorize('admin'), getProfitReport);
-router.get('/product-performance', authorize('admin'), getProductPerformanceReport);
-router.get('/supplier-performance', authorize('admin'), getSupplierReport);
-router.get('/export', authorize('admin'), exportReport);
+router.get('/sales', requireOperationalAccess('reports:read'), getSalesReport);
+router.get('/purchases', requireOperationalAccess('reports:read'), getPurchaseReport);
+router.get('/inventory', requireOperationalAccess('reports:read'), getInventoryReport);
+router.get('/profit', requireOperationalAccess('reports:read'), getProfitReport);
+router.get('/product-performance', requireOperationalAccess('reports:read'), getProductPerformanceReport);
+router.get('/supplier-performance', requireOperationalAccess('reports:read'), getSupplierReport);
+router.get('/export', requireOperationalAccess('reports:export'), exportReport);
 
 module.exports = router;

@@ -9,7 +9,7 @@ import { formatCurrency } from '@/utils/formatters';
 
 export function CommandPalette({ isOpen, onOpenChange }) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, workspace, permissions, isAdmin } = useAuth();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [products, setProducts] = useState([]);
@@ -17,7 +17,16 @@ export function CommandPalette({ isOpen, onOpenChange }) {
   const [searchError, setSearchError] = useState(null);
   const inputRef = useRef(null);
 
-  const navItems = useMemo(() => getAuthorizedNavItems(user?.role), [user?.role]);
+  const navItems = useMemo(
+    () =>
+      getAuthorizedNavItems({
+        role: user?.role,
+        companyRole: workspace?.companyRole,
+        isAdmin,
+        permissions,
+      }),
+    [user?.role, workspace?.companyRole, isAdmin, permissions]
+  );
 
   const filteredNav = useMemo(() => {
     const q = query.trim().toLowerCase();

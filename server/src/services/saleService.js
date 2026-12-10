@@ -1,10 +1,13 @@
 const crypto = require('crypto');
 const Sale = require('../models/Sale');
 const Product = require('../models/Product');
+const Counter = require('../models/Counter');
+const Setting = require('../models/Setting');
 const AppError = require('../utils/appError');
 const { runInTransaction } = require('../utils/transaction');
 const { calculateSaleFinancials, roundMoney } = require('../utils/money');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { assertActiveTenantAuthorization } = require('../utils/tenantAuthorization');
 const {
   validateQuantityForUnit,
   adjustProductStock,
@@ -12,9 +15,16 @@ const {
   recordActivity,
 } = require('./inventoryService');
 
-function generateSaleInvoiceNumber() {
-  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
-  return `INV-${Date.now()}-${rand}`;
+async function generateScopedSaleInvoiceNumber(companyId, session) {
+  const setting = await Setting.findOne({ companyId }).select('invoicePrefix').session(session).lean();
+  const prefix = (setting?.invoicePrefix || 'INV').trim() || 'INV';
+  const seq = await Counter.nextSequence(companyId, 'sale_invoice', session);
+  const candidate = `${prefix}-${String(seq).padStart(5, '0')}`;
+  const exists = await Sale.exists({ companyId, invoiceNumber: candidate }).session(session);
+  if (exists) {
+    return `${candidate}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  }
+  return candidate;
 }
 
 /**
@@ -46,21 +56,48 @@ async function createSaleTransaction({
   payload,
   actor,
   ipAddress = '',
+  companyId: explicitCompanyId = null,
+  actorContext = null,
 }) {
   const aggregatedItems = aggregateSaleItems(payload.items);
   const operationId = payload.idempotencyKey
     ? `sale_create:${payload.idempotencyKey}`
     : `sale_create:${crypto.randomUUID()}`;
 
+  let resolvedCompanyId = explicitCompanyId || payload.companyId || null;
+
   const createdSaleId = await runInTransaction(async (session) => {
+    const companyId =
+      resolvedCompanyId || (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }));
+    resolvedCompanyId = companyId;
+
+    if (actorContext?.membershipId) {
+      await assertActiveTenantAuthorization({
+        companyId,
+        userId: actor._id,
+        membershipId: actorContext.membershipId,
+        requiredPermissions: actorContext.requiredPermissions || [],
+        session,
+      });
+    }
+
     const productIds = aggregatedItems.map((i) => i.product);
-    const products = await Product.find({ _id: { $in: productIds } }).session(session);
+    const products = await Product.find({ _id: { $in: productIds }, companyId }).session(session);
     const productMap = new Map(products.map((p) => [p._id.toString(), p]));
+
+    const canOverridePrice =
+      actorContext?.isCompanyAdmin === true ||
+      actor?.companyRole === 'company_admin' ||
+      (!actor?.companyRole && actor?.role === 'admin');
 
     const normalizedForPricing = [];
     for (const item of aggregatedItems) {
       const prod = productMap.get(item.product);
       if (!prod) {
+        const existsElsewhere = await Product.exists({ _id: item.product }).session(session);
+        if (existsElsewhere) {
+          throw new AppError(`Product (${item.product}) belongs to another company.`, 403);
+        }
         throw new AppError(`Product not found (${item.product}).`, 404);
       }
       if (prod.status === 'archived' || !prod.isActive) {
@@ -71,9 +108,9 @@ async function createSaleTransaction({
       }
       validateQuantityForUnit(item.quantity, prod.unit, prod.productName);
 
-      // Staff always uses authoritative catalog sellingPrice; Admin may override if explicitly provided
+      // Staff always uses authoritative catalog sellingPrice; Company Admin may override if explicitly provided
       const authoritativeSellingPrice =
-        actor.role === 'admin' &&
+        canOverridePrice &&
         item.requestedSellingPrice !== undefined &&
         item.requestedSellingPrice !== null
           ? Number(item.requestedSellingPrice)
@@ -150,9 +187,7 @@ async function createSaleTransaction({
           ]
         : [];
 
-    const companyId =
-      payload.companyId || (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }));
-    const invoiceNumber = generateSaleInvoiceNumber();
+    const invoiceNumber = await generateScopedSaleInvoiceNumber(companyId, session);
 
     const [sale] = await Sale.create(
       [
@@ -187,6 +222,7 @@ async function createSaleTransaction({
     // Deduct stock atomically and record ledger entries + low-stock alerts
     for (const item of financials.items) {
       const { product: updatedProduct } = await adjustProductStock({
+        companyId,
         productId: item.product,
         delta: -item.quantity,
         movementType: 'sale_out',
@@ -208,6 +244,7 @@ async function createSaleTransaction({
     }
 
     await recordActivity({
+      companyId,
       userId: actor._id,
       action: 'sale_created',
       module: 'sales',
@@ -219,7 +256,7 @@ async function createSaleTransaction({
     return sale._id;
   });
 
-  return Sale.findById(createdSaleId)
+  return Sale.findOne({ _id: createdSaleId, companyId: resolvedCompanyId })
     .populate('soldBy', 'fullName email role')
     .populate('items.product', 'productName sku unit stockQuantity image');
 }
@@ -228,14 +265,38 @@ async function createSaleTransaction({
  * Update a completed Sale inside an ACID transaction (Admin only).
  * Computes net stock differences and validates before applying any mutation.
  */
-async function updateSaleTransaction({ saleId, payload, actor, ipAddress = '' }) {
+async function updateSaleTransaction({
+  saleId,
+  payload,
+  actor,
+  ipAddress = '',
+  companyId: explicitCompanyId = null,
+  actorContext = null,
+}) {
   const operationId = `sale_update:${saleId}:${crypto.randomUUID()}`;
+  let resolvedCompanyId = explicitCompanyId || null;
 
   await runInTransaction(async (session) => {
-    const existingSale = await Sale.findById(saleId).session(session);
+    const saleFilter = explicitCompanyId
+      ? { _id: saleId, companyId: explicitCompanyId }
+      : { _id: saleId };
+    const existingSale = await Sale.findOne(saleFilter).session(session);
     if (!existingSale) {
       throw new AppError('Sale transaction not found', 404);
     }
+    const companyId = explicitCompanyId || existingSale.companyId;
+    resolvedCompanyId = companyId;
+
+    if (actorContext?.membershipId) {
+      await assertActiveTenantAuthorization({
+        companyId,
+        userId: actor._id,
+        membershipId: actorContext.membershipId,
+        requiredPermissions: actorContext.requiredPermissions || [],
+        session,
+      });
+    }
+
     if (existingSale.status === 'cancelled') {
       throw new AppError('Cancelled sales cannot be edited.', 400);
     }
@@ -255,7 +316,7 @@ async function updateSaleTransaction({ saleId, payload, actor, ipAddress = '' })
           ...existingSale.items.map((i) => i.product.toString()),
         ])
       );
-      const products = await Product.find({ _id: { $in: allProductIds } }).session(session);
+      const products = await Product.find({ _id: { $in: allProductIds }, companyId }).session(session);
       const productMap = new Map(products.map((p) => [p._id.toString(), p]));
 
       const normalizedForPricing = [];
@@ -264,6 +325,10 @@ async function updateSaleTransaction({ saleId, payload, actor, ipAddress = '' })
       for (const item of aggregatedNew) {
         const prod = productMap.get(item.product);
         if (!prod) {
+          const existsElsewhere = await Product.exists({ _id: item.product }).session(session);
+          if (existsElsewhere) {
+            throw new AppError(`Product (${item.product}) belongs to another company.`, 403);
+          }
           throw new AppError(`Product not found (${item.product}).`, 404);
         }
         validateQuantityForUnit(item.quantity, prod.unit, prod.productName);
@@ -291,6 +356,7 @@ async function updateSaleTransaction({ saleId, payload, actor, ipAddress = '' })
 
         if (stockDelta !== 0) {
           const { product: updatedProduct } = await adjustProductStock({
+            companyId,
             productId: prodId,
             delta: stockDelta,
             movementType: 'sale_adjustment',
@@ -365,6 +431,7 @@ async function updateSaleTransaction({ saleId, payload, actor, ipAddress = '' })
     await existingSale.save({ session });
 
     await recordActivity({
+      companyId,
       userId: actor._id,
       action: 'sale_updated',
       module: 'sales',
@@ -374,7 +441,7 @@ async function updateSaleTransaction({ saleId, payload, actor, ipAddress = '' })
     });
   });
 
-  return Sale.findById(saleId)
+  return Sale.findOne({ _id: saleId, companyId: resolvedCompanyId })
     .populate('soldBy', 'fullName email role')
     .populate('items.product', 'productName sku unit stockQuantity image');
 }
@@ -382,20 +449,45 @@ async function updateSaleTransaction({ saleId, payload, actor, ipAddress = '' })
 /**
  * Cancel a Sale transaction (preserves historical record, restores stock, records ledger reversal).
  */
-async function cancelSaleTransaction({ saleId, reason = '', actor, ipAddress = '' }) {
+async function cancelSaleTransaction({
+  saleId,
+  reason = '',
+  actor,
+  ipAddress = '',
+  companyId: explicitCompanyId = null,
+  actorContext = null,
+}) {
   const operationId = `sale_cancel:${saleId}:${crypto.randomUUID()}`;
+  let resolvedCompanyId = explicitCompanyId || null;
 
   await runInTransaction(async (session) => {
-    const sale = await Sale.findById(saleId).session(session);
+    const saleFilter = explicitCompanyId
+      ? { _id: saleId, companyId: explicitCompanyId }
+      : { _id: saleId };
+    const sale = await Sale.findOne(saleFilter).session(session);
     if (!sale) {
       throw new AppError('Sale transaction not found', 404);
     }
+    const companyId = explicitCompanyId || sale.companyId;
+    resolvedCompanyId = companyId;
+
+    if (actorContext?.membershipId) {
+      await assertActiveTenantAuthorization({
+        companyId,
+        userId: actor._id,
+        membershipId: actorContext.membershipId,
+        requiredPermissions: actorContext.requiredPermissions || [],
+        session,
+      });
+    }
+
     if (sale.status === 'cancelled') {
       throw new AppError('Sale transaction is already cancelled.', 400);
     }
 
     for (const item of sale.items) {
       const { product: updatedProduct } = await adjustProductStock({
+        companyId,
         productId: item.product,
         delta: item.quantity,
         movementType: 'sale_cancellation',
@@ -421,6 +513,7 @@ async function cancelSaleTransaction({ saleId, reason = '', actor, ipAddress = '
     await sale.save({ session });
 
     await recordActivity({
+      companyId,
       userId: actor._id,
       action: 'sale_cancelled',
       module: 'sales',
@@ -430,7 +523,7 @@ async function cancelSaleTransaction({ saleId, reason = '', actor, ipAddress = '
     });
   });
 
-  return Sale.findById(saleId)
+  return Sale.findOne({ _id: saleId, companyId: resolvedCompanyId })
     .populate('soldBy', 'fullName email role')
     .populate('items.product', 'productName sku unit stockQuantity image');
 }
@@ -438,12 +531,37 @@ async function cancelSaleTransaction({ saleId, reason = '', actor, ipAddress = '
 /**
  * Record an additional customer payment against a Sale inside an ACID transaction.
  */
-async function recordSalePaymentTransaction({ saleId, payload, actor, ipAddress = '' }) {
+async function recordSalePaymentTransaction({
+  saleId,
+  payload,
+  actor,
+  ipAddress = '',
+  companyId: explicitCompanyId = null,
+  actorContext = null,
+}) {
+  let resolvedCompanyId = explicitCompanyId || null;
+
   await runInTransaction(async (session) => {
-    const sale = await Sale.findById(saleId).session(session);
+    const saleFilter = explicitCompanyId
+      ? { _id: saleId, companyId: explicitCompanyId }
+      : { _id: saleId };
+    const sale = await Sale.findOne(saleFilter).session(session);
     if (!sale) {
       throw new AppError('Sale transaction not found', 404);
     }
+    const companyId = explicitCompanyId || sale.companyId;
+    resolvedCompanyId = companyId;
+
+    if (actorContext?.membershipId) {
+      await assertActiveTenantAuthorization({
+        companyId,
+        userId: actor._id,
+        membershipId: actorContext.membershipId,
+        requiredPermissions: actorContext.requiredPermissions || [],
+        session,
+      });
+    }
+
     if (sale.status === 'cancelled') {
       throw new AppError('Cannot record payment for a cancelled sale.', 400);
     }
@@ -496,6 +614,7 @@ async function recordSalePaymentTransaction({ saleId, payload, actor, ipAddress 
     await sale.save({ session });
 
     await recordActivity({
+      companyId,
       userId: actor._id,
       action: 'sale_payment_recorded',
       module: 'sales',
@@ -505,7 +624,7 @@ async function recordSalePaymentTransaction({ saleId, payload, actor, ipAddress 
     });
   });
 
-  return Sale.findById(saleId)
+  return Sale.findOne({ _id: saleId, companyId: resolvedCompanyId })
     .populate('soldBy', 'fullName email role')
     .populate('items.product', 'productName sku unit stockQuantity image');
 }

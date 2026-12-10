@@ -1,21 +1,20 @@
 const express = require('express');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { requireOperationalAccess } = require('../middleware/authMiddleware');
 const { sendSuccess } = require('../utils/apiResponse');
 const { getInventoryLedger } = require('../services/inventoryService');
 
 const router = express.Router();
 
-router.use(protect);
-router.use(authorize('admin'));
+router.use(requireOperationalAccess('inventory:read'));
 
 /**
  * @route   GET /api/inventory/ledger
  * @desc    Paginated read-only append-only inventory movement ledger
- * @access  Protected (Admin)
+ * @access  Protected (Company Admin or Staff with inventory:read)
  */
 router.get('/ledger', async (req, res, next) => {
   try {
-    const result = await getInventoryLedger(req.query);
+    const result = await getInventoryLedger(req.query, { companyId: req.companyId });
     return sendSuccess(res, 'Inventory ledger fetched successfully', result);
   } catch (error) {
     next(error);

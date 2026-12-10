@@ -2,8 +2,18 @@ const Notification = require('../models/Notification');
 const Product = require('../models/Product');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { getRequestTenantContext } = require('../utils/tenantAuthorization');
 
 const STAFF_ALLOWED_MODULES = ['products', 'sales'];
+
+async function resolveScopedCompanyId(req) {
+  return (
+    req.companyId ||
+    req.tenantContext?.companyId ||
+    (await resolveLegacyCompanyId({ allowAutoTestCompany: true }))
+  );
+}
 
 /**
  * @desc    Get all system notifications with unread count and filtering
@@ -14,9 +24,10 @@ const getNotifications = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 15);
     const { type, priority, isRead, search } = req.query;
-    const isAdmin = req.user?.role === 'admin';
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
 
-    const query = {};
+    const query = { companyId };
     if (!isAdmin) {
       query.module = { $in: STAFF_ALLOWED_MODULES };
     }
@@ -31,7 +42,9 @@ const getNotifications = async (req, res, next) => {
       query.$or = [{ title: searchRegex }, { message: searchRegex }];
     }
 
-    const unreadFilter = isAdmin ? { isRead: false } : { isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
+    const unreadFilter = isAdmin
+      ? { companyId, isRead: false }
+      : { companyId, isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
 
     const [notifications, total, unreadCount] = await Promise.all([
       Notification.find(query)
@@ -70,8 +83,10 @@ const getNotifications = async (req, res, next) => {
  */
 const getLowStockAlerts = async (req, res, next) => {
   try {
-    const isAdmin = req.user?.role === 'admin';
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
     const products = await Product.find({
+      companyId,
       isActive: true,
       status: { $ne: 'archived' },
       $expr: { $lte: ['$stockQuantity', '$minimumStock'] },
@@ -119,8 +134,9 @@ const markAsRead = async (req, res, next) => {
       return sendError(res, 'Invalid notification ID format', 400);
     }
 
-    const isAdmin = req.user?.role === 'admin';
-    const existing = await Notification.findById(id).lean();
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
+    const existing = await Notification.findOne({ _id: id, companyId }).lean();
     if (!existing) {
       return sendError(res, 'Notification not found', 404);
     }
@@ -128,13 +144,15 @@ const markAsRead = async (req, res, next) => {
       return sendError(res, 'Access denied. You cannot modify administrative notifications.', 403);
     }
 
-    const notification = await Notification.findByIdAndUpdate(
-      id,
+    const notification = await Notification.findOneAndUpdate(
+      { _id: id, companyId },
       { isRead: true },
       { returnDocument: 'after' }
     ).lean();
 
-    const unreadFilter = isAdmin ? { isRead: false } : { isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
+    const unreadFilter = isAdmin
+      ? { companyId, isRead: false }
+      : { companyId, isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
     const unreadCount = await Notification.countDocuments(unreadFilter);
 
     return sendSuccess(res, 'Notification marked as read', { notification, unreadCount });
@@ -150,8 +168,11 @@ const markAsRead = async (req, res, next) => {
  */
 const markAllAsRead = async (req, res, next) => {
   try {
-    const isAdmin = req.user?.role === 'admin';
-    const filter = isAdmin ? { isRead: false } : { isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
+    const filter = isAdmin
+      ? { companyId, isRead: false }
+      : { companyId, isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
     await Notification.updateMany(filter, { isRead: true });
     return sendSuccess(res, 'All notifications marked as read', { unreadCount: 0 });
   } catch (error) {
@@ -171,12 +192,13 @@ const deleteNotification = async (req, res, next) => {
       return sendError(res, 'Invalid notification ID format', 400);
     }
 
-    const notification = await Notification.findByIdAndDelete(id);
+    const companyId = await resolveScopedCompanyId(req);
+    const notification = await Notification.findOneAndDelete({ _id: id, companyId });
     if (!notification) {
       return sendError(res, 'Notification not found', 404);
     }
 
-    const unreadCount = await Notification.countDocuments({ isRead: false });
+    const unreadCount = await Notification.countDocuments({ companyId, isRead: false });
 
     return sendSuccess(res, 'Notification deleted successfully', { _id: id, unreadCount });
   } catch (error) {
@@ -191,8 +213,9 @@ const deleteNotification = async (req, res, next) => {
  */
 const clearAllNotifications = async (req, res, next) => {
   try {
-    await Notification.deleteMany({ isRead: true });
-    const unreadCount = await Notification.countDocuments({ isRead: false });
+    const companyId = await resolveScopedCompanyId(req);
+    await Notification.deleteMany({ companyId, isRead: true });
+    const unreadCount = await Notification.countDocuments({ companyId, isRead: false });
     return sendSuccess(res, 'Read notifications cleared successfully', { unreadCount });
   } catch (error) {
     next(error);

@@ -91,6 +91,20 @@ API.interceptors.response.use(
       }
     }
 
+    if (status === 429) {
+      const retryAfterRaw = error.response?.headers?.['retry-after'];
+      const retryAfterSeconds = retryAfterRaw ? Number(retryAfterRaw) : null;
+      const waitHint =
+        Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+          ? ` Please wait ${retryAfterSeconds}s and try again.`
+          : ' Please wait a moment and try again.';
+      error.retryAfterSeconds = Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : null;
+      if (error.response?.data && typeof error.response.data === 'object' && !error.response.data.message) {
+        error.response.data.message = `Rate limit reached.${waitHint}`;
+      }
+      return Promise.reject(error);
+    }
+
     if (status === 401 && !requestUrl.includes('/auth/login') && !requestUrl.includes('/auth/me')) {
       window.dispatchEvent(new CustomEvent('inventiq:auth-expired'));
     }

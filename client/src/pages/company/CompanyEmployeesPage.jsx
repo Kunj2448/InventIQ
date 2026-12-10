@@ -53,22 +53,31 @@ export function CompanyEmployeesPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [items, setItems] = useState([]);
   const [summary, setSummary] = useState({
-    totalMembers: 0,
-    activeMembers: 0,
-    suspendedMembers: 0,
-    activeStaff: 0,
-    pendingRequests: 0,
+    totalMembers: null,
+    activeMembers: null,
+    suspendedMembers: null,
+    activeStaff: null,
+    pendingRequests: null,
   });
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const loadMembers = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await authService.listCompanyMembers({
-        search,
+        search: debouncedSearch,
         status,
         designation,
         sortBy,
@@ -80,13 +89,14 @@ export function CompanyEmployeesPage() {
         setItems(res.data.items || []);
         setSummary(res.data.summary || {});
         setPagination(res.data.pagination || { page: 1, limit: 10, total: 0, totalPages: 1 });
+        setHasLoadedOnce(true);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to load company employees.');
     } finally {
       setLoading(false);
     }
-  }, [search, status, designation, sortBy, sortOrder, page]);
+  }, [debouncedSearch, status, designation, sortBy, sortOrder, page]);
 
   useEffect(() => {
     loadMembers();
@@ -115,7 +125,7 @@ export function CompanyEmployeesPage() {
             <Link to="/company/requests">
               <Button type="button" variant="outline" size="sm">
                 <Clock className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                Connection Requests ({summary.pendingRequests || 0})
+                Connection Requests ({hasLoadedOnce ? summary.pendingRequests ?? 0 : '—'})
               </Button>
             </Link>
             <Button type="button" variant="outline" size="sm" onClick={loadMembers} disabled={loading}>
@@ -131,8 +141,12 @@ export function CompanyEmployeesPage() {
             <CardContent className="p-4 flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Total Members</p>
-                <p className="text-2xl font-semibold text-foreground mt-0.5">{summary.totalMembers || 0}</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">Includes owner, excludes removed</p>
+                <p className="text-2xl font-semibold text-foreground mt-0.5">
+                  {hasLoadedOnce && !error ? summary.totalMembers ?? 0 : error && !hasLoadedOnce ? '—' : summary.totalMembers ?? '—'}
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {error && !hasLoadedOnce ? 'Unavailable' : 'Includes owner, excludes removed'}
+                </p>
               </div>
               <div className="h-9 w-9 rounded-[6px] bg-primary/10 text-primary flex items-center justify-center">
                 <Users className="h-4 w-4" aria-hidden="true" />
@@ -144,9 +158,11 @@ export function CompanyEmployeesPage() {
             <CardContent className="p-4 flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Active Employees</p>
-                <p className="text-2xl font-semibold text-foreground mt-0.5">{summary.activeMembers || 0}</p>
+                <p className="text-2xl font-semibold text-foreground mt-0.5">
+                  {hasLoadedOnce && !error ? summary.activeMembers ?? 0 : error && !hasLoadedOnce ? '—' : summary.activeMembers ?? '—'}
+                </p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
-                  {summary.activeStaff || 0} Staff + Owner/Admins
+                  {error && !hasLoadedOnce ? 'Unavailable' : `${summary.activeStaff || 0} Staff + Owner/Admins`}
                 </p>
               </div>
               <div className="h-9 w-9 rounded-[6px] bg-primary/10 text-primary flex items-center justify-center">
@@ -159,8 +175,12 @@ export function CompanyEmployeesPage() {
             <CardContent className="p-4 flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Suspended</p>
-                <p className="text-2xl font-semibold text-foreground mt-0.5">{summary.suspendedMembers || 0}</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">Temporarily restricted</p>
+                <p className="text-2xl font-semibold text-foreground mt-0.5">
+                  {hasLoadedOnce && !error ? summary.suspendedMembers ?? 0 : error && !hasLoadedOnce ? '—' : summary.suspendedMembers ?? '—'}
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {error && !hasLoadedOnce ? 'Unavailable' : 'Temporarily restricted'}
+                </p>
               </div>
               <div className="h-9 w-9 rounded-[6px] bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center justify-center">
                 <UserX className="h-4 w-4" aria-hidden="true" />
@@ -172,7 +192,9 @@ export function CompanyEmployeesPage() {
             <CardContent className="p-4 flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Pending Requests</p>
-                <p className="text-2xl font-semibold text-foreground mt-0.5">{summary.pendingRequests || 0}</p>
+                <p className="text-2xl font-semibold text-foreground mt-0.5">
+                  {hasLoadedOnce && !error ? summary.pendingRequests ?? 0 : error && !hasLoadedOnce ? '—' : summary.pendingRequests ?? '—'}
+                </p>
                 <Link to="/company/requests" className="text-[11px] text-primary hover:underline mt-0.5 inline-block">
                   Review requests
                 </Link>
@@ -270,9 +292,17 @@ export function CompanyEmployeesPage() {
 
           <CardContent className="p-0">
             {error && (
-              <div role="alert" className="m-4 p-3 rounded-[6px] bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] text-[var(--iq-destructive)] text-xs flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{error}</span>
+              <div role="alert" className="m-4 p-3 rounded-[6px] bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] text-[var(--iq-destructive)] text-xs flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {error}
+                    {hasLoadedOnce ? ' (Showing previously loaded data.)' : ''}
+                  </span>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={loadMembers}>
+                  Retry
+                </Button>
               </div>
             )}
 
@@ -281,6 +311,16 @@ export function CompanyEmployeesPage() {
                 {[1, 2, 3].map((n) => (
                   <div key={n} className="h-14 rounded-md bg-muted/50 animate-pulse" />
                 ))}
+              </div>
+            ) : error && !hasLoadedOnce ? (
+              <div className="py-12 px-4 text-center space-y-2">
+                <AlertCircle className="h-8 w-8 text-destructive mx-auto" aria-hidden="true" />
+                <CardTitle className="text-sm font-medium text-foreground">
+                  Employee directory is temporarily unavailable
+                </CardTitle>
+                <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                  Please retry loading your company team directory.
+                </p>
               </div>
             ) : items.length === 0 ? (
               <div className="py-12 px-4 text-center space-y-2">

@@ -137,11 +137,28 @@ export function StaffWorkspacePlaceholderPage() {
               ))}
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Operational business modules (Products, POS, Sales, Purchases, Reports) are scheduled for Phase 13 migration.
+              Your effective permissions are enforced server-side across all authorized company operations.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-2 pt-2">
+            {(permissions || []).some((p) =>
+              ['products:read', 'pos:operate', 'sales:read_own', 'sales:read_all', 'reports:read'].includes(p)
+            ) && (
+              <Link
+                to={
+                  permissions.includes('sales:read_own') || permissions.includes('sales:read_all') || permissions.includes('products:read')
+                    ? '/dashboard'
+                    : permissions.includes('pos:operate')
+                      ? '/pos'
+                      : '/reports'
+                }
+              >
+                <Button type="button" size="sm">
+                  Open Company Operations
+                </Button>
+              </Link>
+            )}
             <Link to="/staff/profile">
               <Button type="button" variant="outline" size="sm">
                 <UserIcon className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
@@ -175,9 +192,8 @@ export function StaffWorkspacePlaceholderPage() {
         <CardContent>
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             size="sm"
-            className="text-destructive border-[var(--iq-destructive-border)]"
             onClick={() => setLeaveOpen(true)}
           >
             Leave Company
@@ -233,7 +249,7 @@ export function StaffWorkspacePlaceholderPage() {
                   <Button type="button" variant="outline" size="sm" onClick={() => setLeaveOpen(false)}>
                     Cancel
                   </Button>
-                  <Button type="submit" size="sm" disabled={leaving || !currentPassword}>
+                  <Button type="submit" variant="destructive" size="sm" disabled={leaving || !currentPassword}>
                     {leaving ? 'Leaving...' : 'Confirm Leave Company'}
                   </Button>
                 </div>

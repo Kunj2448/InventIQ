@@ -38,6 +38,20 @@ const membershipHistorySchema = new mongoose.Schema(
       required: [true, 'actorUserId is required'],
       immutable: true,
     },
+    actorNameSnapshot: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: '',
+      immutable: true,
+    },
+    actorEmailSnapshot: {
+      type: String,
+      trim: true,
+      maxlength: 160,
+      default: '',
+      immutable: true,
+    },
     eventType: {
       type: String,
       enum: {

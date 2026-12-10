@@ -7,24 +7,22 @@ const {
   updateCategory,
   deleteCategory,
 } = require('../controllers/categoryController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { requireOperationalAccess } = require('../middleware/authMiddleware');
 const { validateBody, validateObjectIdParam } = require('../middleware/validateMiddleware');
 const { categorySchema, categoryUpdateSchema } = require('../validators/domainValidators');
 
 const router = express.Router();
 
-router.use(protect);
-
-router.get('/options', getCategoryOptions);
+router.get('/options', requireOperationalAccess('categories:read'), getCategoryOptions);
 
 router.route('/')
-  .get(getCategories)
-  .post(authorize('admin'), validateBody(categorySchema), createCategory);
+  .get(requireOperationalAccess('categories:read'), getCategories)
+  .post(requireOperationalAccess('categories:write'), validateBody(categorySchema), createCategory);
 
 router.route('/:id')
   .all(validateObjectIdParam('id'))
-  .get(getCategoryById)
-  .put(authorize('admin'), validateBody(categoryUpdateSchema), updateCategory)
-  .delete(authorize('admin'), deleteCategory);
+  .get(requireOperationalAccess('categories:read'), getCategoryById)
+  .put(requireOperationalAccess('categories:write'), validateBody(categoryUpdateSchema), updateCategory)
+  .delete(requireOperationalAccess('categories:write'), deleteCategory);
 
 module.exports = router;

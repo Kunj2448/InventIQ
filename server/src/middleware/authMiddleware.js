@@ -8,6 +8,7 @@ const { JWT_ISSUER, JWT_AUDIENCE } = require('../utils/generateToken');
 const { ACCESS_STATES } = require('../utils/accessStates');
 const { PERMISSION_SET } = require('../utils/permissions');
 const { resolveAuthContext } = require('../services/authService');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 const { logSecurityEvent } = require('../utils/securityLogger');
 
 function sendAuthError(res, message, statusCode, code) {
@@ -515,6 +516,148 @@ const authorize = (...roles) => {
   };
 };
 
+/**
+ * 12. Phase 13 Operational Business Access Guard.
+ * Supports single permission key or array of acceptable permission keys (OR semantics).
+ * - Always blocks Super Admin from company operational business routes.
+ * - In V3 / non-test / any V3-managed user: requires active account, verified email,
+ *   active membership, active company, and explicit permission(s).
+ * - In isolated NODE_ENV=test legacy v2.0 suites (non-V3 users, <=1 company): attaches
+ *   resolved test companyId and validates legacy admin/staff access.
+ */
+const requireOperationalAccess = (permissionKeyOrKeys = null) => {
+  const allowedKeys = !permissionKeyOrKeys
+    ? []
+    : Array.isArray(permissionKeyOrKeys)
+      ? permissionKeyOrKeys
+      : [permissionKeyOrKeys];
+
+  for (const key of allowedKeys) {
+    if (!key || !PERMISSION_SET.has(key)) {
+      throw new Error(`Invalid operational route permission configuration: "${key}"`);
+    }
+  }
+
+  return async (req, res, next) => {
+    try {
+      await requireAuthentication(req, res, async () => {
+        requireActiveAccount(req, res, async () => {
+          const ctx = req.authContext;
+          if (!ctx) {
+            return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
+          }
+
+          if (ctx.platformRole === 'super_admin') {
+            return sendAuthError(
+              res,
+              'Super Admin accounts cannot access company operational business routes.',
+              403,
+              'TENANT_CONTEXT_REQUIRED'
+            );
+          }
+
+          const isTestEnv =
+            process.env.NODE_ENV === 'test' &&
+            process.env.APP_ENV !== 'staging' &&
+            process.env.APP_ENV !== 'production';
+          const isExplicitV3Runtime =
+            process.env.INVENTIQ_RUNTIME_ARCHITECTURE === 'v3' ||
+            process.env.INVENTIQ_STRICT_V3_AUTH === 'true';
+          const isV3ManagedUser =
+            Boolean(ctx.accountType) ||
+            Boolean(ctx.emailVerified) ||
+            Boolean(ctx.membershipId) ||
+            Boolean(ctx.membershipStatus);
+
+          if (!isTestEnv || isExplicitV3Runtime || isV3ManagedUser) {
+            if (!ctx.emailVerified) {
+              return sendAuthError(
+                res,
+                'Email verification required.',
+                403,
+                ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED
+              );
+            }
+            if (ctx.companyStatus === 'suspended' || ctx.companyStatus === 'archived') {
+              return sendAuthError(res, 'Company workspace is suspended.', 403, ACCESS_STATES.COMPANY_SUSPENDED);
+            }
+            if (ctx.membershipStatus === 'suspended') {
+              return sendAuthError(res, 'Your company membership is suspended.', 403, ACCESS_STATES.MEMBERSHIP_SUSPENDED);
+            }
+            if (!ctx.membershipId || ctx.membershipStatus !== 'active' || !ctx.companyId) {
+              return sendAuthError(
+                res,
+                'Active company membership is required.',
+                403,
+                ctx.accessState || 'MEMBERSHIP_REQUIRED'
+              );
+            }
+
+            const hasPerm =
+              allowedKeys.length === 0 ||
+              ctx.companyRole === 'company_admin' ||
+              allowedKeys.some((k) => Array.isArray(ctx.permissions) && ctx.permissions.includes(k));
+            if (!hasPerm) {
+              logSecurityEvent({
+                actor: req.user,
+                companyId: ctx.companyId,
+                action: 'PERMISSION_DENIED',
+                moduleName: 'auth',
+                description: `Permission (${allowedKeys.join(' | ')}) denied for ${req.user.email}`,
+                metadata: { allowedKeys, path: req.originalUrl },
+              });
+              return sendAuthError(
+                res,
+                `Forbidden: Missing required permission (${allowedKeys.join(' or ')}).`,
+                403,
+                'PERMISSION_DENIED'
+              );
+            }
+
+            req.companyId = ctx.companyId;
+            req.membershipId = ctx.membershipId;
+            return next();
+          }
+
+          // Isolated legacy v2.0 regression test compatibility (NODE_ENV=test only, <= 1 company)
+          const companies = await Company.find({}).select('_id').limit(2).lean();
+          if (companies.length > 1) {
+            return sendAuthError(
+              res,
+              'Legacy unscoped access is disabled in multi-company state.',
+              403,
+              'MULTI_TENANT_LEGACY_BLOCKED'
+            );
+          }
+
+          const legacyStaffAllowed = new Set([
+            'products:read',
+            'products:export',
+            'categories:read',
+            'pos:operate',
+            'sales:read_own',
+          ]);
+          const isLegacyAdmin = req.user?.role === 'admin';
+          if (allowedKeys.length > 0 && !isLegacyAdmin && !allowedKeys.some((k) => legacyStaffAllowed.has(k))) {
+            return sendAuthError(
+              res,
+              `Forbidden: User role '${req.user?.role}' is not authorized.`,
+              403,
+              'ROLE_NOT_AUTHORIZED'
+            );
+          }
+
+          const legacyCompanyId = await resolveLegacyCompanyId({ allowAutoTestCompany: true });
+          req.companyId = String(legacyCompanyId);
+          return next();
+        });
+      });
+    } catch (err) {
+      return next(err);
+    }
+  };
+};
+
 module.exports = {
   protect,
   authorize,
@@ -529,4 +672,5 @@ module.exports = {
   requirePermission,
   requireTenantContext,
   requireAccessState,
+  requireOperationalAccess,
 };

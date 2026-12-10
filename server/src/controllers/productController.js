@@ -17,6 +17,16 @@ const {
 } = require('../services/inventoryService');
 const { roundMoney } = require('../utils/money');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { getRequestTenantContext } = require('../utils/tenantAuthorization');
+const { toObjectId } = require('../utils/tenantRepository');
+
+async function resolveScopedCompanyId(req, session = null) {
+  return (
+    req.companyId ||
+    req.tenantContext?.companyId ||
+    (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }))
+  );
+}
 
 const ALLOWED_UNITS = new Set(['pcs', 'kg', 'g', 'ltr', 'ml', 'box', 'pack', 'unit', 'meter', 'other']);
 
@@ -171,20 +181,32 @@ const createProduct = async (req, res, next) => {
       validateQuantityForUnit(initialStock, unit || 'pcs', productName);
     }
 
-    const [catExists, supExists] = await Promise.all([
-      Category.findById(category).lean(),
-      Supplier.findById(supplier).lean(),
-    ]);
-    if (!catExists) return sendError(res, 'Referenced category does not exist', 404);
-    if (!supExists) return sendError(res, 'Referenced supplier does not exist', 404);
+    const companyId = await resolveScopedCompanyId(req);
 
-    const existingSku = await Product.findOne({ sku: sku.toUpperCase().trim() }).lean();
+    const [catExists, supExists] = await Promise.all([
+      Category.findOne({ _id: category, companyId }).lean(),
+      Supplier.findOne({ _id: supplier, companyId }).lean(),
+    ]);
+    if (!catExists) {
+      if (await Category.exists({ _id: category })) {
+        return sendError(res, 'Referenced category belongs to another company', 403);
+      }
+      return sendError(res, 'Referenced category does not exist', 404);
+    }
+    if (!supExists) {
+      if (await Supplier.exists({ _id: supplier })) {
+        return sendError(res, 'Referenced supplier belongs to another company', 403);
+      }
+      return sendError(res, 'Referenced supplier does not exist', 404);
+    }
+
+    const existingSku = await Product.findOne({ companyId, sku: sku.toUpperCase().trim() }).lean();
     if (existingSku) {
       return sendError(res, `Product with SKU '${sku.toUpperCase()}' already exists`, 409);
     }
 
     if (barcode && barcode.trim() !== '') {
-      const existingBarcode = await Product.findOne({ barcode: barcode.trim() }).lean();
+      const existingBarcode = await Product.findOne({ companyId, barcode: barcode.trim() }).lean();
       if (existingBarcode) {
         return sendError(res, `Product with barcode '${barcode.trim()}' already exists`, 409);
       }
@@ -194,8 +216,6 @@ const createProduct = async (req, res, next) => {
     const resolvedStatus = resolvedActive ? 'active' : 'archived';
 
     const createdId = await runInTransaction(async (session) => {
-      const companyId =
-        req.companyId || (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }));
       const [newProduct] = await Product.create(
         [
           {
@@ -250,6 +270,7 @@ const createProduct = async (req, res, next) => {
       });
 
       await recordActivity({
+        companyId,
         user: req.user._id,
         userId: req.user._id,
         action: 'PRODUCT_CREATED',
@@ -262,7 +283,7 @@ const createProduct = async (req, res, next) => {
       return newProduct._id;
     });
 
-    const populatedProduct = await Product.findById(createdId)
+    const populatedProduct = await Product.findOne({ _id: createdId, companyId })
       .populate('category', 'categoryName description')
       .populate('supplier', 'supplierName contactPerson phone email');
 
@@ -282,8 +303,10 @@ const getProducts = async (req, res, next) => {
     const { page, limit, skip } = parsePagination(req.query, 10);
     const { sortBy, sortOrder } = req.query;
 
-    const isAdmin = req.user?.role === 'admin';
-    const query = buildProductQuery(req.query, isAdmin);
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
+    const query = { ...buildProductQuery(req.query, isAdmin), companyId: companyOid };
     const allowedSortFields = isAdmin
       ? ['productName', 'sku', 'stockQuantity', 'sellingPrice', 'purchasePrice', 'createdAt', 'updatedAt']
       : ['productName', 'sku', 'stockQuantity', 'sellingPrice', 'createdAt', 'updatedAt'];
@@ -301,6 +324,7 @@ const getProducts = async (req, res, next) => {
         .lean(),
       Product.countDocuments(query),
       Product.aggregate([
+        { $match: { companyId: companyOid } },
         {
           $group: {
             _id: null,
@@ -428,15 +452,16 @@ const getProductById = async (req, res, next) => {
       return sendError(res, 'Invalid product ID format', 400);
     }
 
-    const isAdmin = req.user?.role === 'admin';
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
     const [product, recentMovements] = await Promise.all([
-      Product.findById(id)
+      Product.findOne({ _id: id, companyId })
         .select(isAdmin ? '' : '-purchasePrice')
         .populate('category', 'categoryName description')
         .populate('supplier', isAdmin ? 'supplierName contactPerson phone email address' : 'supplierName')
         .lean(),
       isAdmin
-        ? InventoryLog.find({ product: id })
+        ? InventoryLog.find({ product: id, companyId })
           .select('type quantityChange previousStock newStock referenceType referenceId reason createdAt performedBy')
           .populate('performedBy', 'fullName')
           .sort({ createdAt: -1, _id: -1 })
@@ -487,17 +512,29 @@ const updateProduct = async (req, res, next) => {
       status,
     } = req.body;
 
+    const companyId = await resolveScopedCompanyId(req);
+
     if (category) {
-      const catExists = await Category.findById(category).lean();
-      if (!catExists) return sendError(res, 'Referenced category does not exist', 404);
+      const catExists = await Category.findOne({ _id: category, companyId }).lean();
+      if (!catExists) {
+        if (await Category.exists({ _id: category })) {
+          return sendError(res, 'Referenced category belongs to another company', 403);
+        }
+        return sendError(res, 'Referenced category does not exist', 404);
+      }
     }
     if (supplier) {
-      const supExists = await Supplier.findById(supplier).lean();
-      if (!supExists) return sendError(res, 'Referenced supplier does not exist', 404);
+      const supExists = await Supplier.findOne({ _id: supplier, companyId }).lean();
+      if (!supExists) {
+        if (await Supplier.exists({ _id: supplier })) {
+          return sendError(res, 'Referenced supplier belongs to another company', 403);
+        }
+        return sendError(res, 'Referenced supplier does not exist', 404);
+      }
     }
 
     await runInTransaction(async (session) => {
-      const product = await Product.findById(id).session(session);
+      const product = await Product.findOne({ _id: id, companyId }).session(session);
       if (!product) {
         const err = new Error('Product not found');
         err.statusCode = 404;
@@ -514,7 +551,11 @@ const updateProduct = async (req, res, next) => {
       }
 
       if (sku && sku.toUpperCase().trim() !== product.sku) {
-        const existingSku = await Product.findOne({ sku: sku.toUpperCase().trim(), _id: { $ne: id } }).session(session);
+        const existingSku = await Product.findOne({
+          companyId,
+          sku: sku.toUpperCase().trim(),
+          _id: { $ne: id },
+        }).session(session);
         if (existingSku) {
           const err = new Error(`Product with SKU '${sku.toUpperCase()}' already exists`);
           err.statusCode = 409;
@@ -525,7 +566,11 @@ const updateProduct = async (req, res, next) => {
 
       if (barcode !== undefined && barcode.trim() !== (product.barcode || '')) {
         if (barcode.trim() !== '') {
-          const existingBarcode = await Product.findOne({ barcode: barcode.trim(), _id: { $ne: id } }).session(session);
+          const existingBarcode = await Product.findOne({
+            companyId,
+            barcode: barcode.trim(),
+            _id: { $ne: id },
+          }).session(session);
           if (existingBarcode) {
             const err = new Error(`Product with barcode '${barcode.trim()}' already exists`);
             err.statusCode = 409;
@@ -570,6 +615,7 @@ const updateProduct = async (req, res, next) => {
             validateQuantityForUnit(delta, product.unit, product.productName);
           }
           const { product: updatedProd } = await adjustProductStock({
+            companyId,
             productId: product._id,
             delta,
             movementType: 'manual_adjustment',
@@ -590,6 +636,7 @@ const updateProduct = async (req, res, next) => {
       }
 
       await recordActivity({
+        companyId,
         userId: req.user._id,
         action: 'PRODUCT_UPDATED',
         module: 'products',
@@ -599,7 +646,7 @@ const updateProduct = async (req, res, next) => {
       });
     });
 
-    const updatedProduct = await Product.findById(id)
+    const updatedProduct = await Product.findOne({ _id: id, companyId })
       .populate('category', 'categoryName description')
       .populate('supplier', 'supplierName contactPerson phone email');
 
@@ -622,9 +669,10 @@ const adjustProductStockEndpoint = async (req, res, next) => {
     }
 
     const { quantityChange, reason } = req.body;
+    const companyId = await resolveScopedCompanyId(req);
 
     const result = await runInTransaction(async (session) => {
-      const existing = await Product.findById(id).session(session).lean();
+      const existing = await Product.findOne({ _id: id, companyId }).session(session).lean();
       if (!existing) {
         const err = new Error('Product not found');
         err.statusCode = 404;
@@ -634,6 +682,7 @@ const adjustProductStockEndpoint = async (req, res, next) => {
       validateQuantityForUnit(Math.abs(quantityChange), existing.unit, existing.productName);
 
       const adjusted = await adjustProductStock({
+        companyId,
         productId: id,
         delta: quantityChange,
         movementType: 'manual_adjustment',
@@ -653,6 +702,7 @@ const adjustProductStockEndpoint = async (req, res, next) => {
       });
 
       await recordActivity({
+        companyId,
         userId: req.user._id,
         action: 'STOCK_ADJUSTED',
         module: 'products',
@@ -687,9 +737,10 @@ const archiveProduct = async (req, res, next) => {
     }
 
     const { forceArchiveWithStock } = req.body || {};
+    const companyId = await resolveScopedCompanyId(req);
 
     const archived = await runInTransaction(async (session) => {
-      const product = await Product.findById(id).session(session);
+      const product = await Product.findOne({ _id: id, companyId }).session(session);
       if (!product) {
         const err = new Error('Product not found');
         err.statusCode = 404;
@@ -717,6 +768,7 @@ const archiveProduct = async (req, res, next) => {
       await product.save({ session });
 
       await recordActivity({
+        companyId,
         userId: req.user._id,
         action: 'PRODUCT_ARCHIVED',
         module: 'products',
@@ -746,10 +798,12 @@ const deleteProduct = async (req, res, next) => {
       return sendError(res, 'Invalid product ID format', 400);
     }
 
+    const companyId = await resolveScopedCompanyId(req);
+
     const [saleRef, purchaseRef, ledgerRef] = await Promise.all([
-      Sale.exists({ 'items.product': id }),
-      Purchase.exists({ 'items.product': id }),
-      InventoryLog.exists({ product: id }),
+      Sale.exists({ companyId, 'items.product': id }),
+      Purchase.exists({ companyId, 'items.product': id }),
+      InventoryLog.exists({ companyId, product: id }),
     ]);
 
     if (saleRef || purchaseRef || ledgerRef) {
@@ -760,7 +814,7 @@ const deleteProduct = async (req, res, next) => {
       );
     }
 
-    const product = await Product.findByIdAndDelete(id);
+    const product = await Product.findOneAndDelete({ _id: id, companyId });
     if (!product) {
       return sendError(res, 'Product not found', 404);
     }
@@ -783,8 +837,10 @@ const restoreProduct = async (req, res, next) => {
       return sendError(res, 'Invalid product ID format', 400);
     }
 
+    const companyId = await resolveScopedCompanyId(req);
+
     const restored = await runInTransaction(async (session) => {
-      const product = await Product.findById(id).session(session);
+      const product = await Product.findOne({ _id: id, companyId }).session(session);
       if (!product) {
         const err = new Error('Product not found');
         err.statusCode = 404;
@@ -798,6 +854,7 @@ const restoreProduct = async (req, res, next) => {
       }
 
       const skuConflict = await Product.findOne({
+        companyId,
         sku: product.sku,
         _id: { $ne: product._id },
       })
@@ -811,6 +868,7 @@ const restoreProduct = async (req, res, next) => {
 
       if (product.barcode) {
         const barcodeConflict = await Product.findOne({
+          companyId,
           barcode: product.barcode,
           _id: { $ne: product._id },
         })
@@ -838,6 +896,7 @@ const restoreProduct = async (req, res, next) => {
       });
 
       await recordActivity({
+        companyId,
         userId: req.user._id,
         action: 'PRODUCT_RESTORED',
         module: 'products',
@@ -863,13 +922,17 @@ const restoreProduct = async (req, res, next) => {
 const bulkProductAction = async (req, res, next) => {
   try {
     const { action, productIds, categoryId, forceArchiveWithStock = false } = req.body;
+    const companyId = await resolveScopedCompanyId(req);
 
     if (action === 'assign_category') {
       if (!categoryId) {
         return sendError(res, 'categoryId is required for assign_category action', 400);
       }
-      const cat = await Category.findById(categoryId).lean();
+      const cat = await Category.findOne({ _id: categoryId, companyId }).lean();
       if (!cat) {
+        if (await Category.exists({ _id: categoryId })) {
+          return sendError(res, 'Target category belongs to another company', 403);
+        }
         return sendError(res, 'Target category does not exist', 404);
       }
     }
@@ -880,7 +943,7 @@ const bulkProductAction = async (req, res, next) => {
     for (const productId of productIds) {
       try {
         await runInTransaction(async (session) => {
-          const product = await Product.findById(productId).session(session);
+          const product = await Product.findOne({ _id: productId, companyId }).session(session);
           if (!product) {
             throw new Error('Product not found');
           }
@@ -898,6 +961,7 @@ const bulkProductAction = async (req, res, next) => {
             product.archivedBy = req.user._id;
             await product.save({ session });
             await recordActivity({
+              companyId,
               userId: req.user._id,
               action: 'PRODUCT_ARCHIVED',
               module: 'products',
@@ -920,6 +984,7 @@ const bulkProductAction = async (req, res, next) => {
               session,
             });
             await recordActivity({
+              companyId,
               userId: req.user._id,
               action: 'PRODUCT_RESTORED',
               module: 'products',
@@ -931,6 +996,7 @@ const bulkProductAction = async (req, res, next) => {
             product.category = categoryId;
             await product.save({ session });
             await recordActivity({
+              companyId,
               userId: req.user._id,
               action: 'PRODUCT_UPDATED',
               module: 'products',
@@ -968,10 +1034,11 @@ const bulkProductAction = async (req, res, next) => {
  */
 const exportProductsCsv = async (req, res, next) => {
   try {
-    const isAdmin = req.user?.role === 'admin';
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
     const { ids, sortBy, sortOrder } = req.query;
 
-    let query = buildProductQuery(req.query, isAdmin);
+    let query = { ...buildProductQuery(req.query, isAdmin), companyId };
     if (ids && String(ids).trim() !== '') {
       const validIds = String(ids)
         .split(',')
@@ -980,8 +1047,8 @@ const exportProductsCsv = async (req, res, next) => {
         .slice(0, 500);
       if (validIds.length > 0) {
         query = isAdmin
-          ? { _id: { $in: validIds } }
-          : { _id: { $in: validIds }, isActive: true, status: { $ne: 'archived' } };
+          ? { _id: { $in: validIds }, companyId }
+          : { _id: { $in: validIds }, companyId, isActive: true, status: { $ne: 'archived' } };
       }
     }
 

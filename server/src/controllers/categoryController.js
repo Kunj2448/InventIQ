@@ -5,6 +5,16 @@ const { escapeRegex, parsePagination } = require('../middleware/securityMiddlewa
 const { buildSort } = require('../utils/queryHelpers');
 const { roundMoney } = require('../utils/money');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { getRequestTenantContext } = require('../utils/tenantAuthorization');
+const { toObjectId } = require('../utils/tenantRepository');
+
+async function resolveScopedCompanyId(req) {
+  return (
+    req.companyId ||
+    req.tenantContext?.companyId ||
+    (await resolveLegacyCompanyId({ allowAutoTestCompany: true }))
+  );
+}
 
 // Seed default categories if collection is empty
 const seedDefaultCategories = async () => {
@@ -34,9 +44,11 @@ const createCategory = async (req, res, next) => {
     }
 
     const trimmedName = categoryName.trim();
+    const companyId = await resolveScopedCompanyId(req);
 
-    // Check Case-Insensitive Duplicate Name
+    // Check Case-Insensitive Duplicate Name within company
     const existing = await Category.findOne({
+      companyId,
       categoryName: { $regex: new RegExp(`^${escapeRegex(trimmedName)}$`, 'i') },
     });
 
@@ -44,7 +56,6 @@ const createCategory = async (req, res, next) => {
       return sendError(res, `Category with name '${trimmedName}' already exists`, 400);
     }
 
-    const companyId = req.companyId || (await resolveLegacyCompanyId({ allowAutoTestCompany: true }));
     const category = await Category.create({
       companyId,
       categoryName: trimmedName,
@@ -67,9 +78,11 @@ const getCategories = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 10);
     const { search, status, sortBy, sortOrder } = req.query;
-    const isAdmin = req.user?.role === 'admin';
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
 
-    const matchStage = {};
+    const matchStage = { companyId: companyOid };
     if (search && String(search).trim() !== '') {
       const searchRegex = new RegExp(escapeRegex(search), 'i');
       matchStage.$or = [{ categoryName: searchRegex }, { description: searchRegex }];
@@ -92,6 +105,7 @@ const getCategories = async (req, res, next) => {
             localField: '_id',
             foreignField: 'category',
             pipeline: [
+              { $match: { companyId: companyOid } },
               {
                 $group: {
                   _id: null,
@@ -174,6 +188,7 @@ const getCategories = async (req, res, next) => {
         },
       ]),
       Category.aggregate([
+        { $match: { companyId: companyOid } },
         {
           $group: {
             _id: null,
@@ -184,6 +199,7 @@ const getCategories = async (req, res, next) => {
         },
       ]),
       Product.aggregate([
+        { $match: { companyId: companyOid } },
         {
           $group: {
             _id: null,
@@ -274,7 +290,8 @@ const getCategoryOptions = async (req, res, next) => {
   try {
     const { limit } = parsePagination(req.query, 50);
     const { search } = req.query;
-    const query = { isActive: true };
+    const companyId = await resolveScopedCompanyId(req);
+    const query = { companyId, isActive: true };
     if (search && String(search).trim() !== '') {
       query.categoryName = new RegExp(escapeRegex(search), 'i');
     }
@@ -303,24 +320,26 @@ const getCategoryById = async (req, res, next) => {
       return sendError(res, 'Invalid category ID format', 400);
     }
 
-    const isAdmin = req.user?.role === 'admin';
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
     const { page, limit, skip } = parsePagination(req.query, 8);
 
-    const category = await Category.findById(id).lean();
+    const category = await Category.findOne({ _id: id, companyId }).lean();
     if (!category) {
       return sendError(res, 'Category not found', 404);
     }
 
     const [products, totalProducts, healthAgg] = await Promise.all([
-      Product.find({ category: id })
+      Product.find({ companyId, category: id })
         .select(isAdmin ? 'productName sku stockQuantity minimumStock unit sellingPrice purchasePrice isActive status' : 'productName sku stockQuantity minimumStock unit sellingPrice isActive status')
         .sort({ productName: 1, _id: 1 })
         .skip(skip)
         .limit(limit)
         .lean(),
-      Product.countDocuments({ category: id }),
+      Product.countDocuments({ companyId, category: id }),
       Product.aggregate([
-        { $match: { category: category._id } },
+        { $match: { companyId: companyOid, category: category._id } },
         {
           $group: {
             _id: null,
@@ -430,7 +449,8 @@ const updateCategory = async (req, res, next) => {
       return sendError(res, 'Invalid category ID format', 400);
     }
 
-    const category = await Category.findById(id);
+    const companyId = await resolveScopedCompanyId(req);
+    const category = await Category.findOne({ _id: id, companyId });
     if (!category) {
       return sendError(res, 'Category not found', 404);
     }
@@ -440,6 +460,7 @@ const updateCategory = async (req, res, next) => {
     if (categoryName && categoryName.trim() !== category.categoryName) {
       const trimmedName = categoryName.trim();
       const existing = await Category.findOne({
+        companyId,
         categoryName: { $regex: new RegExp(`^${escapeRegex(trimmedName)}$`, 'i') },
         _id: { $ne: id },
       });
@@ -453,7 +474,7 @@ const updateCategory = async (req, res, next) => {
     if (isActive !== undefined) category.isActive = Boolean(isActive);
 
     await category.save();
-    const productCount = await Product.countDocuments({ category: id });
+    const productCount = await Product.countDocuments({ companyId, category: id });
 
     return sendSuccess(res, 'Category updated successfully', {
       category: { ...category.toObject(), productCount },
@@ -475,8 +496,10 @@ const deleteCategory = async (req, res, next) => {
       return sendError(res, 'Invalid category ID format', 400);
     }
 
+    const companyId = await resolveScopedCompanyId(req);
+
     // Business Rule: Check if products are currently assigned to this category
-    const productCount = await Product.countDocuments({ category: id });
+    const productCount = await Product.countDocuments({ companyId, category: id });
     if (productCount > 0) {
       return sendError(
         res,
@@ -485,7 +508,7 @@ const deleteCategory = async (req, res, next) => {
       );
     }
 
-    const category = await Category.findByIdAndDelete(id);
+    const category = await Category.findOneAndDelete({ _id: id, companyId });
     if (!category) {
       return sendError(res, 'Category not found', 404);
     }

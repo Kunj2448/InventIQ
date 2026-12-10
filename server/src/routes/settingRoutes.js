@@ -7,7 +7,7 @@ const {
   updateSecuritySettings,
   changeAdminPassword,
 } = require('../controllers/settingController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { requireOperationalAccess } = require('../middleware/authMiddleware');
 const { validateBody } = require('../middleware/validateMiddleware');
 const { changePasswordSchema } = require('../validators/authValidators');
 const {
@@ -19,8 +19,7 @@ const {
 
 const router = express.Router();
 
-router.use(protect);
-router.use(authorize('admin'));
+router.use(requireOperationalAccess('settings:manage'));
 
 router.get('/', getSettings);
 router.put('/business-profile', validateBody(businessProfileSchema), updateBusinessProfile);

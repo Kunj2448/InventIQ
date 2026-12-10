@@ -7,17 +7,16 @@ const {
   deleteNotification,
   clearAllNotifications,
 } = require('../controllers/notificationController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { requireOperationalAccess } = require('../middleware/authMiddleware');
+const { validateObjectIdParam } = require('../middleware/validateMiddleware');
 
 const router = express.Router();
 
-router.use(protect);
-
-router.get('/', getNotifications);
-router.get('/low-stock', getLowStockAlerts);
-router.put('/read-all', markAllAsRead);
-router.delete('/clear-all', authorize('admin'), clearAllNotifications);
-router.put('/:id/read', markAsRead);
-router.delete('/:id', authorize('admin'), deleteNotification);
+router.get('/', requireOperationalAccess(null), getNotifications);
+router.get('/low-stock', requireOperationalAccess(null), getLowStockAlerts);
+router.put('/read-all', requireOperationalAccess(null), markAllAsRead);
+router.delete('/clear-all', requireOperationalAccess('settings:manage'), clearAllNotifications);
+router.put('/:id/read', requireOperationalAccess(null), validateObjectIdParam('id'), markAsRead);
+router.delete('/:id', requireOperationalAccess('settings:manage'), validateObjectIdParam('id'), deleteNotification);
 
 module.exports = router;

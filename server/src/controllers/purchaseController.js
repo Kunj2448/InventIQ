@@ -5,12 +5,22 @@ const { executeIdempotent, completeIdempotencyRecord } = require('../utils/idemp
 const { buildSort, getStartOfDayInTimeZone } = require('../utils/queryHelpers');
 const { roundMoney } = require('../utils/money');
 const Setting = require('../models/Setting');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { toObjectId } = require('../utils/tenantRepository');
 const {
   createPurchaseTransaction,
   updatePurchaseTransaction,
   cancelPurchaseTransaction,
   recordPurchasePaymentTransaction,
 } = require('../services/purchaseService');
+
+async function resolveScopedCompanyId(req) {
+  return (
+    req.companyId ||
+    req.tenantContext?.companyId ||
+    (await resolveLegacyCompanyId({ allowAutoTestCompany: true }))
+  );
+}
 
 function escapeCsvCell(value) {
   const str = value === null || value === undefined ? '' : String(value);
@@ -74,9 +84,11 @@ const createPurchase = async (req, res, next) => {
   try {
     const idempotencyKey = req.headers['idempotency-key'] || req.body.idempotencyKey;
     const payload = { ...req.body, idempotencyKey };
+    const companyId = await resolveScopedCompanyId(req);
 
     const result = await executeIdempotent({
       userId: req.user._id,
+      companyId,
       scope: 'purchase_create',
       idempotencyKey,
       payload,
@@ -85,6 +97,11 @@ const createPurchase = async (req, res, next) => {
           payload,
           actor: req.user,
           ipAddress: req.ip || '',
+          companyId,
+          actorContext: {
+            membershipId: req.tenantContext?.membershipId || null,
+            requiredPermissions: ['purchases:write'],
+          },
         });
         return { purchase };
       },
@@ -116,7 +133,9 @@ const getPurchases = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 10);
     const { sortBy, sortOrder } = req.query;
-    const query = buildPurchaseQuery(req.query);
+    const companyId = await resolveScopedCompanyId(req);
+    const companyOid = toObjectId(companyId);
+    const query = { ...buildPurchaseQuery(req.query), companyId: companyOid };
 
     const sort = buildSort(
       sortBy,
@@ -125,7 +144,7 @@ const getPurchases = async (req, res, next) => {
       { purchaseDate: -1, _id: -1 }
     );
 
-    const settings = await Setting.findOne().select('timeZone').lean();
+    const settings = await Setting.findOne({ companyId }).select('timeZone').lean();
     const todayStart = getStartOfDayInTimeZone(new Date(), settings?.timeZone || 'Asia/Kolkata');
     const summaryMatch = { ...query, status: { $ne: 'cancelled' } };
 
@@ -196,7 +215,7 @@ const getPurchases = async (req, res, next) => {
         },
       ]),
       Purchase.aggregate([
-        { $match: { status: { $ne: 'cancelled' }, purchaseDate: { $gte: todayStart } } },
+        { $match: { companyId: companyOid, status: { $ne: 'cancelled' }, purchaseDate: { $gte: todayStart } } },
         {
           $group: {
             _id: null,
@@ -256,7 +275,8 @@ const getPurchaseById = async (req, res, next) => {
       return sendError(res, 'Invalid purchase ID format', 400);
     }
 
-    const purchase = await Purchase.findById(id)
+    const companyId = await resolveScopedCompanyId(req);
+    const purchase = await Purchase.findOne({ _id: id, companyId })
       .populate('supplier', 'supplierName contactPerson phone email address gstNumber')
       .populate('purchasedBy', 'fullName email role')
       .populate('items.product', 'productName sku unit stockQuantity image status')
@@ -284,11 +304,17 @@ const updatePurchase = async (req, res, next) => {
       return sendError(res, 'Invalid purchase ID format', 400);
     }
 
+    const companyId = await resolveScopedCompanyId(req);
     const updatedPurchase = await updatePurchaseTransaction({
       purchaseId: id,
       payload: req.body,
       actor: req.user,
       ipAddress: req.ip || '',
+      companyId,
+      actorContext: {
+        membershipId: req.tenantContext?.membershipId || null,
+        requiredPermissions: ['purchases:write'],
+      },
     });
 
     return sendSuccess(res, 'Purchase order updated and stock synchronized successfully', {
@@ -312,11 +338,17 @@ const deletePurchase = async (req, res, next) => {
     }
 
     const reason = req.body?.reason || 'Purchase cancelled by administrator';
+    const companyId = await resolveScopedCompanyId(req);
     const cancelledPurchase = await cancelPurchaseTransaction({
       purchaseId: id,
       reason,
       actor: req.user,
       ipAddress: req.ip || '',
+      companyId,
+      actorContext: {
+        membershipId: req.tenantContext?.membershipId || null,
+        requiredPermissions: ['purchases:write'],
+      },
     });
 
     return sendSuccess(res, 'Purchase order cancelled and stock reversed successfully', {
@@ -337,8 +369,10 @@ const recordPurchasePayment = async (req, res, next) => {
   try {
     const { id } = req.params;
     const idempotencyKey = req.headers['idempotency-key'] || req.body.idempotencyKey;
+    const companyId = await resolveScopedCompanyId(req);
     const result = await executeIdempotent({
       userId: req.user._id,
+      companyId,
       scope: `purchase_payment:${id}`,
       idempotencyKey,
       payload: { id, ...req.body },
@@ -348,6 +382,11 @@ const recordPurchasePayment = async (req, res, next) => {
           payload: req.body,
           actor: req.user,
           ipAddress: req.ip || '',
+          companyId,
+          actorContext: {
+            membershipId: req.tenantContext?.membershipId || null,
+            requiredPermissions: ['purchases:write'],
+          },
         });
         return { purchase: updatedPurchase };
       },
@@ -376,7 +415,8 @@ const recordPurchasePayment = async (req, res, next) => {
  */
 const exportPurchasesCsv = async (req, res, next) => {
   try {
-    const query = buildPurchaseQuery(req.query);
+    const companyId = await resolveScopedCompanyId(req);
+    const query = { ...buildPurchaseQuery(req.query), companyId };
     const sort = buildSort(
       req.query.sortBy,
       req.query.sortOrder,

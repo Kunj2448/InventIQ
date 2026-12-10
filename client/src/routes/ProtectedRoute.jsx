@@ -79,22 +79,28 @@ export function ProtectedRoute({ allowedRoles, allowedAccessStates, requiredPerm
     );
   }
 
-  if (requiredPermission && !hasPermission(requiredPermission)) {
-    const fallbackRoute = defaultRoute || '/dashboard';
-    return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">
-        <div className="h-12 w-12 rounded-[8px] bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] text-destructive flex items-center justify-center mb-4">
-          <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+  if (requiredPermission) {
+    const requiredList = Array.isArray(requiredPermission)
+      ? requiredPermission
+      : [requiredPermission];
+    const hasRequired = requiredList.some((p) => hasPermission(p));
+    if (!hasRequired) {
+      const fallbackRoute = defaultRoute || '/dashboard';
+      return (
+        <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">
+          <div className="h-12 w-12 rounded-[8px] bg-[var(--iq-destructive-bg)] border border-[var(--iq-destructive-border)] text-destructive flex items-center justify-center mb-4">
+            <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h2 className="text-lg font-semibold text-foreground mb-1.5">Access Restricted</h2>
+          <p className="text-xs sm:text-sm text-muted-foreground max-w-md mb-5 leading-relaxed">
+            Missing required permission (<span className="font-mono">{requiredList.join(' or ')}</span>).
+          </p>
+          <Button type="button" onClick={() => navigate(fallbackRoute, { replace: true })}>
+            Return to Workspace
+          </Button>
         </div>
-        <h2 className="text-lg font-semibold text-foreground mb-1.5">Permission Required</h2>
-        <p className="text-xs sm:text-sm text-muted-foreground max-w-md mb-5 leading-relaxed">
-          Missing required permission (<span className="font-mono">{requiredPermission}</span>).
-        </p>
-        <Button type="button" onClick={() => navigate(fallbackRoute, { replace: true })}>
-          Return to Workspace
-        </Button>
-      </div>
-    );
+      );
+    }
   }
 
   return <Outlet />;

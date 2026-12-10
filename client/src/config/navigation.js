@@ -28,6 +28,7 @@ export const NAVIGATION_GROUPS = [
         path: '/dashboard',
         icon: LayoutDashboard,
         roles: ['admin', 'staff'],
+        requiredPermission: ['sales:read_own', 'sales:read_all', 'products:read', 'reports:read'],
         groupLabel: 'Overview',
         keywords: ['home', 'analytics', 'kpi', 'summary'],
       },
@@ -43,6 +44,7 @@ export const NAVIGATION_GROUPS = [
         path: '/products',
         icon: Package,
         roles: ['admin', 'staff'],
+        requiredPermission: 'products:read',
         groupLabel: 'Inventory',
         keywords: ['catalog', 'sku', 'stock', 'items'],
       },
@@ -52,6 +54,7 @@ export const NAVIGATION_GROUPS = [
         path: '/categories',
         icon: Layers,
         roles: ['admin'],
+        requiredPermission: ['categories:read', 'categories:write'],
         groupLabel: 'Inventory',
         keywords: ['groups', 'classification'],
       },
@@ -61,6 +64,7 @@ export const NAVIGATION_GROUPS = [
         path: '/suppliers',
         icon: Truck,
         roles: ['admin'],
+        requiredPermission: ['suppliers:read', 'suppliers:write'],
         groupLabel: 'Inventory',
         keywords: ['vendors', 'distributors'],
       },
@@ -76,6 +80,7 @@ export const NAVIGATION_GROUPS = [
         path: '/pos',
         icon: ShoppingCart,
         roles: ['admin', 'staff'],
+        requiredPermission: 'pos:operate',
         groupLabel: 'Commerce',
         keywords: ['pos', 'billing', 'checkout', 'cart', 'barcode'],
       },
@@ -85,6 +90,7 @@ export const NAVIGATION_GROUPS = [
         path: '/sales',
         icon: Receipt,
         roles: ['admin', 'staff'],
+        requiredPermission: ['sales:read_own', 'sales:read_all'],
         groupLabel: 'Commerce',
         keywords: ['invoice', 'transactions', 'orders', 'history'],
       },
@@ -94,6 +100,7 @@ export const NAVIGATION_GROUPS = [
         path: '/purchases',
         icon: PackagePlus,
         roles: ['admin'],
+        requiredPermission: ['purchases:read', 'purchases:write'],
         groupLabel: 'Commerce',
         keywords: ['procurement', 'orders', 'stock-in'],
       },
@@ -109,6 +116,7 @@ export const NAVIGATION_GROUPS = [
         path: '/reports',
         icon: BarChart3,
         roles: ['admin'],
+        requiredPermission: 'reports:read',
         groupLabel: 'Analytics',
         keywords: ['profit', 'cogs', 'csv', 'export'],
       },
@@ -124,17 +132,19 @@ export const NAVIGATION_GROUPS = [
         path: '/notifications',
         icon: Bell,
         roles: ['admin', 'staff'],
+        requiredPermission: ['products:read', 'sales:read_own', 'sales:read_all'],
         groupLabel: 'Administration',
         keywords: ['alerts', 'low stock'],
       },
       {
-        id: 'staff',
-        label: 'Staff',
-        path: '/staff',
+        id: 'company-employees',
+        label: 'Employees',
+        path: '/company/employees',
         icon: Users,
         roles: ['admin'],
+        requiredPermission: 'staff:manage',
         groupLabel: 'Administration',
-        keywords: ['employees', 'users', 'roles'],
+        keywords: ['employees', 'team', 'staff', 'permissions'],
       },
       {
         id: 'activity-logs',
@@ -142,6 +152,7 @@ export const NAVIGATION_GROUPS = [
         path: '/activity-logs',
         icon: History,
         roles: ['admin'],
+        requiredPermission: 'activity_logs:read',
         groupLabel: 'Administration',
         keywords: ['audit', 'trail'],
       },
@@ -151,6 +162,7 @@ export const NAVIGATION_GROUPS = [
         path: '/settings',
         icon: Settings,
         roles: ['admin'],
+        requiredPermission: 'settings:manage',
         groupLabel: 'Administration',
         keywords: ['preferences', 'security', 'business profile'],
       },
@@ -158,16 +170,46 @@ export const NAVIGATION_GROUPS = [
   },
 ];
 
-export function getAuthorizedNavGroups(role = 'staff') {
-  const normalizedRole = role === 'admin' ? 'admin' : 'staff';
+export function getAuthorizedNavGroups(roleOrContext = 'staff', explicitPermissions = null) {
+  let normalizedRole = 'staff';
+  let permissions = explicitPermissions;
+
+  if (roleOrContext && typeof roleOrContext === 'object') {
+    normalizedRole =
+      roleOrContext.isAdmin ||
+      roleOrContext.companyRole === 'company_admin' ||
+      roleOrContext.role === 'admin'
+        ? 'admin'
+        : 'staff';
+    permissions = Array.isArray(roleOrContext.permissions) ? roleOrContext.permissions : explicitPermissions;
+  } else {
+    normalizedRole = roleOrContext === 'admin' || roleOrContext === 'company_admin' ? 'admin' : 'staff';
+  }
+
   return NAVIGATION_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => item.roles.includes(normalizedRole)),
+    items: group.items.filter((item) => {
+      if (Array.isArray(permissions)) {
+        if (normalizedRole === 'admin') {
+          if (!item.requiredPermission || permissions.length === 0) return true;
+          const reqList = Array.isArray(item.requiredPermission)
+            ? item.requiredPermission
+            : [item.requiredPermission];
+          return reqList.some((p) => permissions.includes(p));
+        }
+        if (!item.requiredPermission) return false;
+        const reqList = Array.isArray(item.requiredPermission)
+          ? item.requiredPermission
+          : [item.requiredPermission];
+        return reqList.some((p) => permissions.includes(p));
+      }
+      return item.roles.includes(normalizedRole);
+    }),
   })).filter((group) => group.items.length > 0);
 }
 
-export function getAuthorizedNavItems(role = 'staff') {
-  return getAuthorizedNavGroups(role).flatMap((g) => g.items);
+export function getAuthorizedNavItems(roleOrContext = 'staff', explicitPermissions = null) {
+  return getAuthorizedNavGroups(roleOrContext, explicitPermissions).flatMap((g) => g.items);
 }
 
 export function getRouteBreadcrumbMeta(pathname = '/dashboard') {

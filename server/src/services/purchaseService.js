@@ -2,10 +2,13 @@ const crypto = require('crypto');
 const Purchase = require('../models/Purchase');
 const Product = require('../models/Product');
 const Supplier = require('../models/Supplier');
+const Counter = require('../models/Counter');
+const Setting = require('../models/Setting');
 const AppError = require('../utils/appError');
 const { runInTransaction } = require('../utils/transaction');
 const { roundMoney, multiplyMoney, sumMoney } = require('../utils/money');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { assertActiveTenantAuthorization } = require('../utils/tenantAuthorization');
 const {
   validateQuantityForUnit,
   adjustProductStock,
@@ -13,9 +16,16 @@ const {
   recordActivity,
 } = require('./inventoryService');
 
-function generatePurchaseInvoiceNumber() {
-  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
-  return `PO-${Date.now()}-${rand}`;
+async function generateScopedPurchaseInvoiceNumber(companyId, session) {
+  const setting = await Setting.findOne({ companyId }).select('purchasePrefix').session(session).lean();
+  const prefix = (setting?.purchasePrefix || 'PO').trim() || 'PO';
+  const seq = await Counter.nextSequence(companyId, 'purchase_order', session);
+  const candidate = `${prefix}-${String(seq).padStart(5, '0')}`;
+  const exists = await Purchase.exists({ companyId, invoiceNumber: candidate }).session(session);
+  if (exists) {
+    return `${candidate}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  }
+  return candidate;
 }
 
 /**
@@ -49,15 +59,43 @@ function aggregatePurchaseItems(rawItems) {
 /**
  * Create a Purchase Order inside an ACID MongoDB transaction.
  */
-async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
+async function createPurchaseTransaction({
+  payload,
+  actor,
+  ipAddress = '',
+  companyId: explicitCompanyId = null,
+  actorContext = null,
+}) {
   const aggregatedItems = aggregatePurchaseItems(payload.items);
   const operationId = payload.idempotencyKey
     ? `purchase_create:${payload.idempotencyKey}`
     : `purchase_create:${crypto.randomUUID()}`;
 
+  let resolvedCompanyId = explicitCompanyId || payload.companyId || null;
+
   const createdPurchaseId = await runInTransaction(async (session) => {
-    const supplier = await Supplier.findById(payload.supplier).session(session).lean();
+    const companyId =
+      resolvedCompanyId || (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }));
+    resolvedCompanyId = companyId;
+
+    if (actorContext?.membershipId) {
+      await assertActiveTenantAuthorization({
+        companyId,
+        userId: actor._id,
+        membershipId: actorContext.membershipId,
+        requiredPermissions: actorContext.requiredPermissions || [],
+        session,
+      });
+    }
+
+    const supplier = await Supplier.findOne({ _id: payload.supplier, companyId })
+      .session(session)
+      .lean();
     if (!supplier) {
+      const existsElsewhere = await Supplier.exists({ _id: payload.supplier }).session(session);
+      if (existsElsewhere) {
+        throw new AppError('Referenced supplier belongs to another company.', 403);
+      }
       throw new AppError('Referenced supplier does not exist', 404);
     }
     if (!supplier.isActive) {
@@ -65,13 +103,17 @@ async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
     }
 
     const productIds = aggregatedItems.map((i) => i.product);
-    const products = await Product.find({ _id: { $in: productIds } }).session(session);
+    const products = await Product.find({ _id: { $in: productIds }, companyId }).session(session);
     const productMap = new Map(products.map((p) => [p._id.toString(), p]));
 
     const finalItems = [];
     for (const item of aggregatedItems) {
       const prod = productMap.get(item.product);
       if (!prod) {
+        const existsElsewhere = await Product.exists({ _id: item.product }).session(session);
+        if (existsElsewhere) {
+          throw new AppError(`Product (${item.product}) belongs to another company.`, 403);
+        }
         throw new AppError(`Product not found (${item.product}).`, 404);
       }
       if (prod.status === 'archived' || !prod.isActive) {
@@ -137,9 +179,8 @@ async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
           ]
         : [];
 
-    const companyId =
-      payload.companyId || (await resolveLegacyCompanyId({ session, allowAutoTestCompany: true }));
-    const invoiceNumber = generatePurchaseInvoiceNumber();
+    const invoiceNumber =
+      payload.invoiceNumber || (await generateScopedPurchaseInvoiceNumber(companyId, session));
 
     const [purchase] = await Purchase.create(
       [
@@ -167,6 +208,7 @@ async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
 
     for (const item of finalItems) {
       const { product: updatedProd } = await adjustProductStock({
+        companyId,
         productId: item.product,
         delta: item.quantity,
         movementType: 'purchase_in',
@@ -182,6 +224,7 @@ async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
     }
 
     await recordActivity({
+      companyId,
       userId: actor._id,
       action: 'purchase_created',
       module: 'purchases',
@@ -193,7 +236,7 @@ async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
     return purchase._id;
   });
 
-  return Purchase.findById(createdPurchaseId)
+  return Purchase.findOne({ _id: createdPurchaseId, companyId: resolvedCompanyId })
     .populate('supplier', 'supplierName contactPerson phone email')
     .populate('purchasedBy', 'fullName email role')
     .populate('items.product', 'productName sku unit stockQuantity');
@@ -203,21 +246,51 @@ async function createPurchaseTransaction({ payload, actor, ipAddress = '' }) {
  * Update a completed Purchase inside an ACID transaction.
  * Computes net stock delta per product; never deducts old stock before validating new items.
  */
-async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress = '' }) {
+async function updatePurchaseTransaction({
+  purchaseId,
+  payload,
+  actor,
+  ipAddress = '',
+  companyId: explicitCompanyId = null,
+  actorContext = null,
+}) {
   const operationId = `purchase_update:${purchaseId}:${crypto.randomUUID()}`;
+  let resolvedCompanyId = explicitCompanyId || null;
 
   await runInTransaction(async (session) => {
-    const existingPurchase = await Purchase.findById(purchaseId).session(session);
+    const purchaseFilter = explicitCompanyId
+      ? { _id: purchaseId, companyId: explicitCompanyId }
+      : { _id: purchaseId };
+    const existingPurchase = await Purchase.findOne(purchaseFilter).session(session);
     if (!existingPurchase) {
       throw new AppError('Purchase order not found', 404);
     }
+    const companyId = explicitCompanyId || existingPurchase.companyId;
+    resolvedCompanyId = companyId;
+
+    if (actorContext?.membershipId) {
+      await assertActiveTenantAuthorization({
+        companyId,
+        userId: actor._id,
+        membershipId: actorContext.membershipId,
+        requiredPermissions: actorContext.requiredPermissions || [],
+        session,
+      });
+    }
+
     if (existingPurchase.status === 'cancelled') {
       throw new AppError('Cancelled purchases cannot be edited.', 400);
     }
 
     if (payload.supplier) {
-      const supplier = await Supplier.findById(payload.supplier).session(session).lean();
+      const supplier = await Supplier.findOne({ _id: payload.supplier, companyId })
+        .session(session)
+        .lean();
       if (!supplier) {
+        const existsElsewhere = await Supplier.exists({ _id: payload.supplier }).session(session);
+        if (existsElsewhere) {
+          throw new AppError('Referenced supplier belongs to another company.', 403);
+        }
         throw new AppError('Referenced supplier does not exist', 404);
       }
       existingPurchase.supplier = payload.supplier;
@@ -235,7 +308,7 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
           ...existingPurchase.items.map((i) => i.product.toString()),
         ])
       );
-      const products = await Product.find({ _id: { $in: allProductIds } }).session(session);
+      const products = await Product.find({ _id: { $in: allProductIds }, companyId }).session(session);
       const productMap = new Map(products.map((p) => [p._id.toString(), p]));
 
       const finalItems = [];
@@ -244,6 +317,10 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
       for (const item of aggregatedNew) {
         const prod = productMap.get(item.product);
         if (!prod) {
+          const existsElsewhere = await Product.exists({ _id: item.product }).session(session);
+          if (existsElsewhere) {
+            throw new AppError(`Product (${item.product}) belongs to another company.`, 403);
+          }
           throw new AppError(`Product not found (${item.product}).`, 404);
         }
         validateQuantityForUnit(item.quantity, prod.unit, prod.productName);
@@ -267,6 +344,7 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
 
         if (stockDelta !== 0) {
           const { product: updatedProd } = await adjustProductStock({
+            companyId,
             productId: prodId,
             delta: stockDelta,
             movementType: 'purchase_adjustment',
@@ -316,6 +394,7 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
     await existingPurchase.save({ session });
 
     await recordActivity({
+      companyId,
       userId: actor._id,
       action: 'purchase_updated',
       module: 'purchases',
@@ -325,7 +404,7 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
     });
   });
 
-  return Purchase.findById(purchaseId)
+  return Purchase.findOne({ _id: purchaseId, companyId: resolvedCompanyId })
     .populate('supplier', 'supplierName contactPerson phone email')
     .populate('purchasedBy', 'fullName email role')
     .populate('items.product', 'productName sku unit stockQuantity');
@@ -334,20 +413,45 @@ async function updatePurchaseTransaction({ purchaseId, payload, actor, ipAddress
 /**
  * Cancel a Purchase Order (preserves record; rejects if purchased stock was already sold).
  */
-async function cancelPurchaseTransaction({ purchaseId, reason = '', actor, ipAddress = '' }) {
+async function cancelPurchaseTransaction({
+  purchaseId,
+  reason = '',
+  actor,
+  ipAddress = '',
+  companyId: explicitCompanyId = null,
+  actorContext = null,
+}) {
   const operationId = `purchase_cancel:${purchaseId}:${crypto.randomUUID()}`;
+  let resolvedCompanyId = explicitCompanyId || null;
 
   await runInTransaction(async (session) => {
-    const purchase = await Purchase.findById(purchaseId).session(session);
+    const purchaseFilter = explicitCompanyId
+      ? { _id: purchaseId, companyId: explicitCompanyId }
+      : { _id: purchaseId };
+    const purchase = await Purchase.findOne(purchaseFilter).session(session);
     if (!purchase) {
       throw new AppError('Purchase order not found', 404);
     }
+    const companyId = explicitCompanyId || purchase.companyId;
+    resolvedCompanyId = companyId;
+
+    if (actorContext?.membershipId) {
+      await assertActiveTenantAuthorization({
+        companyId,
+        userId: actor._id,
+        membershipId: actorContext.membershipId,
+        requiredPermissions: actorContext.requiredPermissions || [],
+        session,
+      });
+    }
+
     if (purchase.status === 'cancelled') {
       throw new AppError('Purchase order is already cancelled.', 400);
     }
 
     for (const item of purchase.items) {
       const { product: updatedProd } = await adjustProductStock({
+        companyId,
         productId: item.product,
         delta: -item.quantity,
         movementType: 'purchase_cancellation',
@@ -369,6 +473,7 @@ async function cancelPurchaseTransaction({ purchaseId, reason = '', actor, ipAdd
     await purchase.save({ session });
 
     await recordActivity({
+      companyId,
       userId: actor._id,
       action: 'purchase_cancelled',
       module: 'purchases',
@@ -378,7 +483,7 @@ async function cancelPurchaseTransaction({ purchaseId, reason = '', actor, ipAdd
     });
   });
 
-  return Purchase.findById(purchaseId)
+  return Purchase.findOne({ _id: purchaseId, companyId: resolvedCompanyId })
     .populate('supplier', 'supplierName contactPerson phone email')
     .populate('purchasedBy', 'fullName email role')
     .populate('items.product', 'productName sku unit stockQuantity');
@@ -387,12 +492,37 @@ async function cancelPurchaseTransaction({ purchaseId, reason = '', actor, ipAdd
 /**
  * Record an additional supplier payment against a Purchase inside an ACID transaction.
  */
-async function recordPurchasePaymentTransaction({ purchaseId, payload, actor, ipAddress = '' }) {
+async function recordPurchasePaymentTransaction({
+  purchaseId,
+  payload,
+  actor,
+  ipAddress = '',
+  companyId: explicitCompanyId = null,
+  actorContext = null,
+}) {
+  let resolvedCompanyId = explicitCompanyId || null;
+
   await runInTransaction(async (session) => {
-    const purchase = await Purchase.findById(purchaseId).session(session);
+    const purchaseFilter = explicitCompanyId
+      ? { _id: purchaseId, companyId: explicitCompanyId }
+      : { _id: purchaseId };
+    const purchase = await Purchase.findOne(purchaseFilter).session(session);
     if (!purchase) {
       throw new AppError('Purchase order not found', 404);
     }
+    const companyId = explicitCompanyId || purchase.companyId;
+    resolvedCompanyId = companyId;
+
+    if (actorContext?.membershipId) {
+      await assertActiveTenantAuthorization({
+        companyId,
+        userId: actor._id,
+        membershipId: actorContext.membershipId,
+        requiredPermissions: actorContext.requiredPermissions || [],
+        session,
+      });
+    }
+
     if (purchase.status === 'cancelled') {
       throw new AppError('Cannot record payment for a cancelled purchase.', 400);
     }
@@ -438,6 +568,7 @@ async function recordPurchasePaymentTransaction({ purchaseId, payload, actor, ip
     await purchase.save({ session });
 
     await recordActivity({
+      companyId,
       userId: actor._id,
       action: 'purchase_payment_recorded',
       module: 'purchases',
@@ -447,7 +578,7 @@ async function recordPurchasePaymentTransaction({ purchaseId, payload, actor, ip
     });
   });
 
-  return Purchase.findById(purchaseId)
+  return Purchase.findOne({ _id: purchaseId, companyId: resolvedCompanyId })
     .populate('supplier', 'supplierName contactPerson phone email')
     .populate('purchasedBy', 'fullName email role')
     .populate('items.product', 'productName sku unit stockQuantity');

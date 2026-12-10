@@ -2,6 +2,7 @@ const ActivityLog = require('../models/ActivityLog');
 const { sendSuccess } = require('../utils/apiResponse');
 const { escapeRegex, parsePagination } = require('../middleware/securityMiddleware');
 const { isValidObjectId, parseDateRangeFilter } = require('../utils/queryHelpers');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 
 /**
  * @desc    Get central system activity logs with search, filtering, and pagination
@@ -11,10 +12,15 @@ const { isValidObjectId, parseDateRangeFilter } = require('../utils/queryHelpers
 const getActivityLogs = async (req, res, next) => {
   try {
     const { page, limit, skip } = parsePagination(req.query, 15);
+    const companyId =
+      req.companyId ||
+      req.tenantContext?.companyId ||
+      (await resolveLegacyCompanyId({ allowAutoTestCompany: true }));
 
     const { module, action, search, user, datePreset, startDate, endDate } = req.query;
 
     const query = {
+      companyId,
       ...parseDateRangeFilter(datePreset, startDate, endDate, 'createdAt'),
     };
 

@@ -4,9 +4,13 @@ const Purchase = require('../models/Purchase');
 const Category = require('../models/Category');
 const Supplier = require('../models/Supplier');
 const User = require('../models/User');
+const Membership = require('../models/Membership');
 const ActivityLog = require('../models/ActivityLog');
 const Setting = require('../models/Setting');
 const { sendSuccess } = require('../utils/apiResponse');
+const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
+const { getRequestTenantContext } = require('../utils/tenantAuthorization');
+const { toObjectId } = require('../utils/tenantRepository');
 const {
   getStartOfDayInTimeZone,
   getDatePartsInTimeZone,
@@ -52,8 +56,14 @@ function buildTrendBuckets(startDate, endDate, granularity, timeZone) {
  */
 const getDashboardSummary = async (req, res, next) => {
   try {
-    const isAdmin = req.user?.role === 'admin';
-    const settings = await Setting.findOne().select('timeZone currency currencySymbol').lean();
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const companyId =
+      req.companyId ||
+      req.tenantContext?.companyId ||
+      (await resolveLegacyCompanyId({ allowAutoTestCompany: true }));
+    const companyOid = toObjectId(companyId);
+
+    const settings = await Setting.findOne({ companyId }).select('timeZone currency currencySymbol').lean();
     const timeZone = settings?.timeZone || 'Asia/Kolkata';
 
     const { datePreset = '7days', startDate, endDate } = req.query;
@@ -65,22 +75,25 @@ const getDashboardSummary = async (req, res, next) => {
     });
 
     const todayStart = getStartOfDayInTimeZone(new Date(), timeZone);
-    const activeProductFilter = { isActive: true, status: { $ne: 'archived' } };
+    const activeProductFilter = { companyId: companyOid, isActive: true, status: { $ne: 'archived' } };
     const staffScope = isAdmin ? {} : { soldBy: req.user._id };
 
     const periodSaleMatch = {
+      companyId: companyOid,
       status: { $ne: 'cancelled' },
       saleDate: { $gte: range.startDate, $lte: range.endDate },
       ...staffScope,
     };
 
     const prevSaleMatch = {
+      companyId: companyOid,
       status: { $ne: 'cancelled' },
       saleDate: { $gte: range.prevStartDate, $lte: range.prevEndDate },
       ...staffScope,
     };
 
     const todaySaleMatch = {
+      companyId: companyOid,
       status: { $ne: 'cancelled' },
       saleDate: { $gte: todayStart, $lte: new Date() },
       ...staffScope,
@@ -104,6 +117,7 @@ const getDashboardSummary = async (req, res, next) => {
       Product.aggregate([
         {
           $match: {
+            companyId: companyOid,
             $or: [{ isActive: true, status: { $ne: 'archived' } }, { stockQuantity: { $gt: 0 } }],
           },
         },
@@ -247,7 +261,7 @@ const getDashboardSummary = async (req, res, next) => {
           },
         },
       ]),
-      Sale.find({ status: { $ne: 'cancelled' }, ...staffScope })
+      Sale.find({ companyId: companyOid, status: { $ne: 'cancelled' }, ...staffScope })
         .select('invoiceNumber totalAmount paymentMethod paymentStatus saleDate soldBy status')
         .populate('soldBy', 'fullName')
         .sort({ saleDate: -1, _id: -1 })
@@ -387,7 +401,9 @@ const getDashboardSummary = async (req, res, next) => {
         { $project: { productDoc: 0 } },
       ]),
       ActivityLog.find(
-        isAdmin ? {} : { user: req.user._id, module: { $in: ['sales', 'products'] } }
+        isAdmin
+          ? { companyId: companyOid }
+          : { companyId: companyOid, user: req.user._id, module: { $in: ['sales', 'products'] } }
       )
         .select('action module description createdAt user')
         .populate('user', 'fullName role')
@@ -520,7 +536,7 @@ const getDashboardSummary = async (req, res, next) => {
         categorySalesAgg,
       ] = await Promise.all([
         Purchase.aggregate([
-          { $match: { status: { $ne: 'cancelled' }, purchaseDate: { $gte: todayStart } } },
+          { $match: { companyId: companyOid, status: { $ne: 'cancelled' }, purchaseDate: { $gte: todayStart } } },
           {
             $group: {
               _id: null,
@@ -532,6 +548,7 @@ const getDashboardSummary = async (req, res, next) => {
         Purchase.aggregate([
           {
             $match: {
+              companyId: companyOid,
               status: { $ne: 'cancelled' },
               purchaseDate: { $gte: range.startDate, $lte: range.endDate },
             },
@@ -548,6 +565,7 @@ const getDashboardSummary = async (req, res, next) => {
         Purchase.aggregate([
           {
             $match: {
+              companyId: companyOid,
               status: { $ne: 'cancelled' },
               purchaseDate: { $gte: range.startDate, $lte: range.endDate },
             },
@@ -560,10 +578,10 @@ const getDashboardSummary = async (req, res, next) => {
           },
           { $sort: { _id: 1 } },
         ]),
-        Category.countDocuments({ isActive: true }),
-        Supplier.countDocuments({ isActive: true }),
-        User.countDocuments({ isActive: true }),
-        Purchase.find({ status: { $ne: 'cancelled' } })
+        Category.countDocuments({ companyId: companyOid, isActive: true }),
+        Supplier.countDocuments({ companyId: companyOid, isActive: true }),
+        Membership.countDocuments({ companyId: companyOid, status: 'active' }),
+        Purchase.find({ companyId: companyOid, status: { $ne: 'cancelled' } })
           .select('invoiceNumber totalAmount paymentStatus purchaseDate supplier status')
           .populate('supplier', 'supplierName')
           .sort({ purchaseDate: -1, _id: -1 })

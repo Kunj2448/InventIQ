@@ -261,24 +261,48 @@ export function AppRoutes() {
         </Route>
         <Route element={<DashboardLayout />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/products" element={<ProductsPage />} />
-          <Route path="/pos" element={<POSPage />} />
-          <Route path="/sales" element={<SalesPage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-
-          {/* Admin Only Routes */}
-          <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+          <Route element={<ProtectedRoute requiredPermission={['sales:read_own', 'sales:read_all', 'products:read', 'reports:read']} />}>
+            <Route path="/dashboard" element={<DashboardPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission="products:read" />}>
+            <Route path="/products" element={<ProductsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission="products:write" />}>
             <Route path="/products/new" element={<ProductEditorPage />} />
             <Route path="/products/:id/edit" element={<ProductEditorPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission={['categories:read', 'categories:write']} />}>
             <Route path="/categories" element={<CategoriesPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission={['suppliers:read', 'suppliers:write']} />}>
             <Route path="/suppliers" element={<SuppliersPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission="pos:operate" />}>
+            <Route path="/pos" element={<POSPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission={['sales:read_own', 'sales:read_all']} />}>
+            <Route path="/sales" element={<SalesPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission={['purchases:read', 'purchases:write']} />}>
             <Route path="/purchases" element={<PurchasesPage />} />
             <Route path="/purchases/new" element={<PurchaseEditorPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission="reports:read" />}>
             <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/staff" element={<StaffPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission={['products:read', 'sales:read_own', 'sales:read_all']} />}>
+            <Route path="/notifications" element={<NotificationsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission="settings:manage" />}>
             <Route path="/settings" element={<SettingsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute requiredPermission="activity_logs:read" />}>
             <Route path="/activity-logs" element={<ActivityLogsPage />} />
+          </Route>
+
+          {/* Legacy Staff Route */}
+          <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+            <Route path="/staff" element={<StaffPage />} />
           </Route>
         </Route>
       </Route>

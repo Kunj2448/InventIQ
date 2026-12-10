@@ -487,13 +487,13 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
 
     // 39-44. Unconnected Staff blocked from ALL company business APIs & platform APIs (even with forged context)
     const blockedEndpoints = [
-      ['get', '/api/dashboard'],
+      ['get', '/api/dashboard/summary'],
       ['get', '/api/products'],
       ['get', '/api/categories'],
       ['get', '/api/suppliers'],
       ['get', '/api/purchases'],
       ['get', '/api/sales'],
-      ['get', '/api/reports/overview'],
+      ['get', '/api/reports/sales'],
       ['get', '/api/notifications'],
       ['get', '/api/activity-logs'],
       ['get', '/api/staff'],

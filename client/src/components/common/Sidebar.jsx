@@ -9,10 +9,17 @@ import { Tooltip } from '@/components/ui/Dialog';
 import { cn } from '@/utils/cn';
 
 export function Sidebar() {
-  const { user } = useAuth();
+  const { user, workspace, permissions, isAdmin } = useAuth();
   const { isCollapsed, toggleCollapse } = useSidebar();
   const { businessName } = useBusinessIdentity();
-  const navGroups = getAuthorizedNavGroups(user?.role);
+  const navGroups = getAuthorizedNavGroups(
+    {
+      role: user?.role,
+      companyRole: workspace?.companyRole,
+      isAdmin,
+      permissions,
+    }
+  );
 
   return (
     <aside
@@ -31,10 +38,10 @@ export function Sidebar() {
             </div>
             <div className="min-w-0">
               <p className="text-[13px] font-semibold leading-tight text-foreground truncate">
-                {businessName}
+                {workspace?.companyName || businessName}
               </p>
               <p className="text-[10.5px] text-muted-foreground capitalize leading-tight">
-                {user?.role === 'admin' ? 'Admin Console' : 'Staff Terminal'}
+                {isAdmin ? 'Admin Console' : 'Staff Terminal'}
               </p>
             </div>
           </Link>

@@ -35,7 +35,7 @@ async function executeIdempotent({ userId, companyId = null, scope, idempotencyK
 
   const key = String(idempotencyKey).trim().slice(0, 128);
   const requestHash = hashPayload(payload);
-  const scopeKey = companyId ? String(companyId) : userId ? `user:${String(userId)}` : 'global';
+  const scopeKey = companyId ? `company:${String(companyId)}` : userId ? `user:${String(userId)}` : 'global';
   const lookupQuery = { user: userId, companyId: companyId || null, scopeKey, scope, key };
 
   try {

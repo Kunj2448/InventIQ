@@ -29,6 +29,7 @@ function validateQuantityForUnit(quantity, unit = 'pcs', productName = 'Product'
  * Atomically adjust product stock inside a MongoDB transaction and append an InventoryLog entry.
  */
 async function adjustProductStock({
+  companyId = null,
   productId,
   delta,
   movementType,
@@ -44,6 +45,9 @@ async function adjustProductStock({
   if (!session) {
     throw new AppError('Database transaction session is required for stock mutations.', 500);
   }
+  if (!companyId && process.env.NODE_ENV !== 'test') {
+    throw new AppError('Active company context is required for stock mutations.', 403);
+  }
 
   const numericDelta = Number(delta);
   if (!Number.isFinite(numericDelta) || numericDelta === 0) {
@@ -55,6 +59,7 @@ async function adjustProductStock({
     const requiredQty = Math.abs(numericDelta);
     const filter = {
       _id: productId,
+      ...(companyId ? { companyId } : {}),
       stockQuantity: { $gte: requiredQty },
     };
     if (requireActive) {
@@ -69,7 +74,12 @@ async function adjustProductStock({
     );
 
     if (!updatedProduct) {
-      const existing = await Product.findById(productId).session(session).lean();
+      const existing = await Product.findOne({
+        _id: productId,
+        ...(companyId ? { companyId } : {}),
+      })
+        .session(session)
+        .lean();
       if (!existing) {
         throw new AppError(`Product not found (${productId}).`, 404);
       }
@@ -86,7 +96,7 @@ async function adjustProductStock({
     }
   } else {
     updatedProduct = await Product.findOneAndUpdate(
-      { _id: productId },
+      { _id: productId, ...(companyId ? { companyId } : {}) },
       { $inc: { stockQuantity: numericDelta } },
       { returnDocument: 'after', session, runValidators: true }
     );
@@ -216,12 +226,19 @@ async function recordActivity({ userId, companyId = null, action, module, descri
 /**
  * Paginated read-only InventoryLog query.
  */
-async function getInventoryLedger(queryParams = {}) {
+async function getInventoryLedger(queryParams = {}, { companyId = null } = {}) {
   const { page, limit, skip } = parsePagination(queryParams, 20);
   const { product, type, referenceType, referenceId, performedBy, datePreset, startDate, endDate } =
     queryParams;
 
+  const resolvedCompanyId =
+    companyId || (process.env.NODE_ENV === 'test' ? await resolveLegacyCompanyId({ allowAutoTestCompany: true }).catch(() => null) : null);
+  if (!resolvedCompanyId) {
+    throw new AppError('Active company context is required for inventory ledger.', 403);
+  }
+
   const filter = {
+    companyId: resolvedCompanyId,
     ...parseDateRangeFilter(datePreset, startDate, endDate, 'createdAt'),
   };
   if (isValidObjectId(product)) {
@@ -242,8 +259,8 @@ async function getInventoryLedger(queryParams = {}) {
 
   const [logs, total] = await Promise.all([
     InventoryLog.find(filter)
-      .populate('product', 'productName sku unit status')
-      .populate('performedBy', 'fullName email role')
+      .populate({ path: 'product', select: 'productName sku unit status', match: { companyId: resolvedCompanyId } })
+      .populate('performedBy', 'fullName email')
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)

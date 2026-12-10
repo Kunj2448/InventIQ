@@ -8,7 +8,7 @@ const {
   recordPurchasePayment,
   deletePurchase,
 } = require('../controllers/purchaseController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { requireOperationalAccess } = require('../middleware/authMiddleware');
 const { validateBody, validateObjectIdParam } = require('../middleware/validateMiddleware');
 const {
   createPurchaseSchema,
@@ -19,29 +19,28 @@ const {
 
 const router = express.Router();
 
-router.use(protect);
-router.use(authorize('admin'));
-
-router.get('/export', exportPurchasesCsv);
+router.get('/export', requireOperationalAccess('purchases:read'), exportPurchasesCsv);
 
 router.route('/')
-  .get(getPurchases)
-  .post(validateBody(createPurchaseSchema), createPurchase);
+  .get(requireOperationalAccess('purchases:read'), getPurchases)
+  .post(requireOperationalAccess('purchases:write'), validateBody(createPurchaseSchema), createPurchase);
 
 router.route('/:id')
   .all(validateObjectIdParam('id'))
-  .get(getPurchaseById)
-  .put(validateBody(updatePurchaseSchema), updatePurchase)
-  .delete(deletePurchase);
+  .get(requireOperationalAccess('purchases:read'), getPurchaseById)
+  .put(requireOperationalAccess('purchases:write'), validateBody(updatePurchaseSchema), updatePurchase)
+  .delete(requireOperationalAccess('purchases:write'), deletePurchase);
 
 router.post(
   '/:id/payments',
+  requireOperationalAccess('purchases:write'),
   validateObjectIdParam('id'),
   validateBody(recordPurchasePaymentSchema),
   recordPurchasePayment
 );
 router.post(
   '/:id/cancel',
+  requireOperationalAccess('purchases:write'),
   validateObjectIdParam('id'),
   validateBody(cancelPurchaseSchema),
   deletePurchase
