@@ -10,6 +10,8 @@ import { MfaVerifyPage } from '@/pages/auth/MfaVerifyPage';
 import { PlatformLayout } from '@/components/platform/PlatformLayout';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
 import { CompanyOnboardingPage } from '@/pages/onboarding/CompanyOnboardingPage';
 import { CompanyConnectionIdPage } from '@/pages/company/CompanyConnectionIdPage';
 import { StockMovementsPage } from '@/pages/inventory/StockMovementsPage';
@@ -194,6 +196,8 @@ export function AppRoutes() {
             </Suspense>
           }
         />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
       </Route>
 
       {/* Public or Authenticated Email Verification Route */}

@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Building2, ArrowLeft, ArrowRight, CheckCircle2, AlertCircle, LogOut } from 'lucide-react';
 import authService from '@/services/authService';
@@ -32,6 +33,7 @@ export function CompanyOnboardingPage() {
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
+  const [createdResult, setCreatedResult] = useState(null);
 
   const [form, setForm] = useState({
     companyName: '',
@@ -78,8 +80,7 @@ export function CompanyOnboardingPage() {
       };
       const res = await authService.createCompanyOnboarding(payload, idempotencyKeyRef.current);
       if (res.success && res.data) {
-        navigate('/workspace', { replace: true });
-        completeMfaAuth(res.data);
+        setCreatedResult(res.data);
       } else {
         setError(res.message || 'Unable to create company workspace.');
       }
@@ -89,6 +90,83 @@ export function CompanyOnboardingPage() {
       setSubmitting(false);
     }
   };
+
+  if (createdResult) {
+    const ws = createdResult.workspace || {};
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-xl space-y-5">
+          <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
+            <CardHeader className="space-y-2">
+              <div className="h-10 w-10 rounded-[8px] bg-primary/10 text-primary flex items-center justify-center">
+                <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <CardTitle className="text-xl font-semibold text-foreground">
+                Company workspace created
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground">
+                Your isolated InventIQ workspace is active and ready for operations.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-[8px] border border-border bg-background p-4 text-xs space-y-2">
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Company Name</span>
+                  <span className="font-semibold text-foreground">{ws.companyName || form.companyName}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Public Company ID</span>
+                  <span className="font-mono font-medium text-foreground">{ws.publicCompanyId || 'Assigned'}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Workspace Status</span>
+                  <span className="font-medium text-primary">Active</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Company Admin</span>
+                  <span className="text-foreground">
+                    {user?.fullName || user?.name || 'Owner'} ({user?.email || 'Verified'})
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-[8px] border border-border bg-muted/30 p-3.5 text-xs space-y-1">
+                <p className="font-semibold text-foreground">Inviting Staff Members</p>
+                <p className="text-muted-foreground leading-relaxed">
+                  Your Public Company ID identifies your business, while Staff must enter a separate secret Company Connection ID to request access. Generate your one-time secret Connection ID anytime from Team Management.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <Button
+                  type="button"
+                  className="flex-1"
+                  onClick={() => {
+                    flushSync(() => completeMfaAuth(createdResult));
+                    navigate('/dashboard', { replace: true });
+                  }}
+                >
+                  Open Dashboard
+                  <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => {
+                    flushSync(() => completeMfaAuth(createdResult));
+                    navigate('/company/employees', { replace: true });
+                  }}
+                >
+                  Manage Staff
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-6">

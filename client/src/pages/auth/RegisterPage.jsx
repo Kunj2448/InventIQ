@@ -150,9 +150,13 @@ export function RegisterPage() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold text-foreground">Company Admin</div>
+              <div className="text-xs font-medium text-foreground mt-0.5">Manage your business</div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Create and manage your own company workspace, inventory, sales and team.
+                Create your company workspace, manage inventory, monitor sales and manage your employees.
               </p>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-primary mt-2">
+                Create Company Account
+              </span>
             </div>
             <ArrowRight className="h-4 w-4 text-muted-foreground mt-1 shrink-0" aria-hidden="true" />
           </button>
@@ -170,9 +174,13 @@ export function RegisterPage() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold text-foreground">Staff</div>
+              <div className="text-xs font-medium text-foreground mt-0.5">Join your company</div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Create your personal account and connect with your employer&apos;s company.
+                Create a personal Staff account and request access to your employer&apos;s InventIQ workspace.
               </p>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-primary mt-2">
+                Create Staff Account
+              </span>
             </div>
             <ArrowRight className="h-4 w-4 text-muted-foreground mt-1 shrink-0" aria-hidden="true" />
           </button>

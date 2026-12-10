@@ -22,6 +22,8 @@ const {
   revokeAllUserSessions,
   buildAuthResponse,
   resolveAuthContext,
+  requestPasswordReset,
+  resetPasswordWithToken,
 } = require('../services/authService');
 
 /**
@@ -290,6 +292,41 @@ const getMe = async (req, res) => {
   return sendSuccess(res, 'Current authenticated user profile fetched successfully', authData);
 };
 
+/**
+ * @desc    Request Password Reset Link
+ * @route   POST /api/auth/forgot-password
+ * @access  Public (Rate Limited, Non-Enumerating)
+ */
+const forgotPassword = async (req, res, next) => {
+  try {
+    const result = await requestPasswordReset(req.body.email);
+    return sendSuccess(res, result.message, null);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Reset Password with Single-Use Expiring Token
+ * @route   POST /api/auth/reset-password
+ * @access  Public (Rate Limited)
+ */
+const resetPassword = async (req, res, next) => {
+  try {
+    const result = await resetPasswordWithToken({
+      token: req.body.token,
+      newPassword: req.body.newPassword,
+    });
+    if (!result.ok) {
+      return sendError(res, result.message, result.statusCode, result.code);
+    }
+    clearAuthCookies(res, process.env.NODE_ENV === 'production');
+    return sendSuccess(res, result.message, null);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
   login,
@@ -298,4 +335,6 @@ module.exports = {
   logoutAll,
   getCsrfToken,
   getMe,
+  forgotPassword,
+  resetPassword,
 };

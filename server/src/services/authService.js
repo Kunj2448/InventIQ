@@ -5,6 +5,8 @@ const Session = require('../models/Session');
 const Membership = require('../models/Membership');
 const Company = require('../models/Company');
 const ConnectionRequest = require('../models/ConnectionRequest');
+const PasswordResetToken = require('../models/PasswordResetToken');
+const { sendPasswordResetEmail } = require('./emailService');
 const generateToken = require('../utils/generateToken');
 const { ACCESS_STATES, resolveAccessState } = require('../utils/accessStates');
 const { PERMISSION_VOCABULARY, PERMISSION_SET } = require('../utils/permissions');
@@ -480,6 +482,132 @@ async function revokeAllUserSessions(userId, reason = 'logout_all') {
   );
 }
 
+const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
+
+async function requestPasswordReset(email) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail) {
+    return {
+      ok: true,
+      message: 'If an account exists for that email, password reset instructions have been sent.',
+    };
+  }
+
+  const user = await User.findOne({ email: normalizedEmail });
+  if (!user || !user.isActive || user.accountStatus === 'suspended' || !user.emailVerifiedAt) {
+    return {
+      ok: true,
+      message: 'If an account exists for that email, password reset instructions have been sent.',
+    };
+  }
+
+  const now = new Date();
+  await PasswordResetToken.updateMany(
+    { userId: user._id, consumedAt: null },
+    { $set: { consumedAt: now } }
+  );
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = PasswordResetToken.hashToken(rawToken);
+
+  await PasswordResetToken.create({
+    userId: user._id,
+    tokenHash,
+    purpose: 'password_reset',
+    expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS),
+    consumedAt: null,
+  });
+
+  try {
+    await sendPasswordResetEmail({
+      toEmail: user.email,
+      fullName: user.fullName,
+      rawToken,
+      ttlSeconds: Math.round(PASSWORD_RESET_TTL_MS / 1000),
+    });
+  } catch {
+    // Do not leak delivery or account state externally
+  }
+
+  await logSecurityEvent({
+    actor: user,
+    action: 'PASSWORD_RESET_REQUESTED',
+    moduleName: 'auth',
+    description: `Password reset requested for ${user.email}`,
+    targetId: user._id,
+  });
+
+  return {
+    ok: true,
+    message: 'If an account exists for that email, password reset instructions have been sent.',
+  };
+}
+
+async function resetPasswordWithToken({ token, newPassword }) {
+  const rawToken = String(token || '').trim();
+  if (!rawToken) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'RESET_TOKEN_INVALID',
+      message: 'Invalid or expired password reset link.',
+    };
+  }
+
+  const now = new Date();
+  const tokenHash = PasswordResetToken.hashToken(rawToken);
+  const consumed = await PasswordResetToken.findOneAndUpdate(
+    {
+      tokenHash,
+      purpose: 'password_reset',
+      consumedAt: null,
+      expiresAt: { $gt: now },
+    },
+    { $set: { consumedAt: now } },
+    { returnDocument: 'after' }
+  ).lean();
+
+  if (!consumed) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'RESET_TOKEN_INVALID_OR_EXPIRED',
+      message: 'This password reset link is invalid, expired, or has already been used.',
+    };
+  }
+
+  const user = await User.findById(consumed.userId).select('+password');
+  if (!user || !user.isActive || user.accountStatus === 'suspended') {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: ACCESS_STATES.ACCOUNT_DISABLED,
+      message: 'Account unavailable or deactivated.',
+    };
+  }
+
+  user.password = newPassword;
+  user.passwordChangedAt = now;
+  user.failedLoginAttempts = 0;
+  user.lockUntil = null;
+  await user.save();
+
+  await revokeAllUserSessions(user._id, 'password_reset');
+
+  await logSecurityEvent({
+    actor: user,
+    action: 'PASSWORD_RESET_COMPLETED',
+    moduleName: 'auth',
+    description: `Password reset completed and sessions revoked for ${user.email}`,
+    targetId: user._id,
+  });
+
+  return {
+    ok: true,
+    message: 'Your password has been reset. Please sign in with your new password.',
+  };
+}
+
 module.exports = {
   sanitizeUserForAuth,
   resolveAuthContext,
@@ -488,4 +616,6 @@ module.exports = {
   rotateRefreshSession,
   revokeSessionById,
   revokeAllUserSessions,
+  requestPasswordReset,
+  resetPasswordWithToken,
 };

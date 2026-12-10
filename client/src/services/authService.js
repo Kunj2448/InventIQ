@@ -60,6 +60,20 @@ export const authService = {
     return response.data;
   },
 
+  async forgotPassword(email) {
+    const response = await API.post('/auth/forgot-password', { email });
+    return response.data;
+  },
+
+  async resetPassword({ token, newPassword, confirmPassword }) {
+    const response = await API.post('/auth/reset-password', {
+      token,
+      newPassword,
+      confirmPassword,
+    });
+    return response.data;
+  },
+
   async setupMfa(enrollmentToken) {
     const response = await API.post(
       '/auth/mfa/setup',

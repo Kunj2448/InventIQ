@@ -51,7 +51,7 @@ export function DashboardPage() {
     isAdmin ||
     (typeof hasPermission === 'function'
       ? hasPermission('sales:read_own') || hasPermission('sales:read_all')
-      : false);
+      : true);
   const canViewNotifications = canOperatePos || canBrowseProducts || canViewSales;
   const canViewInventory =
     isAdmin ||
@@ -88,7 +88,7 @@ export function DashboardPage() {
     isAdmin ||
     (typeof hasPermission === 'function'
       ? hasPermission('sales:read_own') || hasPermission('sales:read_all')
-      : false);
+      : true);
   const canViewNotifications = canOperatePos || canBrowseProducts || canViewSales;
   const canViewInventory =
     isAdmin ||
@@ -158,13 +158,6 @@ export function DashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-surface px-3.5 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground mr-1">Quick Actions:</span>
-            {canOperatePos && (
-              <Link to="/pos">
-                <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
-                  <ShoppingCart className="h-3 w-3 mr-1" /> Open POS
-                </Button>
-              </Link>
-            )}
             {canBrowseProducts && (
               <Link to="/products">
                 <Button type="button" variant="outline" size="sm" className="h-7 text-xs">
@@ -477,50 +470,78 @@ export function DashboardPage() {
           /* ================= STAFF OPERATIONAL WORKSPACE ================= */
           <div className="space-y-4">
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
-              <section
-                aria-label="Personal sales overview"
-                className={`${canViewInventory ? 'xl:col-span-8' : 'xl:col-span-12'} rounded-[8px] border border-border bg-surface overflow-hidden flex flex-col`}
-              >
-                <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border border-b border-border">
-                  <div className="p-4 sm:p-5">
-                    <MetricDisplay
-                      size="hero"
-                      label="My Period Sales"
-                      meta={formatCount(op.periodSalesCount, 'bill')}
-                      value={formatCurrency(op.periodSalesRevenue, true, currency)}
-                      deltaPct={op.salesGrowthPct}
-                      deltaLabel={`${formatCount(op.periodUnitsSold, 'unit')} sold`}
-                    />
+              {canViewSales ? (
+                <section
+                  aria-label="Personal sales overview"
+                  className={`${canViewInventory ? 'xl:col-span-8' : 'xl:col-span-12'} rounded-[8px] border border-border bg-surface overflow-hidden flex flex-col`}
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border border-b border-border">
+                    <div className="p-4 sm:p-5">
+                      <MetricDisplay
+                        size="hero"
+                        label="My Period Sales"
+                        meta={formatCount(op.periodSalesCount, 'bill')}
+                        value={formatCurrency(op.periodSalesRevenue, true, currency)}
+                        deltaPct={op.salesGrowthPct}
+                        deltaLabel={`${formatCount(op.periodUnitsSold, 'unit')} sold`}
+                      />
+                    </div>
+                    <div className="p-4 sm:p-5">
+                      <MetricDisplay
+                        size="md"
+                        label="My Sales (Today)"
+                        value={formatCurrency(op.todaySalesRevenue, true, currency)}
+                        deltaLabel={`${formatCount(op.todaySalesCount, 'completed order')} today`}
+                      />
+                    </div>
+                    <div className="p-4 sm:p-5">
+                      <MetricDisplay
+                        size="md"
+                        label="Average Order Value"
+                        value={formatCurrency(op.averageOrderValue, true, currency)}
+                        deltaLabel={`Across ${formatCount(op.periodSalesCount, 'bill')}`}
+                      />
+                    </div>
                   </div>
-                  <div className="p-4 sm:p-5">
-                    <MetricDisplay
-                      size="md"
-                      label="My Sales (Today)"
-                      value={formatCurrency(op.todaySalesRevenue, true, currency)}
-                      deltaLabel={`${formatCount(op.todaySalesCount, 'completed order')} today`}
-                    />
-                  </div>
-                  <div className="p-4 sm:p-5">
-                    <MetricDisplay
-                      size="md"
-                      label="Average Order Value"
-                      value={formatCurrency(op.averageOrderValue, true, currency)}
-                      deltaLabel={`Across ${formatCount(op.periodSalesCount, 'bill')}`}
-                    />
-                  </div>
-                </div>
 
-                <div className="flex-1">
-                  <RevenueTrendChart
-                    embedded
-                    data={data?.charts?.salesPurchaseTrend || []}
-                    isAdmin={false}
-                    currency={currency}
-                    granularity={meta.granularity || 'day'}
-                    emptyAction={canOperatePos ? { label: 'Open POS', to: '/pos' } : null}
-                  />
-                </div>
-              </section>
+                  <div className="flex-1">
+                    <RevenueTrendChart
+                      embedded
+                      data={data?.charts?.salesPurchaseTrend || []}
+                      isAdmin={false}
+                      currency={currency}
+                      granularity={meta.granularity || 'day'}
+                      emptyAction={canOperatePos ? { label: 'Open POS', to: '/pos' } : null}
+                    />
+                  </div>
+                </section>
+              ) : (
+                <section
+                  aria-label="Staff workspace summary"
+                  className={`${canViewInventory ? 'xl:col-span-8' : 'xl:col-span-12'} rounded-[8px] border border-border bg-surface p-5 flex flex-col justify-between gap-3`}
+                >
+                  <div className="space-y-1">
+                    <h2 className="text-sm font-semibold text-foreground">Assigned Workspace Access</h2>
+                    <p className="text-xs text-muted-foreground">
+                      Your dashboard displays only the modules enabled by your Company Admin. Sales analytics are hidden because sales permissions are not assigned.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {canBrowseProducts && (
+                      <Link to="/products">
+                        <Button type="button" variant="outline" size="sm">
+                          Browse Products
+                        </Button>
+                      </Link>
+                    )}
+                    <Link to="/staff/company">
+                      <Button type="button" variant="outline" size="sm">
+                        View My Permissions
+                      </Button>
+                    </Link>
+                  </div>
+                </section>
+              )}
 
               {canViewInventory && (
                 <div className="xl:col-span-4">
@@ -535,24 +556,26 @@ export function DashboardPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              <div className="lg:col-span-7">
-                <RecentTransactionsCard
-                  title="My Recent Sales"
-                  items={data?.recentSales || []}
-                  type="sale"
-                  currency={currency}
-                  timeZone={timeZone}
-                />
+            {canViewSales && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                <div className="lg:col-span-7">
+                  <RecentTransactionsCard
+                    title="My Recent Sales"
+                    items={data?.recentSales || []}
+                    type="sale"
+                    currency={currency}
+                    timeZone={timeZone}
+                  />
+                </div>
+                <div className="lg:col-span-5">
+                  <ActivityFeedCard
+                    activities={data?.recentActivities || []}
+                    timeZone={timeZone}
+                    isAdmin={false}
+                  />
+                </div>
               </div>
-              <div className="lg:col-span-5">
-                <ActivityFeedCard
-                  activities={data?.recentActivities || []}
-                  timeZone={timeZone}
-                  isAdmin={false}
-                />
-              </div>
-            </div>
+            )}
           </div>
         )
       ) : null}

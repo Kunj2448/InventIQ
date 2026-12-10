@@ -80,6 +80,24 @@ const changePasswordSchema = z.object({
   newPassword: bcryptSafePassword('New password'),
 });
 
+const forgotPasswordSchema = z.object({
+  email: z.string({ required_error: 'Email is required' }).trim().email('Please provide a valid email address'),
+});
+
+const resetPasswordWithTokenSchema = z
+  .object({
+    token: z.string({ required_error: 'Reset token is required' }).trim().min(16, 'Invalid reset token').max(256),
+    newPassword: z
+      .string({ required_error: 'New password is required' })
+      .min(12, 'Password must be at least 12 characters long')
+      .max(72, 'Password must not exceed 72 characters'),
+    confirmPassword: z.string({ required_error: 'Confirm password is required' }),
+  })
+  .refine((d) => d.newPassword === d.confirmPassword, {
+    message: 'Password confirmation does not match.',
+    path: ['confirmPassword'],
+  });
+
 module.exports = {
   loginSchema,
   registerSchema,
@@ -87,4 +105,6 @@ module.exports = {
   updateStaffSchema,
   resetPasswordSchema,
   changePasswordSchema,
+  forgotPasswordSchema,
+  resetPasswordWithTokenSchema,
 };

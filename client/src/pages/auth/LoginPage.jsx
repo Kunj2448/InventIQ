@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Lock, Mail, ArrowRight, Eye, EyeOff, AlertCircle, Boxes } from 'lucide-react';
-import { useAuth, resolveDefaultRouteForAccessState } from '@/context/AuthContext';
+import { useAuth, resolvePostAuthDestination } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
@@ -29,10 +29,7 @@ export function LoginPage() {
     setIsSubmitting(false);
 
     if (result.success) {
-      const target =
-        result.accessState && !['COMPANY_ADMIN_READY', 'STAFF_READY'].includes(result.accessState)
-          ? resolveDefaultRouteForAccessState(result.accessState)
-          : from || resolveDefaultRouteForAccessState(result.accessState);
+      const target = resolvePostAuthDestination(result.accessState, from);
       navigate(target, { replace: true });
     }
   };
@@ -97,9 +94,11 @@ export function LoginPage() {
             </button>
           </div>
 
-          <p className="text-[11px] text-muted-foreground text-right">
-            Signed-in users can update passwords in Account Settings. Self-service password recovery is not yet available.
-          </p>
+          <div className="flex justify-end">
+            <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+              Forgot password?
+            </Link>
+          </div>
 
           <Button
             type="submit"

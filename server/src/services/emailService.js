@@ -179,10 +179,67 @@ async function sendVerificationEmail({ toEmail, fullName, rawToken, ttlSeconds =
   });
 }
 
+async function sendPasswordResetEmail({ toEmail, fullName, rawToken, ttlSeconds = 900 }) {
+  const origin = resolveValidatedAppOrigin();
+  const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(rawToken)}`;
+  const ttlMinutes = Math.max(1, Math.round(ttlSeconds / 60));
+  const escapeHtml = (s) =>
+    String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const safeName = escapeHtml(fullName || 'there');
+  const subject = 'Reset your InventIQ password';
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; max-width: 560px; margin: 0 auto; padding: 24px;">
+      <h2 style="margin: 0 0 12px; font-size: 20px; color: #065f46;">Reset your InventIQ password</h2>
+      <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.6;">Hello ${safeName},</p>
+      <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.6;">
+        We received a request to reset the password for your InventIQ account. This link expires in ${ttlMinutes} minutes and can only be used once.
+      </p>
+      <p style="margin: 0 0 24px;">
+        <a href="${escapeHtml(resetUrl)}" style="display: inline-block; background-color: #047857; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 20px; border-radius: 6px;">
+          Reset Password
+        </a>
+      </p>
+      <p style="margin: 0; font-size: 12px; color: #6b7280;">
+        If you did not request a password reset, you can safely ignore this email. Your current password remains unchanged.
+      </p>
+    </div>
+  `.trim();
+
+  const text = [
+    `Hello ${fullName || 'there'},`,
+    '',
+    'We received a request to reset your InventIQ password.',
+    `Open this link within ${ttlMinutes} minutes: ${resetUrl}`,
+    '',
+    'If you did not request this, you can safely ignore this email.',
+  ].join('\n');
+
+  const transport = (process.env.EMAIL_TRANSPORT || '').trim().toLowerCase();
+  const isTest = process.env.NODE_ENV === 'test' || transport === 'test';
+  if (isTest) {
+    if (customTestAdapter) {
+      return await customTestAdapter({ toEmail, fullName, rawToken, resetUrl, subject, html, text });
+    }
+    testOutbox.push({
+      toEmail,
+      fullName,
+      rawToken,
+      resetUrl,
+      subject,
+      sentAt: new Date().toISOString(),
+    });
+    return { delivered: true, provider: 'test', messageId: `test-${testOutbox.length}` };
+  }
+
+  return await sendViaBrevo({ toEmail, toName: fullName, subject, html, text });
+}
+
 module.exports = {
   resolveValidatedAppOrigin,
   buildVerificationEmailContent,
   sendVerificationEmail,
+  sendPasswordResetEmail,
   getTestEmailOutbox,
   clearTestEmailOutbox,
   setTestEmailAdapterOverride,

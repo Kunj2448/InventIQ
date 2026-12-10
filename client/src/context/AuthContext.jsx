@@ -44,6 +44,30 @@ export function resolveDefaultRouteForAccessState(accessState) {
   }
 }
 
+export function sanitizeReturnUrl(returnUrl) {
+  if (!returnUrl || typeof returnUrl !== 'string') return null;
+  const trimmed = returnUrl.trim();
+  if (!/^\/(?!\/)[^\r\n]*$/.test(trimmed)) return null;
+  const blockedPrefixes = ['/login', '/register', '/forgot-password', '/reset-password'];
+  if (blockedPrefixes.some((prefix) => trimmed === prefix || trimmed.startsWith(`${prefix}/`) || trimmed.startsWith(`${prefix}?`))) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function resolvePostAuthDestination(accessState, returnUrl = null) {
+  const readyStates = [
+    ACCESS_STATES.COMPANY_ADMIN_READY,
+    ACCESS_STATES.STAFF_READY,
+    ACCESS_STATES.PLATFORM_READY,
+  ];
+  if (readyStates.includes(accessState)) {
+    const safe = sanitizeReturnUrl(returnUrl);
+    if (safe) return safe;
+  }
+  return resolveDefaultRouteForAccessState(accessState);
+}
+
 function normalizeAuthPayload(data = {}) {
   const userData = data.user || null;
   if (!userData) {

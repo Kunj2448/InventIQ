@@ -19,6 +19,7 @@ const PlatformAuditLog = require('./PlatformAuditLog');
 const PlatformSetting = require('./PlatformSetting');
 const Counter = require('./Counter');
 const EmailVerificationToken = require('./EmailVerificationToken');
+const PasswordResetToken = require('./PasswordResetToken');
 
 module.exports = {
   User,
@@ -42,4 +43,5 @@ module.exports = {
   PlatformSetting,
   Counter,
   EmailVerificationToken,
+  PasswordResetToken,
 };

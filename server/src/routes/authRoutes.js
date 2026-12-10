@@ -8,6 +8,8 @@ const {
   logoutAll,
   getCsrfToken,
   getMe,
+  forgotPassword,
+  resetPassword,
 } = require('../controllers/authController');
 const {
   setupMfa,
@@ -32,6 +34,7 @@ const {
 } = require('../middleware/authMiddleware');
 const { validateBody } = require('../middleware/validateMiddleware');
 const { loginSchema, registerSchema } = require('../validators/authValidators');
+const { forgotPasswordSchema, resetPasswordWithTokenSchema } = require('../validators/authValidators');
 const {
   companyAdminRegisterSchema,
   staffRegisterSchema,
@@ -115,6 +118,8 @@ router.post(
   resendVerificationEmail
 );
 router.post('/login', authLimiter, validateBody(loginSchema), login);
+router.post('/forgot-password', authLimiter, validateBody(forgotPasswordSchema), forgotPassword);
+router.post('/reset-password', authLimiter, validateBody(resetPasswordWithTokenSchema), resetPassword);
 router.post('/refresh', authLimiter, refresh);
 router.post('/logout', logout);
 router.post('/logout-all', requireAuthentication, requireActiveAccount, logoutAll);
