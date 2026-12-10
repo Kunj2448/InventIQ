@@ -117,6 +117,11 @@ function formatStaffRequest(doc) {
         .join(', ')
     : '';
 
+  const resolvedCompanyName =
+    company?.companyName || doc.companyNameSnapshot || 'Company';
+  const resolvedPublicId =
+    company?.publicCompanyId || doc.publicCompanyIdSnapshot || '';
+
   return {
     id: String(doc._id),
     status: doc.status,
@@ -126,13 +131,18 @@ function formatStaffRequest(doc) {
     expiresAt: doc.expiresAt,
     processedAt: doc.processedAt || null,
     cancelledAt: doc.cancelledAt || null,
-    company: company
-      ? {
-          companyName: company.companyName,
-          businessCategory: company.businessCategory || 'General retail',
-          location: location || 'Verified Business',
-        }
-      : null,
+    decisionAt: doc.processedAt || doc.cancelledAt || null,
+    companyName: resolvedCompanyName,
+    publicCompanyId: resolvedPublicId,
+    company:
+      company || doc.companyNameSnapshot
+        ? {
+            companyName: resolvedCompanyName,
+            publicCompanyId: resolvedPublicId,
+            businessCategory: company?.businessCategory || 'General retail',
+            location: location || 'Verified Business',
+          }
+        : null,
     membership: membership
       ? {
           employeeId: membership.employeeId,
@@ -237,7 +247,7 @@ async function submitConnectionRequest({ rawCode, message = '', actorUser, idemp
   }
 
   const company = await Company.findById(invite.companyId)
-    .select('companyName businessCategory address.city address.state address.country status')
+    .select('publicCompanyId companyName businessCategory address.city address.state address.country status')
     .lean();
   if (!company || company.status !== 'active') {
     throw new ConnectionRequestError(
@@ -308,6 +318,8 @@ async function submitConnectionRequest({ rawCode, message = '', actorUser, idemp
         [
           {
             companyId: company._id,
+            companyNameSnapshot: company.companyName || '',
+            publicCompanyIdSnapshot: company.publicCompanyId || '',
             requesterUserId: actorUser._id,
             companyInviteId: liveInvite._id,
             inviteVersion: liveInvite.version || 1,
@@ -373,7 +385,7 @@ async function submitConnectionRequest({ rawCode, message = '', actorUser, idemp
     );
 
     const populated = await ConnectionRequest.findById(createdDoc._id)
-      .populate('companyId', 'companyName businessCategory address.city address.state address.country')
+      .populate('companyId', 'publicCompanyId companyName businessCategory address.city address.state address.country')
       .session(session)
       .lean();
 
@@ -408,7 +420,7 @@ async function listStaffConnectionRequests({ actorUser }) {
   const docs = await ConnectionRequest.find({ requesterUserId: actorUser._id })
     .sort({ createdAt: -1 })
     .limit(20)
-    .populate('companyId', 'companyName businessCategory address.city address.state address.country')
+    .populate('companyId', 'publicCompanyId companyName businessCategory address.city address.state address.country')
     .populate('approvedMembershipId', 'employeeId companyRole status')
     .lean();
 
@@ -428,7 +440,7 @@ async function getStaffConnectionRequest({ requestId, actorUser }) {
     _id: requestId,
     requesterUserId: actorUser._id,
   })
-    .populate('companyId', 'companyName businessCategory address.city address.state address.country')
+    .populate('companyId', 'publicCompanyId companyName businessCategory address.city address.state address.country')
     .populate('approvedMembershipId', 'employeeId companyRole status')
     .lean();
 
@@ -505,7 +517,7 @@ async function cancelStaffConnectionRequest({ requestId, actorUser }) {
     );
 
     const populated = await ConnectionRequest.findById(updated._id)
-      .populate('companyId', 'companyName businessCategory address.city address.state address.country')
+      .populate('companyId', 'publicCompanyId companyName businessCategory address.city address.state address.country')
       .session(session)
       .lean();
 

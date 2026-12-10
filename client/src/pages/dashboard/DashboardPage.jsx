@@ -53,6 +53,10 @@ export function DashboardPage() {
       ? hasPermission('sales:read_own') || hasPermission('sales:read_all')
       : false);
   const canViewNotifications = canOperatePos || canBrowseProducts || canViewSales;
+  const canViewInventory =
+    isAdmin ||
+    canBrowseProducts ||
+    (typeof hasPermission === 'function' ? hasPermission('inventory:read') : false);
 
   return () => {
       active = false;
@@ -86,6 +90,10 @@ export function DashboardPage() {
       ? hasPermission('sales:read_own') || hasPermission('sales:read_all')
       : false);
   const canViewNotifications = canOperatePos || canBrowseProducts || canViewSales;
+  const canViewInventory =
+    isAdmin ||
+    canBrowseProducts ||
+    (typeof hasPermission === 'function' ? hasPermission('inventory:read') : false);
 
   return (
     <div className="space-y-5 max-w-[1440px] mx-auto">
@@ -471,7 +479,7 @@ export function DashboardPage() {
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
               <section
                 aria-label="Personal sales overview"
-                className="xl:col-span-8 rounded-[8px] border border-border bg-surface overflow-hidden flex flex-col"
+                className={`${canViewInventory ? 'xl:col-span-8' : 'xl:col-span-12'} rounded-[8px] border border-border bg-surface overflow-hidden flex flex-col`}
               >
                 <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border border-b border-border">
                   <div className="p-4 sm:p-5">
@@ -509,19 +517,22 @@ export function DashboardPage() {
                     isAdmin={false}
                     currency={currency}
                     granularity={meta.granularity || 'day'}
+                    emptyAction={canOperatePos ? { label: 'Open POS', to: '/pos' } : null}
                   />
                 </div>
               </section>
 
-              <div className="xl:col-span-4">
-                <InventoryHealthCard
-                  operational={op}
-                  financial={null}
-                  lowStockProducts={data?.lowStockProducts || []}
-                  isAdmin={false}
-                  currency={currency}
-                />
-              </div>
+              {canViewInventory && (
+                <div className="xl:col-span-4">
+                  <InventoryHealthCard
+                    operational={op}
+                    financial={null}
+                    lowStockProducts={data?.lowStockProducts || []}
+                    isAdmin={false}
+                    currency={currency}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">

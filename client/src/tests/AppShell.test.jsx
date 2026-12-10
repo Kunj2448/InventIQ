@@ -106,7 +106,7 @@ describe('Phase 7 Application Shell, Navigation, Command Palette & Topbar', () =
     expect(screen.queryByRole('link', { name: 'Purchases' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Products' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Point of Sale' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sales' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'My Sales' })).toBeInTheDocument();
   });
 
   it('opens and closes mobile navigation drawer cleanly', () => {

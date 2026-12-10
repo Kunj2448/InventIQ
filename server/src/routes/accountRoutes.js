@@ -7,11 +7,16 @@ const {
   changeAccountPassword,
 } = require('../controllers/accountController');
 const {
+  getPersonalNotifications,
+  markPersonalNotificationAsRead,
+  markAllPersonalNotificationsAsRead,
+} = require('../controllers/notificationController');
+const {
   requireAuthentication,
   requireActiveAccount,
   requireVerifiedEmail,
 } = require('../middleware/authMiddleware');
-const { validateBody } = require('../middleware/validateMiddleware');
+const { validateBody, validateObjectIdParam } = require('../middleware/validateMiddleware');
 const {
   updateProfileSchema,
   updateSettingsSchema,
@@ -31,6 +36,14 @@ router.post(
   accountAuth,
   validateBody(changeAccountPasswordSchema),
   changeAccountPassword
+);
+router.get('/notifications', accountAuth, getPersonalNotifications);
+router.put('/notifications/read-all', accountAuth, markAllPersonalNotificationsAsRead);
+router.put(
+  '/notifications/:id/read',
+  accountAuth,
+  validateObjectIdParam('id'),
+  markPersonalNotificationAsRead
 );
 
 module.exports = router;

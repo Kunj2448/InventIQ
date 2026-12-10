@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import authService from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { formatDateTime } from '@/utils/formatters';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -42,6 +43,11 @@ export function StaffConnectPage() {
   const [submittingRequest, setSubmittingRequest] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const idempotencyKeyRef = useRef('');
+  const confirmDialogRef = useRef(null);
+
+  useFocusTrap(confirmOpen, confirmDialogRef, () => {
+    if (!submittingRequest) setConfirmOpen(false);
+  });
 
   const [cancelling, setCancelling] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
@@ -439,7 +445,11 @@ export function StaffConnectPage() {
                 <Input
                   id="connection-id-input"
                   value={connectionCode}
-                  onChange={(e) => setConnectionCode(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    setConnectionCode(e.target.value.toUpperCase());
+                    if (preview) setPreview(null);
+                    if (lookupError) setLookupError(null);
+                  }}
                   placeholder="IQ-XXXX-XXXX-XXXX-XXXX"
                   aria-describedby="connection-id-helper"
                   className="font-mono text-xs"
@@ -505,9 +515,18 @@ export function StaffConnectPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="request-confirm-title"
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !submittingRequest) {
+              setConfirmOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
         >
-          <Card className="w-full max-w-md border-border bg-surface shadow-lg">
+          <Card
+            ref={confirmDialogRef}
+            tabIndex={-1}
+            className="w-full max-w-md border-border bg-surface shadow-lg focus:outline-none"
+          >
             <CardHeader>
               <CardTitle id="request-confirm-title" className="text-base font-semibold text-foreground">
                 Confirm Company Connection Request

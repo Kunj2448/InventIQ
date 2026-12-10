@@ -24,6 +24,7 @@ export function CommandPalette({ isOpen, onOpenChange }) {
         companyRole: workspace?.companyRole,
         isAdmin,
         permissions,
+        includeStaffAccount: true,
       }),
     [user?.role, workspace?.companyRole, isAdmin, permissions]
   );

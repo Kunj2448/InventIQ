@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, Link } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, Building2, UserCog, Settings, HelpCircle, LayoutDashboard } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useSidebar } from '@/context/SidebarContext';
 import { useBusinessIdentity } from '@/hooks/useBusinessIdentity';
@@ -19,6 +19,7 @@ export function Sidebar() {
       companyRole: workspace?.companyRole,
       isAdmin,
       permissions,
+      includeStaffAccount: true,
     }
   );
 
@@ -164,41 +165,6 @@ export function Sidebar() {
             </div>
           </div>
         ))}
-        {!isAdmin && (
-          <div className="space-y-0.5 pt-2 border-t border-border">
-            {!isCollapsed && (
-              <p className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Staff Account
-              </p>
-            )}
-            {[
-              { to: '/staff/company', label: 'My Company', icon: Building2 },
-              { to: '/staff/profile', label: 'My Profile & Security', icon: UserCog },
-              { to: '/staff/settings', label: 'Personal Settings', icon: Settings },
-              { to: '/staff/help', label: 'Help & Support', icon: HelpCircle },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    cn(
-                      'relative flex items-center gap-2.5 rounded-[5px] px-2.5 py-1.5 text-[13px] font-medium transition-colors',
-                      isActive
-                        ? 'bg-[var(--iq-sidebar-active-bg)] text-foreground font-semibold shadow-[var(--iq-shadow-xs)]'
-                        : 'text-[var(--iq-sidebar-muted)] hover:bg-surface-hover hover:text-foreground',
-                      isCollapsed && 'justify-center px-0'
-                    )
-                  }
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {!isCollapsed && <span className="truncate">{item.label}</span>}
-                </NavLink>
-              );
-            })}
-          </div>
-        )}
       </nav>
 
       {/* Subtle System Status Footer (no duplicate profile/logout controls) */}

@@ -18,6 +18,7 @@ export function MobileNavigation() {
     companyRole: workspace?.companyRole,
     isAdmin,
     permissions,
+    includeStaffAccount: true,
   });
 
   useFocusTrap(isMobileOpen, drawerRef, closeMobile);

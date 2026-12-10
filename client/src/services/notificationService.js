@@ -13,6 +13,21 @@ export const notificationService = {
     return response.data;
   },
 
+  async getPersonalNotifications(params = {}) {
+    const response = await API.get('/account/notifications', { params });
+    return response.data;
+  },
+
+  async markPersonalAsRead(id) {
+    const response = await API.put(`/account/notifications/${id}/read`);
+    return response.data;
+  },
+
+  async markAllPersonalAsRead() {
+    const response = await API.put('/account/notifications/read-all');
+    return response.data;
+  },
+
   /**
    * Fetch Low Stock & Out of Stock inventory alerts
    */

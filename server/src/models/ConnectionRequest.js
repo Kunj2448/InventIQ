@@ -24,6 +24,16 @@ const connectionRequestSchema = new mongoose.Schema(
       immutable: true,
       index: true,
     },
+    companyNameSnapshot: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    publicCompanyIdSnapshot: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     requesterUserId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

@@ -59,7 +59,7 @@ export const NAVIGATION_GROUPS = [
         label: 'Categories',
         path: '/categories',
         icon: Layers,
-        roles: ['admin'],
+        roles: ['admin', 'staff'],
         requiredPermission: ['categories:read', 'categories:write'],
         groupLabel: 'Inventory',
         keywords: ['groups', 'classification'],
@@ -93,6 +93,7 @@ export const NAVIGATION_GROUPS = [
       {
         id: 'sales',
         label: 'Sales',
+        staffLabel: 'My Sales',
         path: '/sales',
         icon: Receipt,
         roles: ['admin', 'staff'],
@@ -226,6 +227,7 @@ export const NAVIGATION_GROUPS = [
         path: '/account/profile',
         icon: UserCog,
         roles: ['admin'],
+        adminOnly: true,
         requiredPermission: ['sales:read_own', 'sales:read_all', 'products:read', 'reports:read'],
         groupLabel: 'Account',
         keywords: ['profile', 'password', 'security', 'session'],
@@ -242,7 +244,7 @@ export const NAVIGATION_GROUPS = [
       },
       {
         id: 'staff-profile',
-        label: 'My Profile & Security',
+        label: 'My Profile',
         path: '/staff/profile',
         icon: UserCog,
         roles: ['staff'],
@@ -277,6 +279,7 @@ export const NAVIGATION_GROUPS = [
 export function getAuthorizedNavGroups(roleOrContext = 'staff', explicitPermissions = null) {
   let normalizedRole = 'staff';
   let permissions = explicitPermissions;
+  let includeStaffAccount = false;
 
   if (roleOrContext && typeof roleOrContext === 'object') {
     normalizedRole =
@@ -286,30 +289,41 @@ export function getAuthorizedNavGroups(roleOrContext = 'staff', explicitPermissi
         ? 'admin'
         : 'staff';
     permissions = Array.isArray(roleOrContext.permissions) ? roleOrContext.permissions : explicitPermissions;
+    includeStaffAccount = Boolean(roleOrContext.includeStaffAccount);
   } else {
     normalizedRole = roleOrContext === 'admin' || roleOrContext === 'company_admin' ? 'admin' : 'staff';
   }
 
   return NAVIGATION_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => {
-      if (normalizedRole === 'admin' && !item.roles.includes('admin')) return false;
-      if (Array.isArray(permissions)) {
-        if (normalizedRole === 'admin') {
-          if (!item.requiredPermission || permissions.length === 0) return true;
+    items: group.items
+      .filter((item) => {
+        if (normalizedRole === 'admin' && !item.roles.includes('admin')) return false;
+        if (item.adminOnly && normalizedRole !== 'admin') return false;
+        if (Array.isArray(permissions)) {
+          if (normalizedRole === 'admin') {
+            if (!item.requiredPermission || permissions.length === 0) return true;
+            const reqList = Array.isArray(item.requiredPermission)
+              ? item.requiredPermission
+              : [item.requiredPermission];
+            return reqList.some((p) => permissions.includes(p));
+          }
+          if (item.allowStaffWithoutPermission) {
+            return includeStaffAccount;
+          }
+          if (!item.requiredPermission) return false;
           const reqList = Array.isArray(item.requiredPermission)
             ? item.requiredPermission
             : [item.requiredPermission];
           return reqList.some((p) => permissions.includes(p));
         }
-        if (!item.requiredPermission) return false;
-        const reqList = Array.isArray(item.requiredPermission)
-          ? item.requiredPermission
-          : [item.requiredPermission];
-        return reqList.some((p) => permissions.includes(p));
-      }
-      return item.roles.includes(normalizedRole);
-    }),
+        return item.roles.includes(normalizedRole);
+      })
+      .map((item) =>
+        normalizedRole === 'staff' && item.staffLabel
+          ? { ...item, label: item.staffLabel }
+          : item
+      ),
   })).filter((group) => group.items.length > 0);
 }
 

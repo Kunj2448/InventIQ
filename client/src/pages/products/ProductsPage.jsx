@@ -55,7 +55,8 @@ function resolveStockStatus(p) {
 }
 
 export function ProductsPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, permissions = [] } = useAuth();
+  const canExportProducts = isAdmin || permissions.includes('products:export');
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -564,16 +565,18 @@ export function ProductsPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => handleExportCsv(false)}
-            isLoading={exportLoading}
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Export CSV</span>
-          </Button>
+          {canExportProducts && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleExportCsv(false)}
+              isLoading={exportLoading}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Export CSV</span>
+            </Button>
+          )}
           {isAdmin && (
             <Button type="button" size="sm" onClick={handleOpenCreate}>
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -802,14 +805,16 @@ export function ProductsPage() {
                     Restore Selected
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => handleExportCsv(true)}
-                >
-                  Export Selected
-                </Button>
+                {canExportProducts && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => handleExportCsv(true)}
+                  >
+                    Export Selected
+                  </Button>
+                )}
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}

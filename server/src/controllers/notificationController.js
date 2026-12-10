@@ -27,7 +27,7 @@ const getNotifications = async (req, res, next) => {
     const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
     const companyId = await resolveScopedCompanyId(req);
 
-    const query = { companyId };
+    const query = { companyId, scope: 'company' };
     if (!isAdmin) {
       query.module = { $in: STAFF_ALLOWED_MODULES };
     }
@@ -43,8 +43,8 @@ const getNotifications = async (req, res, next) => {
     }
 
     const unreadFilter = isAdmin
-      ? { companyId, isRead: false }
-      : { companyId, isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
+      ? { companyId, scope: 'company', isRead: false }
+      : { companyId, scope: 'company', isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
 
     const [notifications, total, unreadCount] = await Promise.all([
       Notification.find(query)
@@ -151,8 +151,8 @@ const markAsRead = async (req, res, next) => {
     ).lean();
 
     const unreadFilter = isAdmin
-      ? { companyId, isRead: false }
-      : { companyId, isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
+      ? { companyId, scope: 'company', isRead: false }
+      : { companyId, scope: 'company', isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
     const unreadCount = await Notification.countDocuments(unreadFilter);
 
     return sendSuccess(res, 'Notification marked as read', { notification, unreadCount });
@@ -222,6 +222,118 @@ const clearAllNotifications = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Get personal account and membership notifications for the authenticated user
+ * @route   GET /api/account/notifications
+ * @access  Protected (accountAuth — no active company membership required)
+ */
+const getPersonalNotifications = async (req, res, next) => {
+  try {
+    const { page, limit, skip } = parsePagination(req.query, 15);
+    const { isRead, category, search } = req.query;
+
+    const baseScope = {
+      recipientUserId: req.user._id,
+      scope: { $in: ['account', 'membership'] },
+    };
+    const query = { ...baseScope };
+
+    if (isRead === 'true') query.isRead = true;
+    if (isRead === 'false') query.isRead = false;
+    if (category && category !== 'all') {
+      const allowedCategories = ['connection', 'staff', 'auth', 'company'];
+      if (allowedCategories.includes(String(category).toLowerCase())) {
+        query.module = String(category).toLowerCase();
+      }
+    }
+    if (search && String(search).trim() !== '') {
+      const searchRegex = new RegExp(escapeRegex(search), 'i');
+      query.$or = [{ title: searchRegex }, { message: searchRegex }];
+    }
+
+    const [notifications, total, unreadCount] = await Promise.all([
+      Notification.find(query)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Notification.countDocuments(query),
+      Notification.countDocuments({ ...baseScope, isRead: false }),
+    ]);
+
+    const totalPages = Math.ceil(total / limit) || 1;
+
+    return sendSuccess(res, 'Personal notifications fetched successfully', {
+      notifications,
+      unreadCount,
+      pagination: {
+        total,
+        page,
+        pages: totalPages,
+        limit,
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Mark a single personal notification as read
+ * @route   PUT /api/account/notifications/:id/read
+ * @access  Protected (accountAuth)
+ */
+const markPersonalNotificationAsRead = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!id.match(/^[0-9a-fA-F]{24}$/)) {
+      return sendError(res, 'Invalid notification ID format', 400);
+    }
+
+    const baseScope = {
+      recipientUserId: req.user._id,
+      scope: { $in: ['account', 'membership'] },
+    };
+    const notification = await Notification.findOneAndUpdate(
+      { _id: id, ...baseScope },
+      { isRead: true },
+      { returnDocument: 'after' }
+    ).lean();
+
+    if (!notification) {
+      return sendError(res, 'Notification not found', 404);
+    }
+
+    const unreadCount = await Notification.countDocuments({ ...baseScope, isRead: false });
+    return sendSuccess(res, 'Notification marked as read', { notification, unreadCount });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Mark all personal notifications for the authenticated user as read
+ * @route   PUT /api/account/notifications/read-all
+ * @access  Protected (accountAuth)
+ */
+const markAllPersonalNotificationsAsRead = async (req, res, next) => {
+  try {
+    await Notification.updateMany(
+      {
+        recipientUserId: req.user._id,
+        scope: { $in: ['account', 'membership'] },
+        isRead: false,
+      },
+      { isRead: true }
+    );
+    return sendSuccess(res, 'All personal notifications marked as read', { unreadCount: 0 });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getNotifications,
   getLowStockAlerts,
@@ -229,4 +341,7 @@ module.exports = {
   markAllAsRead,
   deleteNotification,
   clearAllNotifications,
+  getPersonalNotifications,
+  markPersonalNotificationAsRead,
+  markAllPersonalNotificationsAsRead,
 };

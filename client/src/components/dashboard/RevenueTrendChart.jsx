@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ResponsiveContainer,
   BarChart,
@@ -30,6 +31,7 @@ export function RevenueTrendChart({
   currency = 'INR',
   granularity = 'day',
   embedded = false,
+  emptyAction = null,
 }) {
   const modeOptions = useMemo(() => {
     if (!isAdmin) {
@@ -70,8 +72,16 @@ export function RevenueTrendChart({
   const renderChart = () => {
     if (!hasAnyValues) {
       return (
-        <div className="h-56 flex items-center justify-center text-xs text-muted-foreground">
-          No {granularity === 'month' ? 'monthly' : 'daily'} transactions recorded for this period.
+        <div className="min-h-[140px] py-6 px-4 flex flex-col items-center justify-center text-center gap-2 text-xs text-muted-foreground">
+          <p>No {granularity === 'month' ? 'monthly' : 'daily'} transactions recorded for this period.</p>
+          {emptyAction && (
+            <Link
+              to={emptyAction.to}
+              className="inline-flex items-center px-3 py-1.5 rounded-[5px] border border-border bg-surface text-foreground font-medium hover:bg-surface-hover transition-colors"
+            >
+              {emptyAction.label}
+            </Link>
+          )}
         </div>
       );
     }

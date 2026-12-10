@@ -23,6 +23,7 @@ import { StaffConnectPage } from '@/pages/staff/StaffConnectPage';
 import { StaffOverviewPage } from '@/pages/staff/StaffOverviewPage';
 import { StaffRequestsPage } from '@/pages/staff/StaffRequestsPage';
 import { StaffHelpPage } from '@/pages/staff/StaffHelpPage';
+import { StaffNotificationsPage } from '@/pages/staff/StaffNotificationsPage';
 import { StaffWorkspacePlaceholderPage } from '@/pages/staff/StaffWorkspacePlaceholderPage';
 import { StaffProfilePage } from '@/pages/staff/StaffProfilePage';
 import { StaffSettingsPage } from '@/pages/staff/StaffSettingsPage';
@@ -265,14 +266,7 @@ export function AppRoutes() {
           <Route path="/staff/overview" element={<StaffOverviewPage />} />
           <Route path="/staff/connect" element={<StaffConnectPage />} />
           <Route path="/staff/requests" element={<StaffRequestsPage />} />
-          <Route
-            path="/staff/notifications"
-            element={
-              <Suspense fallback={<RouteLoader />}>
-                <NotificationsPage />
-              </Suspense>
-            }
-          />
+          <Route path="/staff/notifications" element={<StaffNotificationsPage />} />
         </Route>
       </Route>
 
