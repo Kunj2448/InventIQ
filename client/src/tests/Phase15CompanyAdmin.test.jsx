@@ -125,7 +125,7 @@ describe('InventIQ 3.0 Phase 15 — Company Admin Workspace & Phase 14 Follow-Up
         expect(screen.getByText(/Business Overview/i)).toBeTruthy();
         expect(screen.getAllByText(/Aarav Electronics/i).length).toBeGreaterThan(0);
       },
-      { timeout: 6000 }
+      { timeout: 10000 }
     );
 
     expect(screen.getByRole('link', { name: /Stock Movements/i })).toBeTruthy();

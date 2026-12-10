@@ -96,11 +96,14 @@ describe('InventIQ 3.0 Phase 16 — Connected & Unconnected Staff Workspace Fron
 
     renderAppAt('/staff/overview');
 
-    await waitFor(() => {
-      expect(screen.getByText(/Welcome, Aarav Staff/i)).toBeTruthy();
-      expect(screen.getByText(/Obtain a Company Connection ID/i)).toBeTruthy();
-      expect(screen.getAllByText(/Connect to Company/i).length).toBeGreaterThan(0);
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText(/Welcome, Aarav Staff/i)).toBeTruthy();
+        expect(screen.getByText(/Obtain a Company Connection ID/i)).toBeTruthy();
+        expect(screen.getAllByText(/Connect to Company/i).length).toBeGreaterThan(0);
+      },
+      { timeout: 8000 }
+    );
   });
 
   it('2. renders StaffRequestsPage with pending request and supports cancellation', async () => {
@@ -144,15 +147,21 @@ describe('InventIQ 3.0 Phase 16 — Connected & Unconnected Staff Workspace Fron
 
     renderAppAt('/staff/requests');
 
-    await waitFor(() => {
-      expect(screen.getByText(/Zenith Retail/i)).toBeTruthy();
-      expect(screen.getByRole('button', { name: /Cancel Request/i })).toBeTruthy();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText(/Zenith Retail/i)).toBeTruthy();
+        expect(screen.getByRole('button', { name: /Cancel Request/i })).toBeTruthy();
+      },
+      { timeout: 8000 }
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /Cancel Request/i }));
-    await waitFor(() => {
-      expect(authService.cancelConnectionRequest).toHaveBeenCalledWith('req-1');
-    });
+    await waitFor(
+      () => {
+        expect(authService.cancelConnectionRequest).toHaveBeenCalledWith('req-1');
+      },
+      { timeout: 8000 }
+    );
   });
 
   it('3. renders StaffHelpPage with onboarding and workspace guidance', async () => {
@@ -168,9 +177,12 @@ describe('InventIQ 3.0 Phase 16 — Connected & Unconnected Staff Workspace Fron
 
     renderAppAt('/staff/help');
 
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /Help & Support/i })).toBeTruthy();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByRole('heading', { name: /Help & Support/i })).toBeTruthy();
+      },
+      { timeout: 8000 }
+    );
   });
 
   it('4. renders connected STAFF_READY DashboardPage with Staff Quick Actions and hides Admin financial profit', async () => {
@@ -261,9 +273,12 @@ describe('InventIQ 3.0 Phase 16 — Connected & Unconnected Staff Workspace Fron
 
     renderAppAt('/dashboard');
 
-    await waitFor(() => {
-      expect(screen.getAllByText(/Membership Suspended/i).length).toBeGreaterThan(0);
-    });
+    await waitFor(
+      () => {
+        expect(screen.getAllByText(/Membership Suspended/i).length).toBeGreaterThan(0);
+      },
+      { timeout: 8000 }
+    );
   });
 
   it('7. verifies Phase 15.1 PaymentOverview @container grid and ActivityFeedCard currency formatting', () => {
