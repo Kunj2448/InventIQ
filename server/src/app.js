@@ -162,6 +162,34 @@ function createApp(envConfig) {
     next();
   });
 
+  // Optional emergency/cutover write-freeze mode (blocks mutations across business, onboarding, registration, and account routes)
+  app.use('/api', (req, res, next) => {
+    if (process.env.MAINTENANCE_WRITE_FREEZE !== 'true') {
+      return next();
+    }
+    const method = (req.method || 'GET').toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+      return next();
+    }
+    const reqPath = req.path || '';
+    // Allow health checks, explicit logout, and Super Admin platform governance endpoints
+    if (
+      reqPath.startsWith('/health') ||
+      reqPath === '/auth/logout' ||
+      reqPath === '/auth/login' ||
+      reqPath.startsWith('/platform')
+    ) {
+      return next();
+    }
+    res.setHeader('Retry-After', '300');
+    return res.status(503).json({
+      success: false,
+      code: 'MAINTENANCE_MODE',
+      message: 'InventIQ is currently in a scheduled maintenance write-freeze. Please try again shortly.',
+      data: null,
+    });
+  });
+
   // Mount Central API Routes
   app.use('/api', apiRoutes);
 

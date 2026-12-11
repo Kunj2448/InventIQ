@@ -165,7 +165,7 @@ export function PlatformDashboardPage() {
             <PlatformMetricCard
               title="Active Sessions"
               value={kpis.activeSessions ?? 0}
-              subtitle={`${kpis.verifiedUsers ?? 0} verified accounts · ${kpis.suspendedUsers ?? 0} suspended`}
+              subtitle="Live authenticated sessions across all accounts"
               icon={KeyRound}
             />
           </div>
