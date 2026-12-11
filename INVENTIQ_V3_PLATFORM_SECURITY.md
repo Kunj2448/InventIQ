@@ -33,3 +33,4 @@ InventIQ enforces a single designated Super Admin (`platformRole: 'super_admin'`
   - Preserves `/api/health`, `/api/account/*` personal endpoints, and `/api/platform/*` for MFA-verified Super Admin so the platform owner cannot be locked out.
 - **Platform Announcements (`POST /api/platform/announcements`):**
   - Allows MFA-verified Super Admin to publish sanitized plain-text platform announcements (`createPlatformNotification` + `PLATFORM_ANNOUNCEMENT_PUBLISHED` audit log) without arbitrary HTML/script injection or unbounded fan-out.
+

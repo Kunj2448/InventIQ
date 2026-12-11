@@ -150,18 +150,18 @@ export function PlatformCompaniesPage() {
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-xs text-muted-foreground">
                 <tr>
-                  <th className="text-left px-4 py-3 font-medium">Company</th>
-                  <th className="text-left px-4 py-3 font-medium">Owner</th>
-                  <th className="text-left px-4 py-3 font-medium">Category</th>
-                  <th className="text-left px-4 py-3 font-medium">Memberships (Active / Total)</th>
-                  <th className="text-left px-4 py-3 font-medium">Status</th>
-                  <th className="text-right px-4 py-3 font-medium">Actions</th>
+                  <th className="text-left px-3 sm:px-4 py-3 font-medium">Company</th>
+                  <th className="hidden xl:table-cell text-left px-4 py-3 font-medium">Owner</th>
+                  <th className="hidden xl:table-cell text-left px-4 py-3 font-medium">Category</th>
+                  <th className="hidden xl:table-cell text-left px-4 py-3 font-medium">Memberships</th>
+                  <th className="text-left px-3 sm:px-4 py-3 font-medium">Status</th>
+                  <th className="text-right px-3 sm:px-4 py-3 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {items.map((c) => (
                   <tr key={c.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3">
+                    <td className="px-3 sm:px-4 py-3">
                       <Link
                         to={`/platform/companies/${c.id}`}
                         className="font-medium text-foreground hover:text-primary"
@@ -171,30 +171,33 @@ export function PlatformCompaniesPage() {
                       <div className="text-[11px] text-muted-foreground font-mono">
                         {c.publicCompanyId}
                       </div>
+                      <div className="xl:hidden text-[11px] text-muted-foreground mt-0.5 truncate max-w-[180px]">
+                        {c.owner?.fullName || '—'} · {c.activeEmployeeCount}/{c.employeeCount} active
+                      </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="hidden xl:table-cell px-4 py-3">
                       <div className="text-xs font-medium text-foreground">
                         {c.owner?.fullName || '—'}
                       </div>
                       <div className="text-[11px] text-muted-foreground">{c.owner?.email || ''}</div>
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">
+                    <td className="hidden xl:table-cell px-4 py-3 text-xs text-muted-foreground">
                       {c.businessCategory || '—'}
                     </td>
-                    <td className="px-4 py-3 text-xs font-mono text-foreground">
+                    <td className="hidden xl:table-cell px-4 py-3 text-xs font-mono text-foreground">
                       {c.activeEmployeeCount} / {c.employeeCount}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 sm:px-4 py-3">
                       <PlatformStatusBadge status={c.status} />
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-2">
+                    <td className="px-3 sm:px-4 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5 sm:gap-2 flex-wrap">
                         <Link
                           to={`/platform/companies/${c.id}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-border text-xs text-foreground hover:bg-muted/50"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-border text-xs text-foreground hover:bg-muted/50"
                         >
                           <Eye className="h-3.5 w-3.5" />
-                          Inspect
+                          <span className="hidden sm:inline">Inspect</span>
                         </Link>
                         {c.status === 'active' ? (
                           <Button

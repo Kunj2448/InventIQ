@@ -2,6 +2,7 @@ const Company = require('../models/Company');
 const CompanyInvite = require('../models/CompanyInvite');
 const ConnectionRequest = require('../models/ConnectionRequest');
 const { runInTransaction } = require('../utils/transaction');
+const { assertActiveCompanyWriteFence } = require('../utils/tenantAuthorization');
 const { logSecurityEvent } = require('../utils/securityLogger');
 
 const {
@@ -112,6 +113,7 @@ async function generateCompanyConnectionId({ companyId, actorUser, expiresInDays
   }
 
   const result = await runInTransaction(async (session) => {
+    await assertActiveCompanyWriteFence(companyId, session);
     if (existingActive) {
       await CompanyInvite.updateOne(
         { _id: existingActive._id, status: 'active' },
@@ -168,6 +170,7 @@ async function rotateCompanyConnectionId({ companyId, actorUser, expiresInDays =
     );
 
     let expiredPendingRequestsCount = 0;
+    await assertActiveCompanyWriteFence(companyId, session);
     if (prevActive) {
       const expiredRes = await ConnectionRequest.updateMany(
         { companyId, companyInviteId: prevActive._id, status: 'pending' },

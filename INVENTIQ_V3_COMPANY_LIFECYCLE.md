@@ -32,3 +32,4 @@
 - `assertActiveTenantAuthorization` (`server/src/utils/tenantAuthorization.js`) and `approveCompanyConnectionRequest` (`server/src/services/connectionRequestService.js`) perform a transactional `Company.findOneAndUpdate({ _id: companyId, status: 'active' }, { $set: { lastActivityAt: new Date() } }, { session })` write-fence inside MongoDB replica-set transactions.
 - Because `suspendCompany` also writes to the same `Company` document inside `runInTransaction`, MongoDB WiredTiger document-level locking serializes concurrent sales, purchases, and membership approvals against suspension: operations that commit before suspension remain valid, while operations racing behind suspension fail with `403 COMPANY_SUSPENDED`.
 - **Limitation:** Single-node/replica-set MongoDB transactions guarantee serializability on `Company` writes; read-only GET endpoints rely on fresh DB state checks per request in `requireAuthentication` / `resolveAuthContext`.
+

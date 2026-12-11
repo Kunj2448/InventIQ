@@ -11,6 +11,28 @@ class TenantAuthorizationError extends Error {
   }
 }
 
+async function assertActiveCompanyWriteFence(companyId, session = null) {
+  if (!companyId) {
+    throw new TenantAuthorizationError('Active company context is required.', 403, 'TENANT_CONTEXT_REQUIRED');
+  }
+  const company = session
+    ? await Company.findOneAndUpdate(
+        { _id: companyId, status: 'active' },
+        { $set: { lastActivityAt: new Date() } },
+        { session, returnDocument: 'after' }
+      )
+        .select('status ownerUserId companyName authVersion')
+        .lean()
+    : await Company.findById(companyId)
+        .select('status ownerUserId companyName authVersion')
+        .lean();
+
+  if (!company || company.status === 'suspended' || company.status === 'archived') {
+    throw new TenantAuthorizationError('Company workspace is suspended or unavailable.', 403, 'COMPANY_SUSPENDED');
+  }
+  return company;
+}
+
 /**
  * Transaction-compatible authorization fence.
  * Re-validates Company, User, active Membership, and required permissions INSIDE the active
@@ -24,29 +46,7 @@ async function assertActiveTenantAuthorization({
   requiredPermissions = [],
   session = null,
 }) {
-  if (!companyId) {
-    throw new TenantAuthorizationError('Active company context is required.', 403, 'TENANT_CONTEXT_REQUIRED');
-  }
-
-  let company = null;
-  if (session) {
-    // Write-fence on Company document forces MongoDB transaction serialization against concurrent suspendCompany
-    company = await Company.findOneAndUpdate(
-      { _id: companyId, status: 'active' },
-      { $set: { lastActivityAt: new Date() } },
-      { session, returnDocument: 'after' }
-    )
-      .select('status ownerUserId companyName authVersion')
-      .lean();
-  } else {
-    company = await Company.findById(companyId)
-      .select('status ownerUserId companyName authVersion')
-      .lean();
-  }
-
-  if (!company || company.status === 'suspended' || company.status === 'archived') {
-    throw new TenantAuthorizationError('Company workspace is suspended or unavailable.', 403, 'COMPANY_SUSPENDED');
-  }
+  const company = await assertActiveCompanyWriteFence(companyId, session);
 
   // Legacy test-mode transactions without membershipId only need active company + active user
   if (!membershipId) {
@@ -120,6 +120,7 @@ function hasEffectivePermission(req, permissionKey) {
 
 module.exports = {
   TenantAuthorizationError,
+  assertActiveCompanyWriteFence,
   assertActiveTenantAuthorization,
   getRequestTenantContext,
   hasEffectivePermission,

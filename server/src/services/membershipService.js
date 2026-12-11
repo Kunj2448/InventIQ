@@ -6,6 +6,7 @@ const ConnectionRequest = require('../models/ConnectionRequest');
 const Notification = require('../models/Notification');
 const Session = require('../models/Session');
 const { runInTransaction } = require('../utils/transaction');
+const { assertActiveCompanyWriteFence } = require('../utils/tenantAuthorization');
 const { createTenantRepository } = require('../utils/tenantRepository');
 const {
   PERMISSION_VOCABULARY,
@@ -280,6 +281,7 @@ async function updateMemberProfile({ companyId, membershipId, actorUser, designa
   }
 
   return runInTransaction(async (session) => {
+    await assertActiveCompanyWriteFence(companyId, session);
     const memberRepo = createTenantRepository(Membership, companyId);
     const existing = await memberRepo.findById(membershipId, {
       populate: { path: 'userId', select: 'fullName email emailVerifiedAt' },
@@ -374,6 +376,7 @@ async function updateMemberPermissions({ companyId, membershipId, actorUser, per
   }
 
   return runInTransaction(async (session) => {
+    await assertActiveCompanyWriteFence(companyId, session);
     const memberRepo = createTenantRepository(Membership, companyId);
     const existing = await memberRepo.findById(membershipId, {
       populate: { path: 'userId', select: 'fullName email emailVerifiedAt' },
@@ -469,6 +472,7 @@ async function suspendMember({ companyId, membershipId, actorUser, reason }) {
   }
 
   return runInTransaction(async (session) => {
+    await assertActiveCompanyWriteFence(companyId, session);
     const memberRepo = createTenantRepository(Membership, companyId);
     const existing = await memberRepo.findById(membershipId, {
       populate: { path: 'userId', select: 'fullName email emailVerifiedAt' },
@@ -574,6 +578,7 @@ async function reactivateMember({ companyId, membershipId, actorUser, reason = '
   }
 
   return runInTransaction(async (session) => {
+    await assertActiveCompanyWriteFence(companyId, session);
     const memberRepo = createTenantRepository(Membership, companyId);
     const existing = await memberRepo.findById(membershipId, {
       populate: { path: 'userId', select: 'fullName email emailVerifiedAt isActive accountStatus' },
@@ -698,6 +703,7 @@ async function removeMember({ companyId, membershipId, actorUser, reason }) {
   }
 
   return runInTransaction(async (session) => {
+    await assertActiveCompanyWriteFence(companyId, session);
     const memberRepo = createTenantRepository(Membership, companyId);
     const existing = await memberRepo.findById(membershipId, {
       populate: { path: 'userId', select: 'fullName email emailVerifiedAt' },
