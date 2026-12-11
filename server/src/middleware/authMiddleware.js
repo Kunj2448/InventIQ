@@ -148,19 +148,11 @@ const requireActiveAccount = (req, res, next) => {
 };
 
 /**
- * 3. Require verified email (emailVerifiedAt must be non-null).
+ * 3. Active non-disabled account check (email verification is no longer required in V3).
  */
 const requireVerifiedEmail = (req, res, next) => {
   if (!req.authContext) {
     return sendAuthError(res, 'Authentication required.', 401, 'AUTH_REQUIRED');
-  }
-  if (!req.authContext.emailVerified) {
-    return sendAuthError(
-      res,
-      'Email verification is required before accessing this resource.',
-      403,
-      ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED
-    );
   }
   next();
 };
@@ -586,14 +578,6 @@ const requireOperationalAccess = (permissionKeyOrKeys = null) => {
             Boolean(ctx.membershipStatus);
 
           if (!isTestEnv || isExplicitV3Runtime || isV3ManagedUser) {
-            if (!ctx.emailVerified) {
-              return sendAuthError(
-                res,
-                'Email verification required.',
-                403,
-                ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED
-              );
-            }
             if (ctx.companyStatus === 'suspended' || ctx.companyStatus === 'archived') {
               return sendAuthError(res, 'Company workspace is suspended.', 403, ACCESS_STATES.COMPANY_SUSPENDED);
             }

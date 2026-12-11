@@ -6,7 +6,7 @@ const Setting = require('../models/Setting');
 const Counter = require('../models/Counter');
 const Session = require('../models/Session');
 const IdempotencyRecord = require('../models/IdempotencyRecord');
-const EmailVerificationToken = require('../models/EmailVerificationToken');
+const CompanyInvite = require('../models/CompanyInvite');
 const PlatformSetting = require('../models/PlatformSetting');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { runInTransaction } = require('../utils/transaction');
@@ -14,45 +14,208 @@ const { PERMISSION_VOCABULARY } = require('../utils/permissions');
 const { resolveAuthContext, buildAuthResponse } = require('../services/authService');
 const { logSecurityEvent } = require('../utils/securityLogger');
 const { createPlatformNotification } = require('../services/notificationService');
-const {
-  RESEND_COOLDOWN_MS,
-  issueAndDeliverVerificationEmail,
-  buildGenericRegistrationSuccess,
-  registerPublicAccount,
-} = require('../services/registrationService');
+const { registerPublicAccount } = require('../services/registrationService');
 
 async function handlePublicRegistration(accountType, req, res, next) {
   try {
-    const result = await registerPublicAccount({
-      accountType,
-      fullName: req.body.fullName,
-      email: req.body.email,
-      phone: req.body.phone,
-      password: req.body.password,
-      confirmPassword: req.body.confirmPassword,
-      termsVersion: req.body.termsVersion,
-      req,
+    const hasInlineCompany = accountType === 'company_admin' && Boolean(req.body.companyName);
+
+    if (!hasInlineCompany) {
+      const result = await registerPublicAccount({
+        accountType,
+        fullName: req.body.fullName,
+        email: req.body.email,
+        phone: req.body.phone,
+        password: req.body.password,
+        confirmPassword: req.body.confirmPassword,
+        termsVersion: req.body.termsVersion,
+      });
+
+      if (result.errorStatus) {
+        return sendError(res, result.errorMessage, result.errorStatus);
+      }
+
+      return sendSuccess(
+        res,
+        'Account created successfully. Save your recovery codes and sign in.',
+        {
+          registrationAccepted: true,
+          emailVerificationRequired: false,
+          user: result.user,
+          recoveryCodes: result.recoveryCodes,
+        },
+        201
+      );
+    }
+
+    // Transactional Company Admin + Company Workspace + Owner Membership + Settings + Connection ID creation
+    const txResult = await runInTransaction(async (session) => {
+      const result = await registerPublicAccount({
+        accountType: 'company_admin',
+        fullName: req.body.fullName,
+        email: req.body.email,
+        phone: req.body.phone,
+        password: req.body.password,
+        confirmPassword: req.body.confirmPassword,
+        termsVersion: req.body.termsVersion,
+        session,
+      });
+
+      if (result.errorStatus) {
+        const err = new Error(result.errorMessage);
+        err.statusCode = result.errorStatus;
+        throw err;
+      }
+
+      const user = result.user;
+      const publicCompanyId = `CMP-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+      const companyName = req.body.companyName.trim();
+      const businessCategory = req.body.businessCategory || 'General retail';
+
+      const [company] = await Company.create(
+        [
+          {
+            publicCompanyId,
+            companyName,
+            legalBusinessName: companyName,
+            businessCategory,
+            businessEmail: req.body.businessEmail || user.email,
+            businessPhone: req.body.businessPhone || user.phone || '',
+            gstNumber: req.body.taxRegistered ? String(req.body.gstNumber || '').toUpperCase() : '',
+            address: {
+              street: req.body.street || '',
+              city: req.body.city || '',
+              state: req.body.state || '',
+              country: req.body.country || 'India',
+              postalCode: req.body.postalCode || '',
+            },
+            ownerUserId: user._id,
+            status: 'active',
+            onboardingStatus: 'completed',
+          },
+        ],
+        { session }
+      );
+
+      const [membership] = await Membership.create(
+        [
+          {
+            companyId: company._id,
+            userId: user._id,
+            companyRole: 'company_admin',
+            employeeId: 'OWN-0001',
+            permissions: [...PERMISSION_VOCABULARY],
+            status: 'active',
+            approvedBy: user._id,
+            joinedAt: new Date(),
+          },
+        ],
+        { session }
+      );
+
+      await Setting.create(
+        [
+          {
+            companyId: company._id,
+            businessName: companyName,
+            ownerName: user.fullName,
+            email: req.body.businessEmail || user.email,
+            phone: req.body.businessPhone || user.phone || '',
+            gstNumber: req.body.taxRegistered ? String(req.body.gstNumber || '').toUpperCase() : '',
+            address: req.body.street || '',
+            city: req.body.city || '',
+            state: req.body.state || '',
+            country: req.body.country || 'India',
+            postalCode: req.body.postalCode || '',
+            currency: req.body.currency || 'INR',
+            currencySymbol: '₹',
+            timeZone: req.body.timeZone || 'Asia/Kolkata',
+            dateFormat: req.body.dateFormat || 'DD/MM/YYYY',
+            invoicePrefix: req.body.invoicePrefix || 'INV-2026-',
+            startingInvoiceNumber: 1001,
+            purchasePrefix: req.body.purchasePrefix || 'PUR-2026-',
+          },
+        ],
+        { session }
+      );
+
+      await Counter.create(
+        [
+          { companyId: company._id, scope: 'sale_invoice', seq: 1000 },
+          { companyId: company._id, scope: 'purchase_order', seq: 1000 },
+          { companyId: company._id, scope: 'employee', seq: 0 },
+          { companyId: company._id, scope: 'employee_seq', seq: 1 },
+        ],
+        { session, ordered: true }
+      );
+
+      const rawConnectionCode = CompanyInvite.generateConnectionCode();
+      await CompanyInvite.create(
+        [
+          {
+            companyId: company._id,
+            codeDigest: CompanyInvite.hashConnectionCode(rawConnectionCode),
+            codeHint: CompanyInvite.buildCodeHint(rawConnectionCode),
+            status: 'active',
+            version: 1,
+            createdBy: user._id,
+          },
+        ],
+        { session }
+      );
+
+      await logSecurityEvent({
+        actor: user,
+        companyId: company._id,
+        action: 'COMPANY_CREATED',
+        moduleName: 'company',
+        description: `Company workspace created during registration (${publicCompanyId})`,
+        targetId: company._id,
+        metadata: { publicCompanyId, businessCategory },
+        session,
+      });
+
+      return {
+        user,
+        company,
+        membership,
+        connectionCode: rawConnectionCode,
+        recoveryCodes: result.recoveryCodes,
+      };
     });
 
-    if (result.errorStatus) {
-      return sendError(res, result.errorMessage, result.errorStatus);
-    }
-    if (result.genericAccepted) {
-      return buildGenericRegistrationSuccess(res);
-    }
+    await createPlatformNotification({
+      title: 'New Company Workspace Created',
+      message: `${txResult.company.companyName} (${txResult.company.publicCompanyId}) completed onboarding.`,
+      type: 'info',
+      priority: 'low',
+      module: 'platform',
+      targetPath: `/platform/companies/${String(txResult.company._id)}`,
+      createdBy: txResult.user._id,
+    });
 
     return sendSuccess(
       res,
-      'Registration successful. Please verify your email address.',
+      'Company Admin account and workspace created successfully.',
       {
         registrationAccepted: true,
-        emailVerificationRequired: true,
-        emailDeliveryStatus: result.emailDeliveryStatus,
-        user: result.user,
+        emailVerificationRequired: false,
+        user: txResult.user,
+        company: {
+          id: String(txResult.company._id),
+          publicCompanyId: txResult.company.publicCompanyId,
+          companyName: txResult.company.companyName,
+          status: txResult.company.status,
+        },
+        connectionCode: txResult.connectionCode,
+        recoveryCodes: txResult.recoveryCodes,
       },
       201
     );
   } catch (error) {
+    if (error && error.statusCode) {
+      return sendError(res, error.message, error.statusCode);
+    }
     next(error);
   }
 }
@@ -68,139 +231,6 @@ const registerCompanyAdmin = async (req, res, next) =>
  */
 const registerStaff = async (req, res, next) =>
   handlePublicRegistration('staff', req, res, next);
-
-/**
- * POST /api/auth/email/verify
- */
-const verifyEmail = async (req, res, next) => {
-  try {
-    const { token } = req.body;
-    const tokenHash = EmailVerificationToken.hashToken(token);
-    const now = new Date();
-
-    const consumed = await EmailVerificationToken.findOneAndUpdate(
-      {
-        tokenHash,
-        purpose: 'email_verification',
-        consumedAt: null,
-        expiresAt: { $gt: now },
-      },
-      { $set: { consumedAt: now } },
-      { returnDocument: 'after' }
-    );
-
-    if (!consumed) {
-      await logSecurityEvent({
-        action: 'EMAIL_VERIFICATION_FAILED',
-        moduleName: 'auth',
-        description: 'Invalid, expired, or already consumed verification token',
-        metadata: { ip: req.ip },
-      });
-      return res.status(400).json({
-        success: false,
-        code: 'INVALID_OR_EXPIRED_VERIFICATION_TOKEN',
-        message: 'Verification link is invalid or has expired.',
-        data: null,
-      });
-    }
-
-    const user = await User.findByIdAndUpdate(
-      consumed.userId,
-      { $set: { emailVerifiedAt: now } },
-      { returnDocument: 'after' }
-    );
-
-    if (!user) {
-      return sendError(res, 'Account not found.', 404);
-    }
-
-    await logSecurityEvent({
-      actor: user,
-      action: user.accountType === 'staff' ? 'STAFF_EMAIL_VERIFIED' : 'EMAIL_VERIFICATION_COMPLETED',
-      moduleName: 'auth',
-      description: 'User email address verified',
-      metadata: { ip: req.ip, accountType: user.accountType || null },
-    });
-
-    const authContext = await resolveAuthContext(user, null);
-
-    return sendSuccess(res, 'Email verified successfully.', {
-      verified: true,
-      accessState: authContext.accessState,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-/**
- * POST /api/auth/email/resend
- */
-const resendVerificationEmail = async (req, res, next) => {
-  try {
-    let targetUser = req.user || null;
-
-    if (!targetUser && req.body?.email) {
-      const normalized = req.body.email.trim().toLowerCase();
-      targetUser = await User.findOne({ email: normalized });
-    }
-
-    if (!targetUser || targetUser.emailVerifiedAt || targetUser.platformRole === 'super_admin') {
-      if (req.user && req.user.emailVerifiedAt) {
-        return sendError(res, 'Email address is already verified.', 400);
-      }
-      return sendSuccess(res, 'If your account requires verification, a new email has been sent.', {
-        resent: true,
-      });
-    }
-
-    const latestToken = await EmailVerificationToken.findOne({
-      userId: targetUser._id,
-      purpose: 'email_verification',
-    })
-      .sort({ createdAt: -1 })
-      .lean();
-
-    if (latestToken) {
-      const elapsedMs = Date.now() - new Date(latestToken.createdAt).getTime();
-      if (elapsedMs < RESEND_COOLDOWN_MS) {
-        const retryAfterSeconds = Math.ceil((RESEND_COOLDOWN_MS - elapsedMs) / 1000);
-        if (req.user) {
-          return res.status(429).json({
-            success: false,
-            code: 'VERIFICATION_RESEND_COOLDOWN',
-            message: `Please wait ${retryAfterSeconds} seconds before requesting another email.`,
-            data: { retryAfterSeconds },
-          });
-        }
-        return sendSuccess(res, 'If your account requires verification, a new email has been sent.', {
-          resent: true,
-        });
-      }
-    }
-
-    const { emailDeliveryStatus } = await issueAndDeliverVerificationEmail(targetUser);
-
-    await logSecurityEvent({
-      actor: targetUser,
-      action:
-        targetUser.accountType === 'staff'
-          ? 'STAFF_EMAIL_VERIFICATION_REQUESTED'
-          : 'EMAIL_VERIFICATION_REQUESTED',
-      moduleName: 'auth',
-      description: 'Verification email resent',
-      metadata: { emailDeliveryStatus, accountType: targetUser.accountType || null },
-    });
-
-    return sendSuccess(res, 'Verification email sent.', {
-      resent: true,
-      emailDeliveryStatus,
-      cooldownSeconds: Math.floor(RESEND_COOLDOWN_MS / 1000),
-    });
-  } catch (error) {
-    next(error);
-  }
-};
 
 /**
  * POST /api/onboarding/company
@@ -488,7 +518,5 @@ module.exports = {
   getRegistrationStatus,
   registerCompanyAdmin,
   registerStaff,
-  verifyEmail,
-  resendVerificationEmail,
   createCompanyOnboarding,
 };

@@ -66,8 +66,8 @@ async function assertActiveTenantAuthorization({
   }
   const [user, membership] = await Promise.all([userQuery.lean(), memQuery.lean()]);
 
-  if (!user || !user.isActive || user.accountStatus === 'suspended' || !user.emailVerifiedAt) {
-    throw new TenantAuthorizationError('Account is inactive or unverified.', 403, 'ACCOUNT_DISABLED');
+  if (!user || !user.isActive || user.accountStatus === 'suspended') {
+    throw new TenantAuthorizationError('Account is inactive or suspended.', 403, 'ACCOUNT_DISABLED');
   }
 
   if (!membership) {

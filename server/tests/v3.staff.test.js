@@ -25,15 +25,8 @@ const {
   Product,
   Notification,
   ActivityLog,
-  EmailVerificationToken,
 } = require('../src/models');
 const { ACCESS_STATES } = require('../src/utils/accessStates');
-const {
-  getTestEmailOutbox,
-  clearTestEmailOutbox,
-  setTestEmailAdapterOverride,
-  sendVerificationEmail,
-} = require('../src/services/emailService');
 
 let app;
 let envConfig;
@@ -54,7 +47,6 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
     await connectDB(envConfig.mongoUri);
     await Promise.all([
       User.syncIndexes(),
-      EmailVerificationToken.syncIndexes(),
       Company.syncIndexes(),
       Membership.syncIndexes(),
     ]);
@@ -62,7 +54,6 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
   });
 
   afterAll(async () => {
-    setTestEmailAdapterOverride(null);
     if (mongoose.connection.readyState === 1) {
       await mongoose.connection.dropDatabase();
     }
@@ -70,8 +61,6 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
   });
 
   beforeEach(async () => {
-    clearTestEmailOutbox();
-    setTestEmailAdapterOverride(null);
     await Promise.all([
       User.deleteMany({}),
       Session.deleteMany({}),
@@ -84,7 +73,6 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
       Product.deleteMany({}),
       Notification.deleteMany({}),
       ActivityLog.deleteMany({}),
-      EmailVerificationToken.deleteMany({}),
     ]);
 
     await Setting.create({
@@ -113,7 +101,7 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
     expect(okRes.body.data.user.email).toBe('riya.sharma@inventiq-synth.test');
     expect(okRes.body.data.user.platformRole).toBe('user');
     expect(okRes.body.data.user.accountType).toBe('staff');
-    expect(okRes.body.data.user.emailVerified).toBe(false);
+    expect(okRes.body.data.user.emailVerifiedAt).toBeNull();
     expect(okRes.body.data.user.password).toBeUndefined();
 
     // 27-29. Membership independence: zero Company, Membership, Counter, ConnectionRequest, CompanyInvite created; no employeeId
@@ -191,7 +179,7 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
       confirmPassword: STAFF_PASS,
       termsAccepted: true,
     });
-    expect(dupStaff.status).toBe(201);
+    expect(dupStaff.status).toBe(409);
 
     const conflictAdmin = await request(app).post('/api/auth/register/staff').send({
       fullName: 'CA Conflict',
@@ -200,7 +188,7 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
       confirmPassword: STAFF_PASS,
       termsAccepted: true,
     });
-    expect(conflictAdmin.status).toBe(201);
+    expect(conflictAdmin.status).toBe(409);
     expect((await User.findOne({ email: 'ca.conflict@inventiq-synth.test' }).lean()).accountType).toBe('company_admin');
 
     const conflictOwner = await request(app).post('/api/auth/register/staff').send({
@@ -210,7 +198,7 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
       confirmPassword: STAFF_PASS,
       termsAccepted: true,
     });
-    expect(conflictOwner.status).toBe(201);
+    expect(conflictOwner.status).toBe(409);
     expect((await User.findOne({ email: 'owner.conflict@inventiq-synth.test' }).lean()).platformRole).toBe('super_admin');
 
     const [conc1, conc2] = await Promise.all([
@@ -229,8 +217,7 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
         termsAccepted: true,
       }),
     ]);
-    expect(conc1.status).toBe(201);
-    expect(conc2.status).toBe(201);
+    expect([conc1.status, conc2.status].sort()).toEqual([201, 409]);
     expect(await User.countDocuments({ email: 'conc.staff@inventiq-synth.test' })).toBe(1);
 
     // 10-14. Injection rejection (platformRole, companyRole, companyId, permissions, employeeId)
@@ -279,119 +266,23 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
     }
   });
 
-  it('16-26. verifies token digest storage, Staff email content, concurrency, resend, delivery failure, and EMAIL_TRANSPORT=test staging/prod block', async () => {
-    // EMAIL_TRANSPORT=test blocked in staging & production
-    const prevAppEnv = process.env.APP_ENV;
-    const prevTransport = process.env.EMAIL_TRANSPORT;
-    try {
-      process.env.APP_ENV = 'staging';
-      process.env.EMAIL_TRANSPORT = 'test';
-      await expect(
-        sendVerificationEmail({
-          toEmail: 'x@inventiq-synth.test',
-          fullName: 'X',
-          rawToken: 'a'.repeat(64),
-          accountType: 'staff',
-        })
-      ).rejects.toThrow(/forbidden/i);
-
-      process.env.APP_ENV = 'production';
-      await expect(
-        sendVerificationEmail({
-          toEmail: 'x@inventiq-synth.test',
-          fullName: 'X',
-          rawToken: 'a'.repeat(64),
-          accountType: 'staff',
-        })
-      ).rejects.toThrow(/forbidden/i);
-    } finally {
-      if (prevAppEnv === undefined) delete process.env.APP_ENV;
-      else process.env.APP_ENV = prevAppEnv;
-      if (prevTransport === undefined) delete process.env.EMAIL_TRANSPORT;
-      else process.env.EMAIL_TRANSPORT = prevTransport;
-    }
-
-    // 24. Email delivery failure resilience
-    setTestEmailAdapterOverride(async () => {
-      throw new Error('Simulated Brevo outage');
-    });
-    const failEmailReg = await request(app).post('/api/auth/register/staff').send({
+  it('16-26. allows immediate Staff login without email verification, enforces personal-only access, and returns 404 on obsolete verification routes', async () => {
+    const regRes = await request(app).post('/api/auth/register/staff').send({
       fullName: 'Resilient Staff',
       email: 'resilient.staff@inventiq-synth.test',
       password: STAFF_PASS,
       confirmPassword: STAFF_PASS,
       termsAccepted: true,
     });
-    expect(failEmailReg.status).toBe(201);
-    expect(failEmailReg.body.data.emailDeliveryStatus).toBe('delivery_failed_retry_available');
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.data.emailVerificationRequired).toBe(false);
+    expect(regRes.body.data.recoveryCodes).toHaveLength(8);
 
-    // Restore adapter & resend after clearing cooldown timestamp
-    setTestEmailAdapterOverride(null);
-    await EmailVerificationToken.collection.updateMany(
-      {},
-      { $set: { createdAt: new Date(Date.now() - 120000) } }
-    );
+    // Obsolete verification endpoints removed
+    expect((await request(app).post('/api/auth/email/verify').send({ token: '0'.repeat(64) })).status).toBe(404);
+    expect((await request(app).post('/api/auth/email/resend').send({ email: 'resilient.staff@inventiq-synth.test' })).status).toBe(404);
 
-    // 23. Concurrent resend behavior
-    const [resA, resB] = await Promise.all([
-      request(app).post('/api/auth/email/resend').send({ email: 'resilient.staff@inventiq-synth.test' }),
-      request(app).post('/api/auth/email/resend').send({ email: 'resilient.staff@inventiq-synth.test' }),
-    ]);
-    expect(resA.status).toBe(200);
-    expect(resB.status).toBe(200);
-
-    const outbox = getTestEmailOutbox();
-    expect(outbox.length).toBeGreaterThanOrEqual(1);
-    const latestMail = outbox[outbox.length - 1];
-    expect(latestMail.rawToken).toMatch(/^[a-f0-9]{64}$/);
-
-    // 17. Digest-only storage
-    const storedToken = await EmailVerificationToken.findOne({
-      tokenHash: EmailVerificationToken.hashToken(latestMail.rawToken),
-    }).lean();
-    expect(storedToken).toBeTruthy();
-
-    // 26. Unverified Staff blocked from personal profile & company routes
-    const unvLogin = await request(app).post('/api/auth/login').send({
-      email: 'resilient.staff@inventiq-synth.test',
-      password: STAFF_PASS,
-    });
-    expect(unvLogin.status).toBe(200);
-    expect(unvLogin.body.data.accessState).toBe(ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED);
-
-    const unvProfile = await request(app)
-      .get('/api/account/profile')
-      .set('Authorization', `Bearer ${unvLogin.body.data.token}`);
-    expect(unvProfile.status).toBe(403);
-    expect(unvProfile.body.code).toBe(ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED);
-
-    // 19. Invalid token rejected
-    const badVer = await request(app).post('/api/auth/email/verify').send({ token: '0'.repeat(64) });
-    expect(badVer.status).toBe(400);
-
-    // 22. Concurrent verification: only 1 succeeds, second gets 400
-    const [ver1, ver2] = await Promise.all([
-      request(app).post('/api/auth/email/verify').send({ token: latestMail.rawToken }),
-      request(app).post('/api/auth/email/verify').send({ token: latestMail.rawToken }),
-    ]);
-    expect([ver1.status, ver2.status].sort()).toEqual([200, 400]);
-
-    // 21. Replay rejected
-    const replayVer = await request(app).post('/api/auth/email/verify').send({ token: latestMail.rawToken });
-    expect(replayVer.status).toBe(400);
-
-    // 20. Expired token rejected
-    const expiredRaw = EmailVerificationToken.generateRawToken();
-    await EmailVerificationToken.create({
-      userId: failEmailReg.body.data.user.id,
-      tokenHash: EmailVerificationToken.hashToken(expiredRaw),
-      purpose: 'email_verification',
-      expiresAt: new Date(Date.now() - 5000),
-    });
-    const expVer = await request(app).post('/api/auth/email/verify').send({ token: expiredRaw });
-    expect(expVer.status).toBe(400);
-
-    // 25. Verified Staff resolves COMPANY_CONNECTION_REQUIRED with null workspace & empty permissions
+    // Immediate Staff login resolves COMPANY_CONNECTION_REQUIRED with null workspace & empty permissions
     const verLogin = await request(app).post('/api/auth/login').send({
       email: 'resilient.staff@inventiq-synth.test',
       password: STAFF_PASS,
@@ -400,6 +291,11 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
     expect(verLogin.body.data.accessState).toBe(ACCESS_STATES.COMPANY_CONNECTION_REQUIRED);
     expect(verLogin.body.data.workspace).toBeNull();
     expect(verLogin.body.data.permissions).toEqual([]);
+
+    const profileRes = await request(app)
+      .get('/api/account/profile')
+      .set('Authorization', `Bearer ${verLogin.body.data.token}`);
+    expect(profileRes.status).toBe(200);
   });
 
   it('30-50. enforces personal profile/settings/password management, strict tenant isolation (even with 0/1 companies), forged context blocking, audit sanitization & CSRF', async () => {
@@ -411,8 +307,6 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
       confirmPassword: STAFF_PASS,
       termsAccepted: true,
     });
-    const tokenAlpha = getTestEmailOutbox().pop().rawToken;
-    await request(app).post('/api/auth/email/verify').send({ token: tokenAlpha });
 
     await request(app).post('/api/auth/register/staff').send({
       fullName: 'Staff Beta',
@@ -421,8 +315,6 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
       confirmPassword: STAFF_PASS,
       termsAccepted: true,
     });
-    const tokenBeta = getTestEmailOutbox().pop().rawToken;
-    await request(app).post('/api/auth/email/verify').send({ token: tokenBeta });
 
     // Create 1 active Company to verify single-company runtime STILL blocks unconnected Staff and legacy V3 bypass!
     const foreignCompany = await Company.create({
@@ -591,9 +483,7 @@ describe('InventIQ 3.0 Phase 8 Staff Registration, Email Verification & Restrict
     const serialized = JSON.stringify(logs);
     expect(serialized).not.toContain(STAFF_PASS);
     expect(serialized).not.toContain(NEW_STAFF_PASS);
-    expect(serialized).not.toContain(tokenAlpha);
     expect(logs.some((l) => l.action === 'STAFF_REGISTERED')).toBe(true);
-    expect(logs.some((l) => l.action === 'STAFF_EMAIL_VERIFIED')).toBe(true);
     expect(logs.some((l) => l.action === 'STAFF_PROFILE_UPDATED')).toBe(true);
     expect(logs.some((l) => l.action === 'STAFF_SETTINGS_UPDATED')).toBe(true);
     expect(logs.some((l) => l.action === 'STAFF_PASSWORD_CHANGED')).toBe(true);

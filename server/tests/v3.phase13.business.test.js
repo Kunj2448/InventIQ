@@ -37,7 +37,6 @@ const {
 } = require('../src/models');
 const { PERMISSION_PRESETS } = require('../src/utils/permissions');
 const { provisionSuperAdmin } = require('../src/scripts/seedSuperAdmin');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
 const { assertActiveTenantAuthorization } = require('../src/utils/tenantAuthorization');
 const { runInTransaction } = require('../src/utils/transaction');
 
@@ -71,7 +70,6 @@ async function resetDb() {
     Counter.deleteMany({}),
     EmailVerificationToken.deleteMany({}),
   ]);
-  clearTestEmailOutbox();
 }
 
 async function createCompanyWithAdmin({ fullName, email, companyName }) {
@@ -82,8 +80,6 @@ async function createCompanyWithAdmin({ fullName, email, companyName }) {
     confirmPassword: ADMIN_PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const l1 = await request(app).post('/api/auth/login').send({ email, password: ADMIN_PASS });
   const onb = await request(app)
     .post('/api/onboarding/company')
@@ -121,8 +117,6 @@ async function createVerifiedStaff({ fullName, email }) {
     confirmPassword: STAFF_PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const l1 = await request(app).post('/api/auth/login').send({ email, password: STAFF_PASS });
   return {
     token: l1.body.data.token,
@@ -421,7 +415,7 @@ describe('InventIQ 3.0 Phase 13 — Multi-Tenant Business APIs & Inventory Opera
       .get('/api/products')
       .set('Authorization', `Bearer ${l1.body.data.token}`);
     expect(res.status).toBe(403);
-    expect(res.body.code).toBe('EMAIL_VERIFICATION_REQUIRED');
+    expect(res.body.code).toBe('COMPANY_CONNECTION_REQUIRED');
   });
 
   // =========================================================================

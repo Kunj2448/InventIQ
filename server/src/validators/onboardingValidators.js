@@ -13,21 +13,42 @@ const BUSINESS_CATEGORIES = [
   'Other',
 ];
 
-const publicRegisterSchema = z
+const basePublicRegisterShape = {
+  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(100),
+  email: z.string().trim().email('Please provide a valid email address').max(160),
+  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  password: z.string().min(12, 'Password must be at least 12 characters long'),
+  confirmPassword: z.string().min(1, 'Password confirmation is required'),
+  termsAccepted: z.literal(true, {
+    errorMap: () => ({ message: 'You must accept the terms and privacy policy.' }),
+  }),
+  termsVersion: z.string().trim().max(40).optional(),
+};
+
+const publicRegisterSchema = z.object(basePublicRegisterShape).strict();
+
+const companyAdminRegisterSchema = z
   .object({
-    fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(100),
-    email: z.string().trim().email('Please provide a valid email address').max(160),
-    phone: z.string().trim().max(30).optional().or(z.literal('')),
-    password: z.string().min(12, 'Password must be at least 12 characters long'),
-    confirmPassword: z.string().min(1, 'Password confirmation is required'),
-    termsAccepted: z.literal(true, {
-      errorMap: () => ({ message: 'You must accept the terms and privacy policy.' }),
-    }),
-    termsVersion: z.string().trim().max(40).optional(),
+    ...basePublicRegisterShape,
+    companyName: z.string().trim().min(2, 'Company name must be at least 2 characters').max(120).optional(),
+    businessCategory: z.enum(BUSINESS_CATEGORIES).optional(),
+    businessEmail: z.string().trim().email('Invalid business email').max(160).optional().or(z.literal('')),
+    businessPhone: z.string().trim().max(30).optional().or(z.literal('')),
+    street: z.string().trim().max(200).optional().or(z.literal('')),
+    city: z.string().trim().max(80).optional().or(z.literal('')),
+    state: z.string().trim().max(80).optional().or(z.literal('')),
+    postalCode: z.string().trim().max(20).optional().or(z.literal('')),
+    country: z.string().trim().max(80).optional(),
+    gstNumber: z.string().trim().max(30).optional().or(z.literal('')),
+    currency: z.enum(['INR']).optional(),
+    timeZone: z.enum(['Asia/Kolkata']).optional(),
+    dateFormat: z.enum(['DD/MM/YYYY', 'YYYY-MM-DD', 'MM/DD/YYYY']).optional(),
+    invoicePrefix: z.string().trim().min(1).max(20).optional(),
+    purchasePrefix: z.string().trim().min(1).max(20).optional(),
+    lowStockThreshold: z.coerce.number().int().min(0).max(10000).optional(),
+    taxRegistered: z.boolean().optional(),
   })
   .strict();
-
-const companyAdminRegisterSchema = publicRegisterSchema;
 const staffRegisterSchema = publicRegisterSchema;
 
 const emailVerifySchema = z
@@ -72,7 +93,5 @@ module.exports = {
   publicRegisterSchema,
   companyAdminRegisterSchema,
   staffRegisterSchema,
-  emailVerifySchema,
-  emailResendSchema,
   companyOnboardingSchema,
 };

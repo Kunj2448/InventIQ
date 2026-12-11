@@ -208,7 +208,7 @@ describe('InventIQ 3.0 Phase 5 Authentication, Account States & Role Architectur
     expect(suspRes.status).toBe(403);
   });
 
-  it('7-8. enforces email verification and blocks unverified users from business routes', async () => {
+  it('7-8. allows immediate onboarding without email verification while still blocking business routes without company membership', async () => {
     await createUserDirect({
       email: 'unverified@inventiq-synth.test',
       accountType: 'company_admin',
@@ -219,13 +219,12 @@ describe('InventIQ 3.0 Phase 5 Authentication, Account States & Role Architectur
       .post('/api/auth/login')
       .send({ email: 'unverified@inventiq-synth.test', password: 'ValidPass!2026' });
     expect(loginRes.status).toBe(200);
-    expect(loginRes.body.data.accessState).toBe(ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED);
+    expect(loginRes.body.data.accessState).toBe(ACCESS_STATES.COMPANY_ONBOARDING_REQUIRED);
 
     const wsRes = await request(v3TestApp)
       .get('/api/v3-test/workspace/data')
       .set('Authorization', `Bearer ${loginRes.body.data.token}`);
     expect(wsRes.status).toBe(403);
-    expect(wsRes.body.code).toBe(ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED);
 
     // Account profile remains accessible
     const acctRes = await request(v3TestApp)

@@ -32,7 +32,6 @@ const {
   EmailVerificationToken,
 } = require('../src/models');
 const { provisionSuperAdmin } = require('../src/scripts/seedSuperAdmin');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
 
 let app;
 let envConfig;
@@ -59,7 +58,6 @@ async function resetDb() {
     Counter.deleteMany({}),
     EmailVerificationToken.deleteMany({}),
   ]);
-  clearTestEmailOutbox();
 }
 
 async function createSuperAdminMfaSession() {
@@ -111,8 +109,6 @@ async function createOnboardedCompany({ fullName, email, companyName }) {
     confirmPassword: ADMIN_PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const l1 = await request(app).post('/api/auth/login').send({ email, password: ADMIN_PASS });
   const onb = await request(app)
     .post('/api/onboarding/company')
@@ -145,8 +141,6 @@ async function createVerifiedStaff({ fullName, email }) {
     confirmPassword: STAFF_PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const l1 = await request(app).post('/api/auth/login').send({ email, password: STAFF_PASS });
   return {
     token: l1.body.data.token,

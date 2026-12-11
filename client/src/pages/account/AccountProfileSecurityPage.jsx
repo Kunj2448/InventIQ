@@ -6,6 +6,7 @@ import authService from '@/services/authService';
 import { useToast } from '@/context/ToastContext';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { RecoveryCodesSection } from '@/components/account/RecoveryCodesSection';
 
 export function AccountProfileSecurityPage() {
   const { user, workspace, logout, logoutAll } = useAuth();
@@ -190,6 +191,7 @@ export function AccountProfileSecurityPage() {
           </CardContent>
         </Card>
       </div>
+      <RecoveryCodesSection />
     </div>
   );
 }

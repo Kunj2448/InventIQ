@@ -63,7 +63,6 @@ function generateTotp(secretBase32, offsetSeconds = 0) {
   }).generate({ timestamp: Date.now() + offsetSeconds * 1000 });
 }
 const { requireAuthentication, requirePermission } = require('../src/middleware/authMiddleware');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
 
 let app;
 let envConfig;
@@ -94,7 +93,6 @@ async function resetDb() {
     Counter.deleteMany({}),
     EmailVerificationToken.deleteMany({}),
   ]);
-  clearTestEmailOutbox();
 }
 
 async function createCompanyWithAdmin({ fullName, email, companyName }) {
@@ -105,8 +103,6 @@ async function createCompanyWithAdmin({ fullName, email, companyName }) {
     confirmPassword: ADMIN_PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const l1 = await request(app).post('/api/auth/login').send({ email, password: ADMIN_PASS });
   const onb = await request(app)
     .post('/api/onboarding/company')
@@ -133,8 +129,6 @@ async function createVerifiedStaff({ fullName, email }) {
     confirmPassword: STAFF_PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const login = await request(app).post('/api/auth/login').send({ email, password: STAFF_PASS });
   return {
     token: login.body.data.token,
@@ -286,11 +280,10 @@ describe('InventIQ 3.0 Phase 11 — Tenant Isolation & Backend Authorization Sec
       .post('/api/auth/login')
       .send({ email: 'unver@p11.test', password: STAFF_PASS });
     const res = await request(app)
-      .post('/api/connections/lookup')
-      .set('Authorization', `Bearer ${login.body.data.token}`)
-      .send({ connectionCode: 'IQ-ABCD-EFGH-JKLM-NPQR' });
+      .get('/api/products')
+      .set('Authorization', `Bearer ${login.body.data.token}`);
     expect(res.status).toBe(403);
-    expect(res.body.code).toBe(ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED);
+    expect(res.body.code).toBe(ACCESS_STATES.COMPANY_CONNECTION_REQUIRED);
   });
 
   it('8. blocks Super Admin without completed MFA from /api/platform/me', async () => {
@@ -982,18 +975,28 @@ describe('InventIQ 3.0 Phase 11 — Tenant Isolation & Backend Authorization Sec
   // 6. CONCURRENCY, ATOMICITY & SESSION FRESHNESS (6 tests)
   // =========================================================================
 
-  it('50. handles concurrent email verification atomically (only 1 succeeds)', async () => {
-    await request(app).post('/api/auth/register/staff').send({
-      fullName: 'Atomic Email',
-      email: 'atomicemail@p11.test',
+  it('50. handles concurrent password recovery code consumption atomically (only 1 succeeds)', async () => {
+    const reg = await request(app).post('/api/auth/register/staff').send({
+      fullName: 'Atomic Recovery',
+      email: 'atomicrecovery@p11.test',
       password: STAFF_PASS,
       confirmPassword: STAFF_PASS,
       termsAccepted: true,
     });
-    const rawToken = getTestEmailOutbox().pop().rawToken;
+    const code = reg.body.data.recoveryCodes[0];
     const [r1, r2] = await Promise.all([
-      request(app).post('/api/auth/email/verify').send({ token: rawToken }),
-      request(app).post('/api/auth/email/verify').send({ token: rawToken }),
+      request(app).post('/api/auth/recover-password').send({
+        email: 'atomicrecovery@p11.test',
+        recoveryCode: code,
+        newPassword: 'UpdatedStaffPass!2026',
+        confirmPassword: 'UpdatedStaffPass!2026',
+      }),
+      request(app).post('/api/auth/recover-password').send({
+        email: 'atomicrecovery@p11.test',
+        recoveryCode: code,
+        newPassword: 'UpdatedStaffPass!2026',
+        confirmPassword: 'UpdatedStaffPass!2026',
+      }),
     ]);
     const statuses = [r1.status, r2.status].sort();
     expect(statuses).toEqual([200, 400]);

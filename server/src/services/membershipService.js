@@ -600,9 +600,9 @@ async function reactivateMember({ companyId, membershipId, actorUser, reason = '
     }
 
     const targetUser = existing.userId;
-    if (!targetUser || !targetUser.isActive || targetUser.accountStatus === 'suspended' || !targetUser.emailVerifiedAt) {
+    if (!targetUser || !targetUser.isActive || targetUser.accountStatus === 'suspended') {
       throw new MembershipError(
-        'Cannot reactivate: the Staff member personal account is disabled or unverified.',
+        'Cannot reactivate: the Staff member personal account is disabled or suspended.',
         409,
         'STAFF_ACCOUNT_INELIGIBLE'
       );

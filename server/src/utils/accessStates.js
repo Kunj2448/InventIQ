@@ -49,10 +49,6 @@ function resolveAccessState({
     return ACCESS_STATES.PLATFORM_READY;
   }
 
-  if (!user.emailVerifiedAt) {
-    return ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED;
-  }
-
   if (membership) {
     if (membership.status === 'suspended') {
       if (company && (company.status === 'suspended' || company.status === 'archived')) {

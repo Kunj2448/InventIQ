@@ -22,7 +22,6 @@ const {
   Sale,
 } = require('../src/models');
 const { provisionSuperAdmin } = require('../src/scripts/seedSuperAdmin');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
 const { suspendCompany } = require('../src/services/platformService');
 const { createSaleTransaction } = require('../src/services/saleService');
 const { createPurchaseTransaction } = require('../src/services/purchaseService');
@@ -48,7 +47,6 @@ function cookieHeader(map) {
 }
 
 async function createVerifiedUser({ fullName, email, accountType, password = 'StrongPassword!19' }) {
-  clearTestEmailOutbox();
   const endpoint = accountType === 'company_admin' ? '/api/auth/register/company-admin' : '/api/auth/register/staff';
   const regRes = await request(app).post(endpoint).send({
     fullName,
@@ -59,10 +57,6 @@ async function createVerifiedUser({ fullName, email, accountType, password = 'St
     termsAccepted: true,
   });
   expect(regRes.status).toBe(201);
-  const mail = getTestEmailOutbox().pop();
-  const token = mail.rawToken;
-  const verifyRes = await request(app).post('/api/auth/email/verify').send({ token });
-  expect(verifyRes.status).toBe(200);
 
   const loginRes = await request(app).post('/api/auth/login').send({ email, password });
   expect(loginRes.status).toBe(200);
@@ -826,7 +820,8 @@ describe('InventIQ 3.0 Phase 19 — Company Suspension, Platform Security & Gove
       .set('Cookie', sa.cookieStr)
       .set('x-csrf-token', sa.csrf)
       .send({ requireEmailVerification: false });
-    expect(r2.status).toBe(400);
+    expect(r2.status).toBe(200);
+    expect(r2.body.data.settings.requireEmailVerification).toBe(false);
   });
 
   it('21. blocks Company Admin from modifying platformRole via profile endpoint (mass-assignment protection)', async () => {

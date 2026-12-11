@@ -49,6 +49,7 @@ describe('InventIQ Phase 3: Transactions, Inventory Ledger & Financial Integrity
 
   beforeEach(async () => {
     await Promise.all([
+      mongoose.connection.collection('companies').deleteMany({}),
       User.deleteMany({}),
       Category.deleteMany({}),
       Supplier.deleteMany({}),

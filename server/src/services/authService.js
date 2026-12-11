@@ -5,9 +5,9 @@ const Session = require('../models/Session');
 const Membership = require('../models/Membership');
 const Company = require('../models/Company');
 const ConnectionRequest = require('../models/ConnectionRequest');
-const PasswordResetToken = require('../models/PasswordResetToken');
-const { sendPasswordResetEmail } = require('./emailService');
 const { createPersonalNotification } = require('./notificationService');
+const { hashRecoveryCode, generateRecoveryCodes } = require('../utils/recoveryCodes');
+const { validateCompanyAdminPassword } = require('../utils/passwordPolicy');
 const generateToken = require('../utils/generateToken');
 const { ACCESS_STATES, resolveAccessState } = require('../utils/accessStates');
 const { PERMISSION_VOCABULARY, PERMISSION_SET } = require('../utils/permissions');
@@ -488,141 +488,179 @@ async function revokeAllUserSessions(userId, reason = 'logout_all') {
   );
 }
 
-const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
+const MAX_RECOVERY_FAILED_ATTEMPTS = 5;
 
-async function requestPasswordReset(email) {
+async function recoverPasswordWithCode({ email, recoveryCode, newPassword }) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  if (!normalizedEmail) {
-    return {
-      ok: true,
-      message: 'If an account exists for that email, password reset instructions have been sent.',
-    };
-  }
-
-  const user = await User.findOne({ email: normalizedEmail });
-  if (!user || !user.isActive || user.accountStatus === 'suspended' || !user.emailVerifiedAt) {
-    return {
-      ok: true,
-      message: 'If an account exists for that email, password reset instructions have been sent.',
-    };
-  }
-
-  const now = new Date();
-  await PasswordResetToken.updateMany(
-    { userId: user._id, consumedAt: null },
-    { $set: { consumedAt: now } }
-  );
-
-  const rawToken = crypto.randomBytes(32).toString('hex');
-  const tokenHash = PasswordResetToken.hashToken(rawToken);
-
-  await PasswordResetToken.create({
-    userId: user._id,
-    tokenHash,
-    purpose: 'password_reset',
-    expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS),
-    consumedAt: null,
-  });
-
-  try {
-    await sendPasswordResetEmail({
-      toEmail: user.email,
-      fullName: user.fullName,
-      rawToken,
-      ttlSeconds: Math.round(PASSWORD_RESET_TTL_MS / 1000),
-    });
-  } catch {
-    // Do not leak delivery or account state externally
-  }
-
-  await logSecurityEvent({
-    actor: user,
-    action: 'PASSWORD_RESET_REQUESTED',
-    moduleName: 'auth',
-    description: `Password reset requested for ${user.email}`,
-    targetId: user._id,
-  });
-
-  return {
-    ok: true,
-    message: 'If an account exists for that email, password reset instructions have been sent.',
+  const codeHash = hashRecoveryCode(recoveryCode);
+  const genericFailure = {
+    ok: false,
+    statusCode: 400,
+    code: 'RECOVERY_CODE_INVALID',
+    message: 'Invalid email address or recovery code.',
   };
-}
 
-async function resetPasswordWithToken({ token, newPassword }) {
-  const rawToken = String(token || '').trim();
-  if (!rawToken) {
+  if (!normalizedEmail || !codeHash) {
+    return genericFailure;
+  }
+
+  const pwCheck = validateCompanyAdminPassword(newPassword);
+  if (!pwCheck.valid) {
     return {
       ok: false,
       statusCode: 400,
-      code: 'RESET_TOKEN_INVALID',
-      message: 'Invalid or expired password reset link.',
+      code: 'WEAK_PASSWORD',
+      message: pwCheck.message,
     };
   }
 
   const now = new Date();
-  const tokenHash = PasswordResetToken.hashToken(rawToken);
-  const consumed = await PasswordResetToken.findOneAndUpdate(
+  const candidate = await User.findOne({ email: normalizedEmail })
+    .select('+passwordRecoveryCodeHashes +passwordRecoveryFailedAttempts +passwordRecoveryLockUntil')
+    .lean();
+
+  if (!candidate || !candidate.isActive || candidate.accountStatus === 'suspended') {
+    return genericFailure;
+  }
+
+  if (candidate.passwordRecoveryLockUntil && new Date(candidate.passwordRecoveryLockUntil) > now) {
+    return {
+      ok: false,
+      statusCode: 429,
+      code: 'RECOVERY_TEMPORARILY_LOCKED',
+      message: 'Too many invalid recovery attempts. Please try again later.',
+    };
+  }
+
+  // Atomically consume the matching single-use recovery code hash
+  const consumedUser = await User.findOneAndUpdate(
     {
-      tokenHash,
-      purpose: 'password_reset',
-      consumedAt: null,
-      expiresAt: { $gt: now },
+      _id: candidate._id,
+      isActive: true,
+      accountStatus: 'active',
+      passwordRecoveryCodeHashes: codeHash,
     },
-    { $set: { consumedAt: now } },
+    {
+      $pull: { passwordRecoveryCodeHashes: codeHash },
+      $set: {
+        passwordRecoveryFailedAttempts: 0,
+        passwordRecoveryLockUntil: null,
+      },
+    },
     { returnDocument: 'after' }
-  ).lean();
+  ).select('+password +passwordRecoveryCodeHashes');
 
-  if (!consumed) {
-    return {
-      ok: false,
-      statusCode: 400,
-      code: 'RESET_TOKEN_INVALID_OR_EXPIRED',
-      message: 'This password reset link is invalid, expired, or has already been used.',
-    };
+  if (!consumedUser) {
+    const nextFailed = (candidate.passwordRecoveryFailedAttempts || 0) + 1;
+    const lockUntil =
+      nextFailed >= MAX_RECOVERY_FAILED_ATTEMPTS ? new Date(now.getTime() + LOCKOUT_DURATION_MS) : null;
+    await User.updateOne(
+      { _id: candidate._id },
+      {
+        $set: {
+          passwordRecoveryFailedAttempts: nextFailed,
+          passwordRecoveryLockUntil: lockUntil,
+        },
+      }
+    );
+    await logSecurityEvent({
+      actor: candidate,
+      action: 'PASSWORD_RECOVERY_FAILED',
+      moduleName: 'auth',
+      description: `Invalid password recovery code attempt for ${candidate.email}`,
+      targetId: candidate._id,
+    });
+    return genericFailure;
   }
 
-  const user = await User.findById(consumed.userId).select('+password');
-  if (!user || !user.isActive || user.accountStatus === 'suspended') {
-    return {
-      ok: false,
-      statusCode: 403,
-      code: ACCESS_STATES.ACCOUNT_DISABLED,
-      message: 'Account unavailable or deactivated.',
-    };
-  }
+  consumedUser.password = newPassword;
+  consumedUser.passwordChangedAt = now;
+  consumedUser.failedLoginAttempts = 0;
+  consumedUser.lockUntil = null;
+  await consumedUser.save();
 
-  user.password = newPassword;
-  user.passwordChangedAt = now;
-  user.failedLoginAttempts = 0;
-  user.lockUntil = null;
-  await user.save();
-
-  await revokeAllUserSessions(user._id, 'password_reset');
+  await revokeAllUserSessions(consumedUser._id, 'password_recovered');
 
   await logSecurityEvent({
-    actor: user,
-    action: 'PASSWORD_RESET_COMPLETED',
+    actor: consumedUser,
+    action: 'PASSWORD_RECOVERED_WITH_CODE',
     moduleName: 'auth',
-    description: `Password reset completed and sessions revoked for ${user.email}`,
-    targetId: user._id,
+    description: `Password recovered using single-use recovery code and all sessions revoked for ${consumedUser.email}`,
+    targetId: consumedUser._id,
+    metadata: { remainingCodes: (consumedUser.passwordRecoveryCodeHashes || []).length },
   });
 
   await createPersonalNotification({
-    recipientUserId: user._id,
+    recipientUserId: consumedUser._id,
     scope: 'account',
-    title: 'Password Reset Completed',
-    message: 'Your account password was reset and all previous sessions were signed out.',
+    title: 'Password Recovered',
+    message: 'Your password was updated using a recovery code and all previous sessions were signed out.',
     type: 'info',
     priority: 'high',
     module: 'auth',
     targetPath: '/staff/settings',
-    createdBy: user._id,
+    createdBy: consumedUser._id,
   });
 
   return {
     ok: true,
-    message: 'Your password has been reset. Please sign in with your new password.',
+    remainingCodes: (consumedUser.passwordRecoveryCodeHashes || []).length,
+    message: 'Your password has been updated. Please sign in with your new password.',
+  };
+}
+
+async function getRecoveryCodesStatus(userId) {
+  const user = await User.findById(userId)
+    .select('+passwordRecoveryCodeHashes passwordRecoveryCodesGeneratedAt passwordRecoveryCodesAcknowledgedAt')
+    .lean();
+  if (!user) return null;
+  return {
+    remainingCount: Array.isArray(user.passwordRecoveryCodeHashes) ? user.passwordRecoveryCodeHashes.length : 0,
+    generatedAt: user.passwordRecoveryCodesGeneratedAt || null,
+    acknowledgedAt: user.passwordRecoveryCodesAcknowledgedAt || null,
+  };
+}
+
+async function acknowledgeRecoveryCodes(userId) {
+  const now = new Date();
+  await User.updateOne({ _id: userId }, { $set: { passwordRecoveryCodesAcknowledgedAt: now } });
+  return { acknowledgedAt: now };
+}
+
+async function regenerateRecoveryCodes({ userId, currentPassword }) {
+  const user = await User.findById(userId).select('+password');
+  if (!user || !user.isActive || user.accountStatus === 'suspended') {
+    return { ok: false, statusCode: 403, code: ACCESS_STATES.ACCOUNT_DISABLED, message: 'Account unavailable.' };
+  }
+  const matches = await user.comparePassword(String(currentPassword || ''));
+  if (!matches) {
+    return { ok: false, statusCode: 401, code: 'INVALID_CREDENTIALS', message: 'Current password is incorrect.' };
+  }
+  const { plaintextCodes, codeHashes } = generateRecoveryCodes();
+  const now = new Date();
+  await User.updateOne(
+    { _id: user._id },
+    {
+      $set: {
+        passwordRecoveryCodeHashes: codeHashes,
+        passwordRecoveryCodesGeneratedAt: now,
+        passwordRecoveryCodesAcknowledgedAt: null,
+        passwordRecoveryFailedAttempts: 0,
+        passwordRecoveryLockUntil: null,
+      },
+    }
+  );
+  await logSecurityEvent({
+    actor: user,
+    action: 'RECOVERY_CODES_REGENERATED',
+    moduleName: 'auth',
+    description: `Password recovery codes regenerated for ${user.email}`,
+    targetId: user._id,
+  });
+  return {
+    ok: true,
+    recoveryCodes: plaintextCodes,
+    generatedAt: now,
   };
 }
 
@@ -634,6 +672,8 @@ module.exports = {
   rotateRefreshSession,
   revokeSessionById,
   revokeAllUserSessions,
-  requestPasswordReset,
-  resetPasswordWithToken,
+  recoverPasswordWithCode,
+  getRecoveryCodesStatus,
+  acknowledgeRecoveryCodes,
+  regenerateRecoveryCodes,
 };

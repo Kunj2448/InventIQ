@@ -22,8 +22,10 @@ const {
   revokeAllUserSessions,
   buildAuthResponse,
   resolveAuthContext,
-  requestPasswordReset,
-  resetPasswordWithToken,
+  recoverPasswordWithCode,
+  getRecoveryCodesStatus,
+  acknowledgeRecoveryCodes,
+  regenerateRecoveryCodes,
 } = require('../services/authService');
 
 /**
@@ -293,35 +295,58 @@ const getMe = async (req, res) => {
 };
 
 /**
- * @desc    Request Password Reset Link
- * @route   POST /api/auth/forgot-password
+ * @desc    Recover Password using Single-Use Recovery Code
+ * @route   POST /api/auth/recover-password
  * @access  Public (Rate Limited, Non-Enumerating)
  */
-const forgotPassword = async (req, res, next) => {
+const recoverPassword = async (req, res, next) => {
   try {
-    const result = await requestPasswordReset(req.body.email);
-    return sendSuccess(res, result.message, null);
-  } catch (error) {
-    next(error);
-  }
-};
-
-/**
- * @desc    Reset Password with Single-Use Expiring Token
- * @route   POST /api/auth/reset-password
- * @access  Public (Rate Limited)
- */
-const resetPassword = async (req, res, next) => {
-  try {
-    const result = await resetPasswordWithToken({
-      token: req.body.token,
+    const result = await recoverPasswordWithCode({
+      email: req.body.email,
+      recoveryCode: req.body.recoveryCode,
       newPassword: req.body.newPassword,
     });
     if (!result.ok) {
       return sendError(res, result.message, result.statusCode, result.code);
     }
     clearAuthCookies(res, process.env.NODE_ENV === 'production');
-    return sendSuccess(res, result.message, null);
+    return sendSuccess(res, result.message, { remainingCodes: result.remainingCodes });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getRecoveryCodesStatusController = async (req, res, next) => {
+  try {
+    const status = await getRecoveryCodesStatus(req.user._id);
+    return sendSuccess(res, 'Recovery code status fetched.', status);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const acknowledgeRecoveryCodesController = async (req, res, next) => {
+  try {
+    const result = await acknowledgeRecoveryCodes(req.user._id);
+    return sendSuccess(res, 'Recovery codes acknowledged.', result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const regenerateRecoveryCodesController = async (req, res, next) => {
+  try {
+    const result = await regenerateRecoveryCodes({
+      userId: req.user._id,
+      currentPassword: req.body.currentPassword,
+    });
+    if (!result.ok) {
+      return sendError(res, result.message, result.statusCode, result.code);
+    }
+    return sendSuccess(res, 'New recovery codes generated. Previous codes are now invalid.', {
+      recoveryCodes: result.recoveryCodes,
+      generatedAt: result.generatedAt,
+    });
   } catch (error) {
     next(error);
   }
@@ -335,6 +360,8 @@ module.exports = {
   logoutAll,
   getCsrfToken,
   getMe,
-  forgotPassword,
-  resetPassword,
+  recoverPassword,
+  getRecoveryCodesStatusController,
+  acknowledgeRecoveryCodesController,
+  regenerateRecoveryCodesController,
 };

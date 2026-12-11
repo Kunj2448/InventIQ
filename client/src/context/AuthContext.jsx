@@ -3,7 +3,6 @@ import authService from '@/services/authService';
 
 export const ACCESS_STATES = Object.freeze({
   ACCOUNT_DISABLED: 'ACCOUNT_DISABLED',
-  EMAIL_VERIFICATION_REQUIRED: 'EMAIL_VERIFICATION_REQUIRED',
   MFA_ENROLLMENT_REQUIRED: 'MFA_ENROLLMENT_REQUIRED',
   MFA_VERIFICATION_REQUIRED: 'MFA_VERIFICATION_REQUIRED',
   PLATFORM_READY: 'PLATFORM_READY',
@@ -18,8 +17,6 @@ export const ACCESS_STATES = Object.freeze({
 
 export function resolveDefaultRouteForAccessState(accessState) {
   switch (accessState) {
-    case ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED:
-      return '/verify-email';
     case ACCESS_STATES.MFA_ENROLLMENT_REQUIRED:
       return '/mfa/setup';
     case ACCESS_STATES.MFA_VERIFICATION_REQUIRED:
@@ -48,7 +45,7 @@ export function sanitizeReturnUrl(returnUrl) {
   if (!returnUrl || typeof returnUrl !== 'string') return null;
   const trimmed = returnUrl.trim();
   if (!/^\/(?!\/)[^\r\n]*$/.test(trimmed)) return null;
-  const blockedPrefixes = ['/login', '/register', '/forgot-password', '/reset-password'];
+  const blockedPrefixes = ['/login', '/register', '/recover-password'];
   if (blockedPrefixes.some((prefix) => trimmed === prefix || trimmed.startsWith(`${prefix}/`) || trimmed.startsWith(`${prefix}?`))) {
     return null;
   }

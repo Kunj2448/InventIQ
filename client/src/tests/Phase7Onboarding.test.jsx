@@ -76,29 +76,40 @@ describe('InventIQ 3.0 Phase 7 Frontend Registration, Verification & Company Onb
 
     await waitFor(() => {
       expect(authService.registerCompanyAdmin).toHaveBeenCalledTimes(1);
-      expect(screen.getByText(/Check your email/i)).toBeTruthy();
+      expect(screen.getByText(/Account created/i)).toBeTruthy();
     });
   });
 
-  it('requires explicit confirmation button on /verify-email?token=... and shows resend cooldown', async () => {
+  it('displays single-use recovery codes on registration and requires acknowledgement before continuing', async () => {
     authService.getMe.mockRejectedValue(new Error('Unauthenticated'));
-    authService.verifyEmail.mockResolvedValue({
+    authService.registerCompanyAdmin.mockResolvedValue({
       success: true,
-      data: { verified: true },
+      data: {
+        registrationAccepted: true,
+        emailVerificationRequired: false,
+        recoveryCodes: ['ABCD-1234-EF56-7890-ABCD'],
+      },
     });
 
-    renderAppAt('/verify-email?token=' + 'a'.repeat(64));
+    renderAppAt('/register/company');
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Confirm & Verify Email/i })).toBeTruthy();
+      expect(screen.getByLabelText(/Full Name/i)).toBeTruthy();
     });
 
-    // Not auto-verified on GET
-    expect(authService.verifyEmail).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'Aarav Mehta' } });
+    fireEvent.change(screen.getByLabelText(/Work Email Address/i), { target: { value: 'aarav@synth.test' } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: 'StrongCompanyPass!2026' } });
+    fireEvent.change(screen.getByLabelText(/Confirm Password/i), { target: { value: 'StrongCompanyPass!2026' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: /Create Company Admin Account/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Confirm & Verify Email/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Email Verified/i)).toBeTruthy();
+      expect(screen.getByText('ABCD-1234-EF56-7890-ABCD')).toBeTruthy();
     });
+    const continueBtn = screen.getByRole('button', { name: /Continue to Sign In/i });
+    expect(continueBtn.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(continueBtn.disabled).toBe(false);
   });
 
   it('walks through 4-step Company Onboarding wizard and redirects to /workspace', async () => {

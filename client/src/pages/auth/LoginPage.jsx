@@ -95,8 +95,8 @@ export function LoginPage() {
           </div>
 
           <div className="flex justify-end">
-            <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">
-              Forgot password?
+            <Link to="/recover-password" className="text-xs font-medium text-primary hover:underline">
+              Forgot password? Recover with code
             </Link>
           </div>
 

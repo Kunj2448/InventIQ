@@ -15,7 +15,6 @@ const {
   calculateSaleFinancials,
   calculateGrossMarginPct,
 } = require('../src/utils/money');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
 
 let app;
 
@@ -35,7 +34,6 @@ function cookieHeader(map) {
 }
 
 async function setupCompanyAdmin(email = 'fin.p21@inventiq.test') {
-  clearTestEmailOutbox();
   const password = 'StrongPassword!21';
   await request(app).post('/api/auth/register/company-admin').send({
     fullName: 'Finance Admin',
@@ -45,8 +43,6 @@ async function setupCompanyAdmin(email = 'fin.p21@inventiq.test') {
     confirmPassword: password,
     termsAccepted: true,
   });
-  const token = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token });
   const loginRes = await request(app).post('/api/auth/login').send({ email, password });
   const cookies = extractCookies(loginRes);
   const cookieStr = cookieHeader(cookies);
@@ -80,6 +76,11 @@ describe('InventIQ 3.0 Phase 21 — Financial Unit Accuracy & Invoice Format Reg
   });
 
   afterAll(async () => {
+    const db = mongoose.connection.db;
+    const cols = await db.listCollections().toArray();
+    for (const col of cols) {
+      await db.collection(col.name).deleteMany({});
+    }
     await mongoose.disconnect();
   });
 

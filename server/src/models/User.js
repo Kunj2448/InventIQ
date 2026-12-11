@@ -173,6 +173,29 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    passwordRecoveryCodeHashes: {
+      type: [String],
+      default: [],
+      select: false,
+    },
+    passwordRecoveryCodesGeneratedAt: {
+      type: Date,
+      default: null,
+    },
+    passwordRecoveryCodesAcknowledgedAt: {
+      type: Date,
+      default: null,
+    },
+    passwordRecoveryFailedAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    passwordRecoveryLockUntil: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     termsAcceptedAt: {
       type: Date,
       default: null,
@@ -239,6 +262,9 @@ userSchema.methods.toJSON = function () {
   delete user.mfaLastAcceptedStep;
   delete user.mfaFailedAttempts;
   delete user.mfaLockUntil;
+  delete user.passwordRecoveryCodeHashes;
+  delete user.passwordRecoveryFailedAttempts;
+  delete user.passwordRecoveryLockUntil;
   delete user.failedLoginAttempts;
   delete user.lockUntil;
   return user;

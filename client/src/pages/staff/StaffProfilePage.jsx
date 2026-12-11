@@ -149,7 +149,7 @@ export function StaffProfilePage() {
             Personal Information
           </CardTitle>
           <CardDescription className="text-xs text-muted-foreground">
-            Your email address is verified and read-only.
+            Your login email address is read-only.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -216,11 +216,11 @@ export function StaffProfilePage() {
 
               <div>
                 <span className="block text-xs font-medium text-foreground mb-1">
-                  Email Verification Status
+                  Account Status
                 </span>
                 <div className="h-9 px-3 rounded-[6px] border border-border bg-background flex items-center gap-1.5 text-xs text-primary font-medium">
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{profile?.emailVerified ? 'Verified' : 'Unverified'}</span>
+                  <span>Active</span>
                 </div>
               </div>
 

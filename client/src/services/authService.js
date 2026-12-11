@@ -60,17 +60,28 @@ export const authService = {
     return response.data;
   },
 
-  async forgotPassword(email) {
-    const response = await API.post('/auth/forgot-password', { email });
-    return response.data;
-  },
-
-  async resetPassword({ token, newPassword, confirmPassword }) {
-    const response = await API.post('/auth/reset-password', {
-      token,
+  async recoverPassword({ email, recoveryCode, newPassword, confirmPassword }) {
+    const response = await API.post('/auth/recover-password', {
+      email,
+      recoveryCode,
       newPassword,
       confirmPassword,
     });
+    return response.data;
+  },
+
+  async getRecoveryCodesStatus() {
+    const response = await API.get('/auth/recovery-codes/status');
+    return response.data;
+  },
+
+  async acknowledgeRecoveryCodes() {
+    const response = await API.post('/auth/recovery-codes/acknowledge');
+    return response.data;
+  },
+
+  async regenerateRecoveryCodes(currentPassword) {
+    const response = await API.post('/auth/recovery-codes/regenerate', { currentPassword });
     return response.data;
   },
 
@@ -313,16 +324,6 @@ export const authService = {
 
   async leaveCompany({ currentPassword, reason = '' }) {
     const response = await API.post('/staff/membership/leave', { currentPassword, reason });
-    return response.data;
-  },
-
-  async verifyEmail(token) {
-    const response = await API.post('/auth/email/verify', { token });
-    return response.data;
-  },
-
-  async resendVerificationEmail(email) {
-    const response = await API.post('/auth/email/resend', email ? { email } : {});
     return response.data;
   },
 

@@ -48,6 +48,9 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [submitted, setSubmitted] = useState(false);
+  const [recoveryCodes, setRecoveryCodes] = useState([]);
+  const [codesSaved, setCodesSaved] = useState(false);
+  const [copiedCodes, setCopiedCodes] = useState(false);
 
   const strength = evaluatePasswordStrength(password);
 
@@ -89,6 +92,7 @@ export function RegisterPage() {
           ? await authService.registerStaff(payload)
           : await authService.registerCompanyAdmin(payload);
       if (res.success) {
+        setRecoveryCodes(res.data?.recoveryCodes || []);
         setSubmitted(true);
       } else {
         setError(res.message || 'Registration failed.');
@@ -101,26 +105,67 @@ export function RegisterPage() {
   };
 
   if (submitted) {
+    const canContinue = recoveryCodes.length === 0 || codesSaved;
     return (
       <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">
         <CardHeader className="space-y-2">
           <div className="h-10 w-10 rounded-[8px] bg-primary/10 text-primary flex items-center justify-center">
             <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
           </div>
-          <CardTitle className="text-xl font-semibold text-foreground">Check your email</CardTitle>
+          <CardTitle className="text-xl font-semibold text-foreground">Account created</CardTitle>
           <CardDescription className="text-xs text-muted-foreground leading-relaxed">
-            If <span className="font-medium text-foreground">{email.trim()}</span> is eligible, we have sent a verification link.{' '}
+            Your account for <span className="font-medium text-foreground">{email.trim()}</span> is active and ready to sign in.{' '}
             {isStaffFormRoute || selectedType === 'staff'
-              ? 'Verify your email to activate your personal Staff account.'
-              : 'Verify your email before setting up your company workspace.'}
+              ? 'Save your single-use recovery codes below before connecting to your company.'
+              : 'Save your single-use recovery codes below before setting up your company workspace.'}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <Button type="button" className="w-full" onClick={() => navigate('/verify-email')}>
-            Open Verification Page
-          </Button>
-          <Button type="button" variant="outline" className="w-full" onClick={() => navigate('/login')}>
-            Return to Sign In
+        <CardContent className="space-y-4">
+          {recoveryCodes.length > 0 && (
+            <div className="rounded-[8px] border border-border bg-background p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-foreground">
+                  Single-Use Password Recovery Codes
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(recoveryCodes.join('\n')).catch(() => {});
+                    setCopiedCodes(true);
+                  }}
+                  className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                >
+                  {copiedCodes ? 'Copied' : 'Copy all'}
+                </button>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Store these codes in a safe place. They are shown only once and are required if you ever forget your password.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[11px]">
+                {recoveryCodes.map((code) => (
+                  <div key={code} className="px-2 py-1 rounded bg-surface border border-border text-foreground select-all">
+                    {code}
+                  </div>
+                ))}
+              </div>
+              <label className="flex items-start gap-2 pt-1 text-xs text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={codesSaved}
+                  onChange={(e) => setCodesSaved(e.target.checked)}
+                  className="mt-0.5 rounded border-input accent-primary"
+                />
+                <span>I have saved these recovery codes in a secure place.</span>
+              </label>
+            </div>
+          )}
+          <Button
+            type="button"
+            className="w-full"
+            disabled={!canContinue}
+            onClick={() => navigate('/login')}
+          >
+            Continue to Sign In
           </Button>
         </CardContent>
       </Card>
@@ -219,8 +264,8 @@ export function RegisterPage() {
         </div>
         <CardDescription className="text-xs text-muted-foreground">
           {isStaffMode
-            ? 'Create your personal Staff account. You can connect with your employer after verifying your email.'
-            : 'Create your personal owner account first. Company details come after email verification.'}
+            ? 'Create your personal Staff account to connect with your employer.'
+            : 'Create your Company Admin account to set up your company workspace.'}
         </CardDescription>
       </CardHeader>
 

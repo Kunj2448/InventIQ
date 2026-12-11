@@ -80,13 +80,14 @@ const changePasswordSchema = z.object({
   newPassword: bcryptSafePassword('New password'),
 });
 
-const forgotPasswordSchema = z.object({
-  email: z.string({ required_error: 'Email is required' }).trim().email('Please provide a valid email address'),
-});
-
-const resetPasswordWithTokenSchema = z
+const recoverPasswordWithCodeSchema = z
   .object({
-    token: z.string({ required_error: 'Reset token is required' }).trim().min(16, 'Invalid reset token').max(256),
+    email: emailField,
+    recoveryCode: z
+      .string({ required_error: 'Recovery code is required' })
+      .trim()
+      .min(8, 'Invalid recovery code format')
+      .max(64, 'Invalid recovery code format'),
     newPassword: z
       .string({ required_error: 'New password is required' })
       .min(12, 'Password must be at least 12 characters long')
@@ -98,6 +99,13 @@ const resetPasswordWithTokenSchema = z
     path: ['confirmPassword'],
   });
 
+const regenerateRecoveryCodesSchema = z.object({
+  currentPassword: z
+    .string({ required_error: 'Current password is required' })
+    .min(1, 'Current password is required')
+    .max(200, 'Current password is too long'),
+});
+
 module.exports = {
   loginSchema,
   registerSchema,
@@ -105,6 +113,6 @@ module.exports = {
   updateStaffSchema,
   resetPasswordSchema,
   changePasswordSchema,
-  forgotPasswordSchema,
-  resetPasswordWithTokenSchema,
+  recoverPasswordWithCodeSchema,
+  regenerateRecoveryCodesSchema,
 };

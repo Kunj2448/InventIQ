@@ -53,6 +53,7 @@ describe('InventIQ Security, Auth, RBAC & Lifecycle Integration Tests', () => {
 
   beforeEach(async () => {
     await Promise.all([
+      mongoose.connection.collection('companies').deleteMany({}),
       User.deleteMany({}),
       Category.deleteMany({}),
       Supplier.deleteMany({}),

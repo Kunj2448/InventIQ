@@ -190,11 +190,10 @@ async function submitConnectionRequest({ rawCode, message = '', actorUser, idemp
     actorUser.platformRole !== 'user' ||
     actorUser.accountType !== 'staff' ||
     !actorUser.isActive ||
-    actorUser.accountStatus !== 'active' ||
-    !actorUser.emailVerifiedAt
+    actorUser.accountStatus !== 'active'
   ) {
     throw new ConnectionRequestError(
-      'Only active, email-verified Staff accounts can submit a connection request.',
+      'Only active Staff accounts can submit a connection request.',
       403,
       'STAFF_ELIGIBILITY_REQUIRED'
     );
@@ -680,7 +679,6 @@ async function approveCompanyConnectionRequest({ companyId, requestId, adminUser
       _id: approvedReq.requesterUserId,
       isActive: true,
       accountStatus: 'active',
-      emailVerifiedAt: { $ne: null },
       accountType: 'staff',
       platformRole: 'user',
     })

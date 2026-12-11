@@ -25,7 +25,6 @@ const {
   ActivityLog,
   EmailVerificationToken,
 } = require('../src/models');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
 
 let app;
 let envConfig;
@@ -40,8 +39,6 @@ async function registerVerifyOnboardAdmin({ fullName, email, companyName, city =
     confirmPassword: PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const loginRes = await request(app).post('/api/auth/login').send({ email, password: PASS });
   const accessToken = loginRes.body.data.token;
   const onbRes = await request(app)
@@ -64,8 +61,6 @@ async function registerVerifyStaff({ fullName, email }) {
     confirmPassword: PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const loginRes = await request(app).post('/api/auth/login').send({ email, password: PASS });
   return {
     token: loginRes.body.data.token,
@@ -95,7 +90,6 @@ describe('InventIQ 3.0 Phase 9 Company Connection ID System', () => {
   });
 
   beforeEach(async () => {
-    clearTestEmailOutbox();
     await Promise.all([
       User.deleteMany({}),
       Session.deleteMany({}),

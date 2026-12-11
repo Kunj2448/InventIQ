@@ -36,7 +36,6 @@ const {
   EmailVerificationToken,
 } = require('../src/models');
 const { provisionSuperAdmin } = require('../src/scripts/seedSuperAdmin');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
 
 let app;
 let envConfig;
@@ -67,7 +66,6 @@ async function resetDb() {
     Counter.deleteMany({}),
     EmailVerificationToken.deleteMany({}),
   ]);
-  clearTestEmailOutbox();
 }
 
 async function createSuperAdminMfa() {
@@ -105,8 +103,6 @@ async function createCompanyAdmin({ fullName, email, companyName }) {
     confirmPassword: ADMIN_PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const l1 = await request(app).post('/api/auth/login').send({ email, password: ADMIN_PASS });
   const onb = await request(app)
     .post('/api/onboarding/company')
@@ -140,8 +136,6 @@ async function createStaff({ fullName, email }) {
     confirmPassword: STAFF_PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const l1 = await request(app).post('/api/auth/login').send({ email, password: STAFF_PASS });
   return { token: l1.body.data.token, userId: l1.body.data.user.id };
 }
@@ -162,14 +156,14 @@ describe('InventIQ 3.0 Phase 15 — Company Admin Workspace & Phase 14 Follow-Up
     await resetDb();
   });
 
-  it('1. Phase 14 follow-up: rejects disabling mandatory email verification in platform settings', async () => {
+  it('1. Phase 14 follow-up: rejects disabling mandatory Super Admin MFA in platform settings', async () => {
     const sa = await createSuperAdminMfa();
     const res = await request(app)
       .put('/api/platform/settings')
       .set('Authorization', `Bearer ${sa.token}`)
-      .send({ requireEmailVerification: false });
+      .send({ requireSuperAdminMfa: false });
     expect(res.status).toBe(400);
-    expect(res.body.message).toMatch(/email verification cannot be disabled/i);
+    expect(res.body.message).toMatch(/MFA cannot be disabled/i);
   });
 
   it('2. Phase 14 follow-up: flags 0 remaining Super Admin recovery codes in platform dashboard attention items', async () => {

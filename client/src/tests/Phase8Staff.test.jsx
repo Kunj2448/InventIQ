@@ -105,7 +105,7 @@ describe('InventIQ 3.0 Phase 8 Staff Registration & Restricted Workspace Fronten
 
     await waitFor(() => {
       expect(authService.registerStaff).toHaveBeenCalledTimes(1);
-      expect(screen.getByText(/Check your email/i)).toBeTruthy();
+      expect(screen.getByText(/Account created/i)).toBeTruthy();
     });
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);

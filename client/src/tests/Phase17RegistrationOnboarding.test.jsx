@@ -25,11 +25,8 @@ vi.mock('@/services/authService', () => ({
     register: vi.fn(),
     registerCompanyAdmin: vi.fn(),
     registerStaff: vi.fn(),
-    verifyEmail: vi.fn(),
-    resendVerificationEmail: vi.fn(),
     createCompanyOnboarding: vi.fn(),
-    forgotPassword: vi.fn(),
-    resetPassword: vi.fn(),
+    recoverPassword: vi.fn(),
   },
 }));
 
@@ -75,40 +72,43 @@ describe('InventIQ 3.0 Phase 17 — Registration, Onboarding, Password Recovery 
     expect(screen.queryByText(/Super Admin/i)).toBeNull();
   });
 
-  it('2. supports ForgotPasswordPage and ResetPasswordPage submission & confirmation', async () => {
-    authService.forgotPassword.mockResolvedValue({ success: true });
-    renderAppAt('/forgot-password');
+  it('2. supports RecoverPasswordPage submission and confirmation using single-use recovery code', async () => {
+    authService.recoverPassword.mockResolvedValue({
+      success: true,
+      message: 'Your password has been updated. Please sign in with your new password.',
+      data: { remainingCodes: 7 },
+    });
+    renderAppAt('/recover-password');
 
-    fireEvent.change(await screen.findByLabelText(/Email Address/i), {
+    fireEvent.change(await screen.findByLabelText(/Account Email/i), {
       target: { value: 'owner@business.test' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Send Reset Link/i }));
-
-    await waitFor(() => {
-      expect(authService.forgotPassword).toHaveBeenCalledWith('owner@business.test');
-      expect(screen.getByText(/Check your email/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Single-Use Recovery Code/i), {
+      target: { value: 'ABCD-1234-EF56-7890-ABCD' },
     });
-  });
-
-  it('3. completes ResetPasswordPage with token from query string', async () => {
-    authService.resetPassword.mockResolvedValue({ success: true });
-    renderAppAt('/reset-password?token=abcdefghijklmnop123456');
-
-    fireEvent.change(await screen.findByLabelText(/^New Password/i), {
+    fireEvent.change(screen.getByLabelText(/New Password \(min 12 chars\)/i), {
       target: { value: 'StrongNewPass!2026' },
     });
     fireEvent.change(screen.getByLabelText(/Confirm New Password/i), {
       target: { value: 'StrongNewPass!2026' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Reset Password/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Update Password/i }));
 
     await waitFor(() => {
-      expect(authService.resetPassword).toHaveBeenCalledWith({
-        token: 'abcdefghijklmnop123456',
+      expect(authService.recoverPassword).toHaveBeenCalledWith({
+        email: 'owner@business.test',
+        recoveryCode: 'ABCD-1234-EF56-7890-ABCD',
         newPassword: 'StrongNewPass!2026',
         confirmPassword: 'StrongNewPass!2026',
       });
-      expect(screen.getByText(/Password reset complete/i)).toBeTruthy();
+      expect(screen.getByText(/Your password has been updated/i)).toBeTruthy();
+    });
+  });
+
+  it('3. redirects legacy /forgot-password route to /recover-password', async () => {
+    renderAppAt('/forgot-password');
+    await waitFor(() => {
+      expect(screen.getByText(/Recover your password/i)).toBeTruthy();
     });
   });
 
@@ -118,7 +118,6 @@ describe('InventIQ 3.0 Phase 17 — Registration, Onboarding, Password Recovery 
     expect(sanitizeReturnUrl('//evil.test')).toBeNull();
     expect(sanitizeReturnUrl('/login')).toBeNull();
 
-    expect(resolvePostAuthDestination(ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED, '/products')).toBe('/verify-email');
     expect(resolvePostAuthDestination(ACCESS_STATES.COMPANY_ONBOARDING_REQUIRED, '/products')).toBe('/onboarding/company');
     expect(resolvePostAuthDestination(ACCESS_STATES.MFA_VERIFICATION_REQUIRED, '/products')).toBe('/mfa/verify');
     expect(resolvePostAuthDestination(ACCESS_STATES.MEMBERSHIP_SUSPENDED, '/products')).toBe('/workspace-status');

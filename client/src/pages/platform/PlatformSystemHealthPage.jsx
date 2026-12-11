@@ -112,14 +112,14 @@ export function PlatformSystemHealthPage() {
           <section className="rounded-[8px] border border-border bg-surface p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-foreground flex items-center gap-2">
-                <Mail className="h-4 w-4 text-primary" /> Email Delivery
+                <Activity className="h-4 w-4 text-primary" /> Authentication Mode
               </span>
-              <PlatformStatusBadge status={health.emailProvider?.status || 'unconfigured'} />
+              <PlatformStatusBadge status="healthy" label="Active" />
             </div>
             <dl className="space-y-1.5 text-xs">
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Provider</dt>
-                <dd className="text-foreground">{health.emailProvider?.provider || '—'}</dd>
+                <dt className="text-muted-foreground">Account Recovery</dt>
+                <dd className="text-foreground">Single-Use Recovery Codes</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Checked At</dt>

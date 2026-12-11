@@ -45,7 +45,6 @@ describe('InventIQ 3.0 Phase 20 — Frontend Route Guards, Cache Isolation & Res
 
   const guardCases = [
     ['unauthenticated user -> /login', { user: null, loading: false, isAuthenticated: false, accessState: null }, '/dashboard', /Sign in to InventIQ/i],
-    ['email verification required -> Access Restricted', { user: { id: 'u1', email: 'u@test.com' }, loading: false, isAuthenticated: true, accessState: ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED }, '/dashboard', /Email Verification Required/i],
     ['company onboarding required -> Access Restricted', { user: { id: 'u1' }, loading: false, isAuthenticated: true, accessState: ACCESS_STATES.COMPANY_ONBOARDING_REQUIRED }, '/dashboard', /Company Setup Required/i],
     ['unconnected staff -> Access Restricted', { user: { id: 'u1', fullName: 'Staff User' }, loading: false, isAuthenticated: true, accessState: ACCESS_STATES.COMPANY_CONNECTION_REQUIRED, logout: vi.fn() }, '/dashboard', /Not Connected/i],
     ['pending staff -> Access Restricted', { user: { id: 'u1', fullName: 'Staff User' }, loading: false, isAuthenticated: true, accessState: ACCESS_STATES.CONNECTION_PENDING, logout: vi.fn() }, '/dashboard', /Connection/i],

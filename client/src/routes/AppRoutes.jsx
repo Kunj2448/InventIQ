@@ -22,14 +22,8 @@ const MfaVerifyPage = lazy(() =>
 const RegisterPage = lazy(() =>
   import('@/pages/auth/RegisterPage').then((m) => ({ default: m.RegisterPage }))
 );
-const VerifyEmailPage = lazy(() =>
-  import('@/pages/auth/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage }))
-);
-const ForgotPasswordPage = lazy(() =>
-  import('@/pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
-);
-const ResetPasswordPage = lazy(() =>
-  import('@/pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
+const RecoverPasswordPage = lazy(() =>
+  import('@/pages/auth/RecoverPasswordPage').then((m) => ({ default: m.RecoverPasswordPage }))
 );
 const CompanyOnboardingPage = lazy(() =>
   import('@/pages/onboarding/CompanyOnboardingPage').then((m) => ({ default: m.CompanyOnboardingPage }))
@@ -247,12 +241,16 @@ export function AppRoutes() {
             </Suspense>
           }
         />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route
+          path="/recover-password"
+          element={
+            <Suspense fallback={<RouteLoader />}>
+              <RecoverPasswordPage />
+            </Suspense>
+          }
+        />
+        <Route path="/forgot-password" element={<Navigate to="/recover-password" replace />} />
       </Route>
-
-      {/* Public or Authenticated Email Verification Route */}
-      <Route path="/verify-email" element={<VerifyEmailPage />} />
 
       {/* Access-State & Account Routes (Phase 5-7 Foundation) */}
 

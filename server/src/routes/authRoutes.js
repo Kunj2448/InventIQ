@@ -8,8 +8,10 @@ const {
   logoutAll,
   getCsrfToken,
   getMe,
-  forgotPassword,
-  resetPassword,
+  recoverPassword,
+  getRecoveryCodesStatusController,
+  acknowledgeRecoveryCodesController,
+  regenerateRecoveryCodesController,
 } = require('../controllers/authController');
 const {
   setupMfa,
@@ -23,8 +25,6 @@ const {
   getRegistrationStatus,
   registerCompanyAdmin,
   registerStaff,
-  verifyEmail,
-  resendVerificationEmail,
 } = require('../controllers/onboardingController');
 const {
   protect,
@@ -34,13 +34,15 @@ const {
   requireSuperAdmin,
 } = require('../middleware/authMiddleware');
 const { validateBody } = require('../middleware/validateMiddleware');
-const { loginSchema, registerSchema } = require('../validators/authValidators');
-const { forgotPasswordSchema, resetPasswordWithTokenSchema } = require('../validators/authValidators');
+const {
+  loginSchema,
+  registerSchema,
+  recoverPasswordWithCodeSchema,
+  regenerateRecoveryCodesSchema,
+} = require('../validators/authValidators');
 const {
   companyAdminRegisterSchema,
   staffRegisterSchema,
-  emailVerifySchema,
-  emailResendSchema,
 } = require('../validators/onboardingValidators');
 
 const router = express.Router();
@@ -101,31 +103,22 @@ router.post(
   validateBody(staffRegisterSchema),
   registerStaff
 );
-router.post('/email/verify', authLimiter, validateBody(emailVerifySchema), verifyEmail);
-router.post(
-  '/email/resend',
-  registrationLimiter,
-  async (req, res, next) => {
-    // Attach optional authenticated user context if cookie/bearer exists, without failing for public resend
-    const hasCreds =
-      (req.headers.cookie && req.headers.cookie.includes('inventiq_access=')) ||
-      (req.headers.authorization && req.headers.authorization.startsWith('Bearer '));
-    if (!hasCreds) return next();
-    return requireAuthentication(req, res, (err) => {
-      if (err) return next();
-      return next();
-    });
-  },
-  validateBody(emailResendSchema),
-  resendVerificationEmail
-);
 router.post('/login', authLimiter, validateBody(loginSchema), login);
-router.post('/forgot-password', authLimiter, validateBody(forgotPasswordSchema), forgotPassword);
-router.post('/reset-password', authLimiter, validateBody(resetPasswordWithTokenSchema), resetPassword);
+router.post('/recover-password', authLimiter, validateBody(recoverPasswordWithCodeSchema), recoverPassword);
 router.post('/refresh', authLimiter, refresh);
 router.post('/logout', logout);
 router.post('/logout-all', requireAuthentication, requireActiveAccount, logoutAll);
 router.get('/me', requireAuthentication, requireActiveAccount, getMe);
+router.get('/recovery-codes/status', requireAuthentication, requireActiveAccount, getRecoveryCodesStatusController);
+router.post('/recovery-codes/acknowledge', requireAuthentication, requireActiveAccount, acknowledgeRecoveryCodesController);
+router.post(
+  '/recovery-codes/regenerate',
+  authLimiter,
+  requireAuthentication,
+  requireActiveAccount,
+  validateBody(regenerateRecoveryCodesSchema),
+  regenerateRecoveryCodesController
+);
 
 // Super Admin MFA & Recovery Routes
 router.post('/mfa/setup', mfaLimiter, requireAuthentication, requireActiveAccount, setupMfa);

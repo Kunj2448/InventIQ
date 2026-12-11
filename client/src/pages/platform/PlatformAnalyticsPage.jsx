@@ -100,9 +100,9 @@ export function PlatformAnalyticsPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <PlatformMetricCard
-          title="Email Verification Rate"
-          value={`${summary.verificationRatePct ?? 0}%`}
-          subtitle="Verified users out of total accounts"
+          title="Active Account Rate"
+          value={`${summary.activeAccountRatePct ?? 0}%`}
+          subtitle="Active users out of total accounts"
           icon={BarChart3}
         />
         <PlatformMetricCard

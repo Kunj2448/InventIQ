@@ -70,6 +70,7 @@ describe('InventIQ 2.0 Phase 11 Integration & Regression Tests', () => {
 
   beforeEach(async () => {
     await Promise.all([
+      mongoose.connection.collection('companies').deleteMany({}),
       User.deleteMany({}),
       Category.deleteMany({}),
       Supplier.deleteMany({}),

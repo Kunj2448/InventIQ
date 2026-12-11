@@ -24,11 +24,9 @@ const {
   IdempotencyRecord,
   Setting,
   Counter,
-  EmailVerificationToken,
-  PasswordResetToken,
 } = require('../src/models');
 const { provisionSuperAdmin } = require('../src/scripts/seedSuperAdmin');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
+const { generateRecoveryCodes } = require('../src/utils/recoveryCodes');
 
 let app;
 let envConfig;
@@ -49,10 +47,7 @@ async function resetDb() {
     IdempotencyRecord.deleteMany({}),
     Setting.deleteMany({}),
     Counter.deleteMany({}),
-    EmailVerificationToken.deleteMany({}),
-    PasswordResetToken.deleteMany({}),
   ]);
-  clearTestEmailOutbox();
 }
 
 describe('InventIQ 3.0 Phase 17 — Registration, Onboarding & Password Recovery', () => {
@@ -71,57 +66,78 @@ describe('InventIQ 3.0 Phase 17 — Registration, Onboarding & Password Recovery
     await disconnectDB();
   });
 
-  it('handles forgot-password without account enumeration, enforces single-use expiring tokens, and revokes sessions on reset', async () => {
-    await request(app).post('/api/auth/register/company-admin').send({
+  it('recovers password with single-use recovery code without account enumeration and revokes sessions', async () => {
+    const regRes = await request(app).post('/api/auth/register/company-admin').send({
       fullName: 'Recovery Owner',
       email: 'recover.owner@inventiq-synth.test',
       password: PASS_1,
       confirmPassword: PASS_1,
       termsAccepted: true,
     });
-    const verifyTok = getTestEmailOutbox().pop().rawToken;
-    await request(app).post('/api/auth/email/verify').send({ token: verifyTok });
+    expect(regRes.status).toBe(201);
+    const recoveryCode = regRes.body.data.recoveryCodes[0];
+    expect(recoveryCode).toBeTruthy();
 
-    // Login to create an active session
+    // Login immediately without email verification
     const loginRes = await request(app)
       .post('/api/auth/login')
       .send({ email: 'recover.owner@inventiq-synth.test', password: PASS_1 });
     expect(loginRes.status).toBe(200);
     const oldToken = loginRes.body.data.token;
 
-    // Unknown email returns identical generic 200 without sending email
-    clearTestEmailOutbox();
+    // Unknown email and invalid recovery code return identical generic 400 (no enumeration)
     const unknownRes = await request(app)
-      .post('/api/auth/forgot-password')
-      .send({ email: 'nobody@inventiq-synth.test' });
-    expect(unknownRes.status).toBe(200);
-    expect(getTestEmailOutbox()).toHaveLength(0);
+      .post('/api/auth/recover-password')
+      .send({
+        email: 'nobody@inventiq-synth.test',
+        recoveryCode,
+        newPassword: PASS_2,
+        confirmPassword: PASS_2,
+      });
+    expect(unknownRes.status).toBe(400);
 
-    // Valid verified email returns identical 200 and queues reset token
-    const knownRes = await request(app)
-      .post('/api/auth/forgot-password')
-      .send({ email: 'recover.owner@inventiq-synth.test' });
-    expect(knownRes.status).toBe(200);
-    expect(knownRes.body.message).toBe(unknownRes.body.message);
-    const resetEntry = getTestEmailOutbox().pop();
-    expect(resetEntry.rawToken).toBeTruthy();
+    const badCodeRes = await request(app)
+      .post('/api/auth/recover-password')
+      .send({
+        email: 'recover.owner@inventiq-synth.test',
+        recoveryCode: 'DEAD-BEEF-0000-1111-2222',
+        newPassword: PASS_2,
+        confirmPassword: PASS_2,
+      });
+    expect(badCodeRes.status).toBe(400);
+    expect(badCodeRes.body.message).toBe(unknownRes.body.message);
 
     // Weak password rejected
     const weakRes = await request(app)
-      .post('/api/auth/reset-password')
-      .send({ token: resetEntry.rawToken, newPassword: 'short', confirmPassword: 'short' });
+      .post('/api/auth/recover-password')
+      .send({
+        email: 'recover.owner@inventiq-synth.test',
+        recoveryCode,
+        newPassword: 'short',
+        confirmPassword: 'short',
+      });
     expect(weakRes.status).toBe(400);
 
-    // Valid reset succeeds and revokes prior session
+    // Valid recovery succeeds and revokes prior session
     const okRes = await request(app)
-      .post('/api/auth/reset-password')
-      .send({ token: resetEntry.rawToken, newPassword: PASS_2, confirmPassword: PASS_2 });
+      .post('/api/auth/recover-password')
+      .send({
+        email: 'recover.owner@inventiq-synth.test',
+        recoveryCode,
+        newPassword: PASS_2,
+        confirmPassword: PASS_2,
+      });
     expect(okRes.status).toBe(200);
 
-    // Reused token rejected
+    // Reused code rejected
     const reuseRes = await request(app)
-      .post('/api/auth/reset-password')
-      .send({ token: resetEntry.rawToken, newPassword: PASS_1, confirmPassword: PASS_1 });
+      .post('/api/auth/recover-password')
+      .send({
+        email: 'recover.owner@inventiq-synth.test',
+        recoveryCode,
+        newPassword: PASS_1,
+        confirmPassword: PASS_1,
+      });
     expect(reuseRes.status).toBe(400);
 
     // Old session revoked
@@ -143,13 +159,20 @@ describe('InventIQ 3.0 Phase 17 — Registration, Onboarding & Password Recovery
       password: PASS_1,
       confirmPassword: PASS_1,
     });
-    await User.updateOne({ email: ownerEmail }, { $set: { mfaEnabled: true } });
+    const { plaintextCodes, codeHashes } = generateRecoveryCodes(2);
+    await User.updateOne(
+      { email: ownerEmail },
+      { $set: { mfaEnabled: true, passwordRecoveryCodeHashes: codeHashes } }
+    );
 
-    await request(app).post('/api/auth/forgot-password').send({ email: ownerEmail });
-    const resetEntry = getTestEmailOutbox().pop();
     const resetRes = await request(app)
-      .post('/api/auth/reset-password')
-      .send({ token: resetEntry.rawToken, newPassword: PASS_2, confirmPassword: PASS_2 });
+      .post('/api/auth/recover-password')
+      .send({
+        email: ownerEmail,
+        recoveryCode: plaintextCodes[0],
+        newPassword: PASS_2,
+        confirmPassword: PASS_2,
+      });
     expect(resetRes.status).toBe(200);
 
     const saLogin = await request(app).post('/api/auth/login').send({ email: ownerEmail, password: PASS_2 });
@@ -186,8 +209,6 @@ describe('InventIQ 3.0 Phase 17 — Registration, Onboarding & Password Recovery
       expect(cleanReg.status).toBe(201);
     }
 
-    const tok = getTestEmailOutbox().pop().rawToken;
-    await request(app).post('/api/auth/email/verify').send({ token: tok });
     const l1 = await request(app)
       .post('/api/auth/login')
       .send({ email: 'idem.owner@inventiq-synth.test', password: PASS_1 });

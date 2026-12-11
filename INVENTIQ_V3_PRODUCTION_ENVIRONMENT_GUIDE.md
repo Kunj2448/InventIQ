@@ -1,7 +1,9 @@
-# InventIQ 3.0 — Production Environment Variable & Infrastructure Guide (Phase 23A)
+# InventIQ 3.0 — Production Environment Variable & Infrastructure Guide
 
 > [!CAUTION]
 > **Never commit secret values, API keys, encryption keys, or real MongoDB Atlas URIs to Git.** All secrets must be entered directly in the Render Dashboard.
+
+InventIQ 3.0 operates **without any external email provider** (no Brevo, Gmail API, SMTP, or custom domain required). Account recovery uses single-use SHA-256-hashed recovery codes.
 
 ## 1. Production Environment Variable Matrix
 
@@ -18,32 +20,18 @@
 | `JWT_EXPIRES_IN` | Access token TTL | Optional | Existing | No | Default `15m` | Yes | Safe |
 | `MFA_ENCRYPTION_KEY` | AES-256-GCM key encrypting Super Admin TOTP secret | Required (V3) | New (V3) | **Yes** | 64 hex chars (32 bytes), != `JWT_SECRET` | Yes | Safe to pre-stage |
 | `MFA_ISSUER` | Authenticator app issuer label | Optional | New (V3) | No | `InventIQ Platform` | Yes | Safe |
-| `EMAIL_TRANSPORT` | Email provider mode | Required (V3) | New (V3) | No | `brevo` (`test` is forbidden in prod) | Yes | Safe |
-| `BREVO_API_KEY` | Brevo HTTPS `/v3/smtp/email` API key | Required (V3) | New (V3) | **Yes** | `xkeysib-...` | Yes | Safe to pre-stage |
-| `EMAIL_FROM_ADDRESS` | Verified Brevo sender address | Required (V3) | New (V3) | No | Verified email/domain | Yes | Safe to pre-stage |
-| `EMAIL_FROM_NAME` | Display sender name | Optional | New (V3) | No | `InventIQ` | Yes | Safe |
-| `CLIENT_URL` | Primary public origin for verification/reset links | Required | Existing | No | `https://inventiq-5gk1.onrender.com` | Yes | Already set |
+| `CLIENT_URL` | Primary public origin | Required | Existing | No | `https://inventiq-5gk1.onrender.com` | Yes | Already set |
 | `ALLOWED_ORIGINS` | Strict CORS allowlist | Required | Existing | No | Comma-separated HTTPS origins | Yes | Already set |
 | `ALLOW_DEMO_SEED` | Blocks demo seeding in prod/staging | Required | Existing | No | `"false"` | Yes | Already set |
 | `MAINTENANCE_WRITE_FREEZE` | Emergency/cutover write-freeze toggle | Optional | New (23A) | No | `"true"` during cutover, omit otherwise | Yes | Safe (omit until cutover) |
 | `VITE_API_BASE_URL` | Frontend API base path | Required | Existing | No | `/api` | Rebuild | Already set |
 
-## 2. Brevo Production Email Setup (Free Plan)
+*(Obsolete variables removed: `EMAIL_TRANSPORT`, `BREVO_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `EMAIL_VERIFICATION_TTL`, `GMAIL_*`.)*
 
-- **Official Brevo Free Plan Limits**: **300 emails/day** hard cap (resets daily, no rollover; transactional retry queue holds up to 1,000 overflow emails; includes "Sent with Brevo" footer). No credit card required.
-- **Owner Manual Steps**:
-  1. Sign in to Brevo (free tier) -> **Senders, Domains & Dedicated IPs** -> add and verify your sender email/domain (SPF/DKIM if custom domain, or verified single sender email).
-  2. Go to **SMTP & API -> API Keys** -> **Generate a new API key** (never share or commit it).
-  3. Set `EMAIL_TRANSPORT=brevo`, `BREVO_API_KEY=<key>`, `EMAIL_FROM_ADDRESS=<verified-sender>`, and `EMAIL_FROM_NAME=InventIQ` in Render.
-  4. Verify `CLIENT_URL=https://inventiq-5gk1.onrender.com` so verification & password reset links point to production.
-  5. Test delivery only to an owner-controlled test inbox after deployment.
+## 2. Production MFA Encryption Key Generation
 
-## 3. Production MFA Encryption Key Generation
-
-`server/src/utils/mfaCrypto.js` encrypts TOTP secrets using **AES-256-GCM** (`v: 1`, 12-byte random IV, auth tag) requiring a **32-byte key** (64 hex chars or 44 base64 chars), distinct from `JWT_SECRET`.
-
-Generate a fresh key locally (never commit or paste into chat/reports):
+`server/src/utils/mfaCrypto.js` encrypts Super Admin TOTP secrets using **AES-256-GCM** (`v: 1`, 12-byte random IV, auth tag) requiring a **32-byte key** (64 hex chars or 44 base64 chars), distinct from `JWT_SECRET`:
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
-Store the generated value in an encrypted password manager outside Git and set it as `MFA_ENCRYPTION_KEY` in Render. Rotating this key without re-encrypting existing `mfaSecretEncrypted` values will break TOTP verification for enrolled Super Admin accounts.
+Store the generated value outside Git and set it as `MFA_ENCRYPTION_KEY` in Render.

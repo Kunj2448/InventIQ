@@ -29,7 +29,6 @@ const {
 } = require('../src/models');
 const { ACCESS_STATES } = require('../src/utils/accessStates');
 const { DEFAULT_STAFF_PERMISSIONS } = require('../src/utils/permissions');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
 
 let app;
 let envConfig;
@@ -44,8 +43,6 @@ async function registerVerifyOnboardAdmin({ fullName, email, companyName, city =
     confirmPassword: PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const login1 = await request(app).post('/api/auth/login').send({ email, password: PASS });
   const onb = await request(app)
     .post('/api/onboarding/company')
@@ -72,8 +69,6 @@ async function registerVerifyStaff({ fullName, email }) {
     confirmPassword: PASS,
     termsAccepted: true,
   });
-  const tok = getTestEmailOutbox().pop().rawToken;
-  await request(app).post('/api/auth/email/verify').send({ token: tok });
   const loginRes = await request(app).post('/api/auth/login').send({ email, password: PASS });
   return {
     token: loginRes.body.data.token,
@@ -112,7 +107,6 @@ describe('InventIQ 3.0 Phase 10 Staff Connection Requests & Admin Approval', () 
   });
 
   beforeEach(async () => {
-    clearTestEmailOutbox();
     await Promise.all([
       User.deleteMany({}),
       Session.deleteMany({}),
@@ -182,6 +176,7 @@ describe('InventIQ 3.0 Phase 10 Staff Connection Requests & Admin Approval', () 
     const unvLogin = await request(app)
       .post('/api/auth/login')
       .send({ email: 'unv.p10@inventiq-synth.test', password: PASS });
+    await User.updateOne({ email: 'unv.p10@inventiq-synth.test' }, { $set: { accountStatus: 'suspended' } });
     const unvSubmit = await request(app)
       .post('/api/connections/requests')
       .set('Authorization', `Bearer ${unvLogin.body.data.token}`)

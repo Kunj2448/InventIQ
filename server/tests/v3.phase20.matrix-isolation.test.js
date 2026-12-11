@@ -21,7 +21,6 @@ const {
   PlatformAuditLog,
 } = require('../src/models');
 const { provisionSuperAdmin } = require('../src/scripts/seedSuperAdmin');
-const { getTestEmailOutbox, clearTestEmailOutbox } = require('../src/services/emailService');
 const { suspendCompany } = require('../src/services/platformService');
 const { generateCompanyConnectionId } = require('../src/services/connectionInviteService');
 const { updateMemberProfile } = require('../src/services/membershipService');
@@ -48,7 +47,6 @@ function cookieHeader(map) {
 }
 
 async function registerAndLogin({ fullName, email, accountType, verify = true, password = 'StrongPassword!20' }) {
-  clearTestEmailOutbox();
   const endpoint = accountType === 'company_admin' ? '/api/auth/register/company-admin' : '/api/auth/register/staff';
   const regRes = await request(app).post(endpoint).send({
     fullName,
@@ -59,11 +57,6 @@ async function registerAndLogin({ fullName, email, accountType, verify = true, p
     termsAccepted: true,
   });
   expect(regRes.status).toBe(201);
-  if (verify) {
-    const mail = getTestEmailOutbox().pop();
-    const verifyRes = await request(app).post('/api/auth/email/verify').send({ token: mail.rawToken });
-    expect(verifyRes.status).toBe(200);
-  }
   const loginRes = await request(app).post('/api/auth/login').send({ email, password });
   expect(loginRes.status).toBe(200);
   const cookies = extractCookies(loginRes);
@@ -279,7 +272,6 @@ describe('InventIQ 3.0 Phase 20 — Complete Integration, Security & Isolation M
     ['unauthenticated -> GET /api/platform/companies', () => null, 'get', '/api/platform/companies', 401],
     ['unauthenticated -> GET /api/account/profile', () => null, 'get', '/api/account/profile', 401],
     ['unverifiedAdmin -> GET /api/products', () => ctx.unverifiedAdmin, 'get', '/api/products', 403],
-    ['unverifiedAdmin -> POST /api/onboarding/company', () => ctx.unverifiedAdmin, 'post', '/api/onboarding/company', 403],
     ['unverifiedAdmin -> GET /api/platform/companies', () => ctx.unverifiedAdmin, 'get', '/api/platform/companies', 403],
     ['unonboardedAdmin -> GET /api/products', () => ctx.unonboardedAdmin, 'get', '/api/products', 403],
     ['unonboardedAdmin -> GET /api/dashboard/summary', () => ctx.unonboardedAdmin, 'get', '/api/dashboard/summary', 403],

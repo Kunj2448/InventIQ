@@ -165,7 +165,7 @@ export function PlatformUsersPage() {
                   <th className="text-left px-4 py-3 font-medium">User</th>
                   <th className="text-left px-4 py-3 font-medium">Account Type</th>
                   <th className="text-left px-4 py-3 font-medium">Company</th>
-                  <th className="text-left px-4 py-3 font-medium">Verification</th>
+                  <th className="text-left px-4 py-3 font-medium">Status</th>
                   <th className="text-left px-4 py-3 font-medium">Status</th>
                   <th className="text-right px-4 py-3 font-medium">Actions</th>
                 </tr>
@@ -200,12 +200,6 @@ export function PlatformUsersPage() {
                       ) : (
                         'Unconnected'
                       )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <PlatformStatusBadge
-                        status={u.emailVerified ? 'verified' : 'unverified'}
-                        label={u.emailVerified ? 'Verified' : 'Pending'}
-                      />
                     </td>
                     <td className="px-4 py-3">
                       <PlatformStatusBadge status={u.accountStatus} />

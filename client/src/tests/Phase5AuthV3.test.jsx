@@ -66,19 +66,19 @@ describe('InventIQ 3.0 Phase 5 Frontend AuthContext & Access-State Routing', () 
     });
   });
 
-  it('routes EMAIL_VERIFICATION_REQUIRED users to /verify-email and blocks /dashboard', async () => {
+  it('routes COMPANY_CONNECTION_REQUIRED users to /staff/connect and blocks /dashboard', async () => {
     authService.getMe.mockResolvedValue({
       success: true,
       data: {
-        user: { id: 'u2', fullName: 'Unverified', email: 'unv@synth.test', role: 'staff' },
-        accessState: ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED,
+        user: { id: 'u2', fullName: 'Unconnected Staff', email: 'staff@synth.test', role: 'staff', accountType: 'staff' },
+        accessState: ACCESS_STATES.COMPANY_CONNECTION_REQUIRED,
         workspace: null,
         permissions: [],
       },
     });
     renderAppAt('/dashboard');
     await waitFor(() => {
-      expect(screen.getByText(/Verify Your Email Address/i)).toBeTruthy();
+      expect(screen.getByText(/Connect to a Company/i)).toBeTruthy();
     });
   });
 

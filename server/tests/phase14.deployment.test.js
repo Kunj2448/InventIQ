@@ -46,6 +46,7 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
 
   beforeEach(async () => {
     await Promise.all([
+      mongoose.connection.collection('companies').deleteMany({}),
       User.deleteMany({}),
       Category.deleteMany({}),
       Supplier.deleteMany({}),

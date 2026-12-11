@@ -20,6 +20,7 @@ import { formatDateTime } from '@/utils/formatters';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { RecoveryCodesSection } from '@/components/account/RecoveryCodesSection';
 
 const THEME_OPTIONS = [
   { value: 'light', label: 'Light', icon: Sun },
@@ -464,6 +465,9 @@ export function StaffSettingsPage() {
           ))}
         </CardContent>
       </Card>
+
+      {/* Password Recovery Codes */}
+      <RecoveryCodesSection />
 
       {/* Active Sessions */}
       <Card className="border-border bg-surface shadow-[var(--iq-shadow-sm)]">

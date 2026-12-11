@@ -23,15 +23,9 @@ const {
   Sale,
   Purchase,
   IdempotencyRecord,
-  EmailVerificationToken,
   ActivityLog,
 } = require('../src/models');
 const { ACCESS_STATES } = require('../src/utils/accessStates');
-const {
-  getTestEmailOutbox,
-  clearTestEmailOutbox,
-  setTestEmailAdapterOverride,
-} = require('../src/services/emailService');
 
 let app;
 let envConfig;
@@ -44,9 +38,6 @@ describe('InventIQ 3.0 Phase 7 Company Admin Registration, Email Verification & 
     await connectDB(envConfig.mongoUri);
     await Promise.all([
       User.syncIndexes(),
-      EmailVerificationToken.syncIndexes(),
-      Company.syncIndexes(),
-      Membership.syncIndexes(),
       Setting.syncIndexes(),
       Counter.syncIndexes(),
       IdempotencyRecord.syncIndexes(),
@@ -62,8 +53,6 @@ describe('InventIQ 3.0 Phase 7 Company Admin Registration, Email Verification & 
   });
 
   beforeEach(async () => {
-    clearTestEmailOutbox();
-    setTestEmailAdapterOverride(null);
     await Promise.all([
       User.deleteMany({}),
       Session.deleteMany({}),
@@ -75,7 +64,6 @@ describe('InventIQ 3.0 Phase 7 Company Admin Registration, Email Verification & 
       Sale.deleteMany({}),
       Purchase.deleteMany({}),
       IdempotencyRecord.deleteMany({}),
-      EmailVerificationToken.deleteMany({}),
       ActivityLog.deleteMany({}),
     ]);
 
@@ -140,14 +128,13 @@ describe('InventIQ 3.0 Phase 7 Company Admin Registration, Email Verification & 
     expect(okRes.body.data.user.email).toBe('aarav@apexsynth.test');
     expect(okRes.body.data.user.platformRole).toBe('user');
     expect(okRes.body.data.user.accountType).toBe('company_admin');
-    expect(okRes.body.data.user.emailVerified).toBe(false);
+    expect(okRes.body.data.user.emailVerifiedAt).toBeNull();
     expect(okRes.body.data.user.password).toBeUndefined();
+    expect(okRes.body.data.emailVerificationRequired).toBe(false);
+    expect(Array.isArray(okRes.body.data.recoveryCodes)).toBe(true);
+    expect(okRes.body.data.recoveryCodes).toHaveLength(8);
 
-    const outbox = getTestEmailOutbox();
-    expect(outbox).toHaveLength(1);
-    expect(outbox[0].verificationUrl).toContain('https://app.inventiq.test/verify-email?token=');
-
-    // Concurrent duplicate registration creates zero duplicates and returns generic non-enumerating response
+    // Concurrent duplicate registration creates zero duplicates
     const [dup1, dup2] = await Promise.all([
       request(app).post('/api/auth/register/company-admin').send({
         fullName: 'Dup 1',
@@ -164,11 +151,11 @@ describe('InventIQ 3.0 Phase 7 Company Admin Registration, Email Verification & 
         termsAccepted: true,
       }),
     ]);
-    expect(dup1.status).toBe(201);
-    expect(dup2.status).toBe(201);
+    expect(dup1.status).toBe(409);
+    expect(dup2.status).toBe(409);
     expect(await User.countDocuments({ email: 'aarav@apexsynth.test' })).toBe(1);
 
-    // Existing Super Admin email conflict returns generic response without disclosing owner
+    // Existing Super Admin email conflict returns 409 without disclosing owner
     await User.create({
       fullName: 'Owner',
       email: 'platform.owner@synth.test',
@@ -186,75 +173,35 @@ describe('InventIQ 3.0 Phase 7 Company Admin Registration, Email Verification & 
         confirmPassword: VALID_PW,
         termsAccepted: true,
       });
-    expect(saConflict.status).toBe(201);
-    expect(saConflict.body.data.user).toBeUndefined();
+    expect(saConflict.status).toBe(409);
+    expect(saConflict.body.data).toBeUndefined();
   });
 
-  it('15-24. enforces 256-bit verification token digests, atomic single-use, expiry, resend cooldown, and email failure resilience', async () => {
-    await request(app).post('/api/auth/register/company-admin').send({
+  it('15-24. removes obsolete email verification endpoints and issues immediate login with recovery codes', async () => {
+    const reg = await request(app).post('/api/auth/register/company-admin').send({
       fullName: 'Riya Patel',
       email: 'riya@synth.test',
       password: VALID_PW,
       confirmPassword: VALID_PW,
       termsAccepted: true,
     });
+    expect(reg.status).toBe(201);
+    expect(reg.body.data.recoveryCodes).toHaveLength(8);
 
-    const rawToken1 = getTestEmailOutbox()[0].rawToken;
-    expect(rawToken1).toMatch(/^[a-f0-9]{64}$/);
-    const storedToken = await EmailVerificationToken.findOne({}).lean();
-    expect(storedToken.tokenHash).not.toBe(rawToken1);
-
-    // Login while unverified -> EMAIL_VERIFICATION_REQUIRED
-    const loginUnv = await request(app)
+    const loginImmediate = await request(app)
       .post('/api/auth/login')
       .send({ email: 'riya@synth.test', password: VALID_PW });
-    expect(loginUnv.body.data.accessState).toBe(ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED);
+    expect(loginImmediate.status).toBe(200);
+    expect(loginImmediate.body.data.accessState).toBe(ACCESS_STATES.COMPANY_ONBOARDING_REQUIRED);
 
-    // Resend cooldown enforced for authenticated user
-    const resendTooSoon = await request(app)
-      .post('/api/auth/email/resend')
-      .set('Authorization', `Bearer ${loginUnv.body.data.token}`)
-      .send({});
-    expect(resendTooSoon.status).toBe(429);
-    expect(resendTooSoon.body.code).toBe('VERIFICATION_RESEND_COOLDOWN');
-
-    // Bypass cooldown timestamp for test -> resend invalidates token1
-    await EmailVerificationToken.collection.updateMany({}, { $set: { createdAt: new Date(Date.now() - 120000) } });
-    const resendOk = await request(app)
-      .post('/api/auth/email/resend')
-      .set('Authorization', `Bearer ${loginUnv.body.data.token}`)
-      .send({});
-    expect(resendOk.status).toBe(200);
-    const rawToken2 = getTestEmailOutbox()[1].rawToken;
-
-    // Token1 is now consumed/invalidated
-    const oldVerify = await request(app).post('/api/auth/email/verify').send({ token: rawToken1 });
-    expect(oldVerify.status).toBe(400);
-
-    // Concurrent verification of token2: only 1 succeeds!
-    const [vA, vB] = await Promise.all([
-      request(app).post('/api/auth/email/verify').send({ token: rawToken2 }),
-      request(app).post('/api/auth/email/verify').send({ token: rawToken2 }),
-    ]);
-    expect([vA.status, vB.status].sort()).toEqual([200, 400]);
-
-    // Email provider failure still creates recoverable unverified account
-    setTestEmailAdapterOverride(async () => {
-      throw new Error('Simulated Brevo outage');
-    });
-    const failEmailReg = await request(app).post('/api/auth/register/company-admin').send({
-      fullName: 'Outage User',
-      email: 'outage@synth.test',
-      password: VALID_PW,
-      confirmPassword: VALID_PW,
-      termsAccepted: true,
-    });
-    expect(failEmailReg.status).toBe(201);
-    expect(failEmailReg.body.data.emailDeliveryStatus).toBe('delivery_failed_retry_available');
+    const oldVerify = await request(app).post('/api/auth/email/verify').send({ token: 'a'.repeat(64) });
+    expect(oldVerify.status).toBe(404);
+    const oldResend = await request(app).post('/api/auth/email/resend').send({ email: 'riya@synth.test' });
+    expect(oldResend.status).toBe(404);
   });
 
   it('25-45. enforces atomic company onboarding, idempotency, rollback, counters, zero fake data, and multi-company isolation', async () => {
-    // Register & verify Company A & Company B owners
+    // Register Company A & Company B owners
     await request(app).post('/api/auth/register/company-admin').send({
       fullName: 'Owner A',
       email: 'ownera@synth.test',
@@ -269,21 +216,6 @@ describe('InventIQ 3.0 Phase 7 Company Admin Registration, Email Verification & 
       confirmPassword: VALID_PW,
       termsAccepted: true,
     });
-
-    const outbox = getTestEmailOutbox();
-    // Unverified onboarding blocked
-    const unvLoginA = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'ownera@synth.test', password: VALID_PW });
-    const blockedOnb = await request(app)
-      .post('/api/onboarding/company')
-      .set('Authorization', `Bearer ${unvLoginA.body.data.token}`)
-      .send({ companyName: 'Apex Electronics' });
-    expect(blockedOnb.status).toBe(403);
-    expect(blockedOnb.body.code).toBe(ACCESS_STATES.EMAIL_VERIFICATION_REQUIRED);
-
-    await request(app).post('/api/auth/email/verify').send({ token: outbox[0].rawToken });
-    await request(app).post('/api/auth/email/verify').send({ token: outbox[1].rawToken });
 
     // Staff cannot onboard a company
     const staffUser = await User.create({

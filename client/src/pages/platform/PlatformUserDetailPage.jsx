@@ -153,12 +153,9 @@ export function PlatformUserDetailPage() {
               <dd className="text-foreground font-medium mt-0.5">{user.accountType}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Email Verification</dt>
+              <dt className="text-muted-foreground">Account Status</dt>
               <dd className="mt-0.5">
-                <PlatformStatusBadge
-                  status={user.emailVerified ? 'verified' : 'unverified'}
-                  label={user.emailVerified ? 'Verified' : 'Unverified'}
-                />
+                <PlatformStatusBadge status={user.accountStatus} />
               </dd>
             </div>
             <div>

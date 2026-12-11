@@ -95,15 +95,6 @@ async function getSystemHealthSummary() {
     }
   }
 
-  const emailTransport = (process.env.EMAIL_TRANSPORT || '').toLowerCase();
-  const hasBrevoKey = Boolean(process.env.BREVO_API_KEY && process.env.BREVO_API_KEY.trim());
-  const emailStatus =
-    emailTransport === 'test'
-      ? 'test_transport'
-      : hasBrevoKey
-        ? 'configured_unverified'
-        : 'unconfigured';
-
   const apiStatus = dbConnected ? 'healthy' : 'degraded';
 
   return {
@@ -113,10 +104,6 @@ async function getSystemHealthSummary() {
       connected: dbConnected,
       readyState,
       latencyMs: dbLatencyMs,
-    },
-    emailProvider: {
-      provider: emailTransport === 'test' ? 'Test Outbox' : 'Brevo HTTPS API',
-      status: emailStatus,
     },
     application: {
       name: 'InventIQ Platform',
@@ -167,7 +154,7 @@ async function getPlatformDashboard(range = '30d') {
           total: { $sum: 1 },
           companyAdmins: { $sum: { $cond: [{ $eq: ['$accountType', 'company_admin'] }, 1, 0] } },
           staff: { $sum: { $cond: [{ $eq: ['$accountType', 'staff'] }, 1, 0] } },
-          verified: { $sum: { $cond: [{ $ne: ['$emailVerifiedAt', null] }, 1, 0] } },
+          activeUsers: { $sum: { $cond: [{ $eq: ['$accountStatus', 'active'] }, 1, 0] } },
           suspended: { $sum: { $cond: [{ $eq: ['$accountStatus', 'suspended'] }, 1, 0] } },
         },
       },
@@ -227,7 +214,7 @@ async function getPlatformDashboard(range = '30d') {
   const memCountMap = new Map(memCounts.map((m) => [String(m._id), m.count]));
 
   const cStats = companyCounts[0] || { total: 0, active: 0, suspended: 0, pending: 0, archived: 0 };
-  const uStats = userCounts[0] || { total: 0, companyAdmins: 0, staff: 0, verified: 0, suspended: 0 };
+  const uStats = userCounts[0] || { total: 0, companyAdmins: 0, staff: 0, activeUsers: 0, suspended: 0 };
   const connectedStaffCount = connectedStaffIds.length;
   const unconnectedStaffCount = Math.max(0, uStats.staff - connectedStaffCount);
 
@@ -305,7 +292,7 @@ async function getPlatformDashboard(range = '30d') {
       staffAccounts: uStats.staff,
       connectedStaff: connectedStaffCount,
       unconnectedStaff: unconnectedStaffCount,
-      verifiedUsers: uStats.verified,
+      activeUsers: uStats.activeUsers,
       suspendedUsers: uStats.suspended,
       pendingConnectionRequests: pendingRequestsCount,
       activeSessions: activeSessionsCount,
@@ -1143,7 +1130,7 @@ async function getPlatformAnalytics(range = '30d') {
         $group: {
           _id: null,
           total: { $sum: 1 },
-          verified: { $sum: { $cond: [{ $ne: ['$emailVerifiedAt', null] }, 1, 0] } },
+          activeUsers: { $sum: { $cond: [{ $eq: ['$accountStatus', 'active'] }, 1, 0] } },
           staffTotal: { $sum: { $cond: [{ $eq: ['$accountType', 'staff'] }, 1, 0] } },
         },
       },
@@ -1154,7 +1141,7 @@ async function getPlatformAnalytics(range = '30d') {
   ]);
 
   const connectedStaffCount = (await Membership.distinct('userId', { companyRole: 'staff', status: 'active' })).length;
-  const u = userVerifyStats[0] || { total: 0, verified: 0, staffTotal: 0 };
+  const u = userVerifyStats[0] || { total: 0, activeUsers: 0, staffTotal: 0 };
   const m = membershipStats[0] || { avgMembershipsPerCompany: 0, companiesWithActiveMembers: 0 };
 
   const reqMap = Object.fromEntries(requestStats.map((r) => [r._id, r.count]));
@@ -1163,7 +1150,7 @@ async function getPlatformAnalytics(range = '30d') {
   return {
     range,
     summary: {
-      verificationRatePct: u.total > 0 ? Number(((u.verified / u.total) * 100).toFixed(1)) : 0,
+      activeAccountRatePct: u.total > 0 ? Number(((u.activeUsers / u.total) * 100).toFixed(1)) : 0,
       staffConnectionAdoptionPct: u.staffTotal > 0 ? Number(((connectedStaffCount / u.staffTotal) * 100).toFixed(1)) : 0,
       avgActiveMembershipsPerCompany: Number((m.avgMembershipsPerCompany || 0).toFixed(2)),
       requestApprovalRatePct: totalReviewed > 0 ? Number((((reqMap.approved || 0) / totalReviewed) * 100).toFixed(1)) : 0,
@@ -1413,7 +1400,7 @@ async function getPlatformSettings() {
     platformName: settings.platformName,
     allowCompanyRegistration: settings.allowCompanyRegistration,
     allowStaffRegistration: settings.allowStaffRegistration,
-    requireEmailVerification: settings.requireEmailVerification,
+    requireEmailVerification: false,
     requireSuperAdminMfa: settings.requireSuperAdminMfa,
     connectionRequestExpiryHours: settings.connectionRequestExpiryHours,
     maintenanceMode: settings.maintenanceMode,
@@ -1427,9 +1414,6 @@ async function getPlatformSettings() {
 async function updatePlatformSettings({ payload, actor, ipAddress, userAgent }) {
   if (payload.requireSuperAdminMfa === false) {
     throw new AppError('Mandatory Super Admin MFA cannot be disabled.', 400, 'MFA_POLICY_IMMUTABLE');
-  }
-  if (payload.requireEmailVerification === false) {
-    throw new AppError('Mandatory email verification cannot be disabled.', 400, 'EMAIL_VERIFICATION_POLICY_IMMUTABLE');
   }
 
   let settings = await PlatformSetting.findOne({ singletonKey: 'platform' });
@@ -1451,7 +1435,7 @@ async function updatePlatformSettings({ payload, actor, ipAddress, userAgent }) 
       changedFields.push(field);
     }
   }
-  settings.requireEmailVerification = true;
+  settings.requireEmailVerification = false;
   settings.requireSuperAdminMfa = true;
   settings.updatedBy = actor._id;
   await settings.save();
