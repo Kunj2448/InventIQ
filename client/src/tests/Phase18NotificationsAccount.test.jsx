@@ -139,7 +139,7 @@ describe('InventIQ 3.0 Phase 18 — Notifications, Audit Logs & Account Lifecycl
     renderAppAt('/platform/notifications');
 
     const bell = await screen.findByRole('button', { name: /Platform alerts/i });
-    await waitFor(() => expect(bell.textContent).toContain('2'));
+    await waitFor(() => expect(bell.parentElement.textContent).toContain('2'));
     fireEvent.click(bell);
     expect(screen.getByText(/View all/i)).toBeTruthy();
   });
@@ -267,7 +267,7 @@ describe('InventIQ 3.0 Phase 18 — Notifications, Audit Logs & Account Lifecycl
     );
 
     const bell = await screen.findByRole('button', { name: /Notifications/i });
-    await waitFor(() => expect(bell.textContent).toContain('1'));
+    await waitFor(() => expect(bell.parentElement.textContent).toContain('1'));
     fireEvent.click(bell);
     await waitFor(() => expect(screen.getByText(/Low Stock/i)).toBeTruthy());
   });
@@ -327,7 +327,7 @@ describe('InventIQ 3.0 Phase 18 — Notifications, Audit Logs & Account Lifecycl
     );
 
     const bell = await screen.findByRole('button', { name: /Notifications/i });
-    await waitFor(() => expect(bell.textContent).toContain('1'));
+    await waitFor(() => expect(bell.parentElement.textContent).toContain('1'));
   });
 
   it('9. NotificationPanel renders empty state cleanly when no notifications exist', async () => {
