@@ -79,6 +79,12 @@ async function ensureTargetIndexes(targetDb) {
   const indexOps = [
     ['users', { email: 1 }, { unique: true, name: 'email_1' }],
     ['users', { platformRole: 1, accountStatus: 1 }, { name: 'platformRole_1_accountStatus_1' }],
+    [
+      'users',
+      { platformRole: 1 },
+      { unique: true, partialFilterExpression: { platformRole: 'super_admin' }, name: 'platformRole_1_super_admin_singleton' },
+    ],
+    ['sessions', { expiresAt: 1 }, { expireAfterSeconds: 0, name: 'expiresAt_ttl' }],
     ['companies', { publicCompanyId: 1 }, { unique: true, name: 'publicCompanyId_1' }],
     ['companies', { status: 1, createdAt: -1 }, { name: 'status_1_createdAt_-1' }],
     ['memberships', { companyId: 1, userId: 1 }, { unique: true, name: 'companyId_1_userId_1' }],
@@ -144,6 +150,7 @@ async function ensureTargetIndexes(targetDb) {
     ],
     ['idempotencyrecords', { expiresAt: 1 }, { expireAfterSeconds: 0, name: 'expiresAt_ttl' }],
     ['notifications', { companyId: 1, isRead: 1, module: 1, createdAt: -1 }, { name: 'companyId_1_isRead_module' }],
+    ['notifications', { scope: 1, recipientUserId: 1, createdAt: -1 }, { name: 'scope_1_recipientUserId_1_createdAt_-1' }],
     ['activitylogs', { companyId: 1, createdAt: -1 }, { name: 'companyId_1_createdAt_-1' }],
   ];
 
@@ -429,7 +436,15 @@ async function runMigration(options = {}) {
       const collectionStats = {};
       for (const colName of directTenantCollections) {
         const docs = await sourceDb.collection(colName).find({}).toArray();
-        const migrated = docs.map((d) => ({ ...d, companyId: legacyCompanyId }));
+        const migrated = docs.map((d) => {
+          const base = { ...d, companyId: legacyCompanyId };
+          if (colName === 'products' || colName === 'categories' || colName === 'suppliers') {
+            if (base.isActive === undefined) {
+              base.isActive = base.status !== 'archived';
+            }
+          }
+          return base;
+        });
         collectionStats[colName] = await upsertBatchById(targetDb.collection(colName), migrated);
         await markCheckpoint(colName, collectionStats[colName]);
       }
@@ -485,17 +500,19 @@ async function runMigration(options = {}) {
       ]);
 
       const salePrefix = legacySetting.invoicePrefix || 'INV-2026-';
+      const normalizedSalePrefix = `${salePrefix.replace(/-+$/, '')}-`;
       const saleFloor = Math.max(0, Number(legacySetting.startingInvoiceNumber || 1) - 1);
       const saleSeqInfo = parseMaxSequentialNumber(
         allSales.map((s) => s.invoiceNumber),
-        [salePrefix, 'INV-2026-'],
+        [salePrefix, normalizedSalePrefix, `${normalizedSalePrefix}-`, 'INV-2026-'],
         saleFloor
       );
 
       const purchasePrefix = legacySetting.purchasePrefix || 'PUR-2026-';
+      const normalizedPurchasePrefix = `${purchasePrefix.replace(/-+$/, '')}-`;
       const purchaseSeqInfo = parseMaxSequentialNumber(
         allPurchases.map((p) => p.invoiceNumber),
-        [purchasePrefix, 'PUR-2026-'],
+        [purchasePrefix, normalizedPurchasePrefix, `${normalizedPurchasePrefix}-`, 'PUR-2026-'],
         0
       );
 
@@ -508,6 +525,7 @@ async function runMigration(options = {}) {
       const counterDefs = [
         { scope: 'sale_invoice', seq: saleSeqInfo.maxSeq },
         { scope: 'purchase_order', seq: purchaseSeqInfo.maxSeq },
+        { scope: 'employee', seq: empSeqInfo.maxSeq },
         { scope: 'employee_seq', seq: empSeqInfo.maxSeq },
       ];
       for (const c of counterDefs) {
