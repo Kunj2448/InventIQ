@@ -18,7 +18,7 @@ const {
 
 async function generateScopedPurchaseInvoiceNumber(companyId, session) {
   const setting = await Setting.findOne({ companyId }).select('purchasePrefix').session(session).lean();
-  const prefix = (setting?.purchasePrefix || 'PO').trim() || 'PO';
+  const prefix = (setting?.purchasePrefix || 'PO').trim().replace(/-+$/, '') || 'PO';
   const seq = await Counter.nextSequence(companyId, 'purchase_order', session);
   const candidate = `${prefix}-${String(seq).padStart(5, '0')}`;
   const exists = await Purchase.exists({ companyId, invoiceNumber: candidate }).session(session);

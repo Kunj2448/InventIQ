@@ -61,7 +61,7 @@ export function DashboardDateFilter({
         type="button"
         onClick={onRefresh}
         disabled={loading}
-        aria-label="Refresh dashboard"
+        title="Refresh dashboard"
         className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium bg-surface border border-border rounded-lg text-foreground hover:bg-muted/50 disabled:opacity-50 cursor-pointer shadow-[var(--iq-shadow-xs)] transition-colors"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />

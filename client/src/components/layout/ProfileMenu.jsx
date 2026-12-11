@@ -63,7 +63,7 @@ export function ProfileMenu() {
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        aria-label="User profile menu"
+        title="User profile menu"
         aria-expanded={open}
         aria-haspopup="menu"
         className="flex items-center gap-2 p-1 pr-2 rounded-[5px] hover:bg-surface-hover transition-colors cursor-pointer"

@@ -147,15 +147,15 @@ export function NotificationPanel() {
         className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer"
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
-        {unreadCount > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-destructive text-white text-[10px] font-bold flex items-center justify-center tabular-nums"
-          >
-            {unreadCount > 99 ? '99+' : unreadCount}
-          </span>
-        )}
       </button>
+      {unreadCount > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-destructive text-white text-[10px] font-bold flex items-center justify-center tabular-nums"
+        >
+          {unreadCount > 99 ? '99+' : unreadCount}
+        </span>
+      )}
 
       {open && (
         <div

@@ -17,7 +17,7 @@ const {
 
 async function generateScopedSaleInvoiceNumber(companyId, session) {
   const setting = await Setting.findOne({ companyId }).select('invoicePrefix').session(session).lean();
-  const prefix = (setting?.invoicePrefix || 'INV').trim() || 'INV';
+  const prefix = (setting?.invoicePrefix || 'INV').trim().replace(/-+$/, '') || 'INV';
   const seq = await Counter.nextSequence(companyId, 'sale_invoice', session);
   const candidate = `${prefix}-${String(seq).padStart(5, '0')}`;
   const exists = await Sale.exists({ companyId, invoiceNumber: candidate }).session(session);

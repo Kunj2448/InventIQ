@@ -2,37 +2,83 @@ import React, { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { PlatformLayout } from '@/components/platform/PlatformLayout';
+import { StaffRestrictedLayout } from '@/components/layout/StaffRestrictedLayout';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
 import { ACCESS_STATES, useAuth } from '@/context/AuthContext';
-import { AccessStatePlaceholderPage } from '@/pages/auth/AccessStatePlaceholderPage';
-import { MfaSetupPage } from '@/pages/auth/MfaSetupPage';
-import { MfaVerifyPage } from '@/pages/auth/MfaVerifyPage';
-import { PlatformLayout } from '@/components/platform/PlatformLayout';
-import { RegisterPage } from '@/pages/auth/RegisterPage';
-import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
-import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
-import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
-import { CompanyOnboardingPage } from '@/pages/onboarding/CompanyOnboardingPage';
-import { CompanyConnectionIdPage } from '@/pages/company/CompanyConnectionIdPage';
-import { StockMovementsPage } from '@/pages/inventory/StockMovementsPage';
-import { AccountProfileSecurityPage } from '@/pages/account/AccountProfileSecurityPage';
-import { CompanyConnectionRequestsPage } from '@/pages/company/CompanyConnectionRequestsPage';
-import { CompanyEmployeesPage } from '@/pages/company/CompanyEmployeesPage';
-import { CompanyEmployeeDetailPage } from '@/pages/company/CompanyEmployeeDetailPage';
-import { WorkspaceStatusPage } from '@/pages/auth/WorkspaceStatusPage';
-import { StaffRestrictedLayout } from '@/components/layout/StaffRestrictedLayout';
-import { StaffConnectPage } from '@/pages/staff/StaffConnectPage';
-import { StaffOverviewPage } from '@/pages/staff/StaffOverviewPage';
-import { StaffRequestsPage } from '@/pages/staff/StaffRequestsPage';
-import { StaffHelpPage } from '@/pages/staff/StaffHelpPage';
-import { StaffNotificationsPage } from '@/pages/staff/StaffNotificationsPage';
-import { StaffWorkspacePlaceholderPage } from '@/pages/staff/StaffWorkspacePlaceholderPage';
-import { StaffProfilePage } from '@/pages/staff/StaffProfilePage';
-import { StaffSettingsPage } from '@/pages/staff/StaffSettingsPage';
 import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { RouteLoader } from '@/components/common/RouteLoader';
 
 // Lazily loaded page modules for route-level code splitting
+const AccessStatePlaceholderPage = lazy(() =>
+  import('@/pages/auth/AccessStatePlaceholderPage').then((m) => ({ default: m.AccessStatePlaceholderPage }))
+);
+const MfaSetupPage = lazy(() =>
+  import('@/pages/auth/MfaSetupPage').then((m) => ({ default: m.MfaSetupPage }))
+);
+const MfaVerifyPage = lazy(() =>
+  import('@/pages/auth/MfaVerifyPage').then((m) => ({ default: m.MfaVerifyPage }))
+);
+const RegisterPage = lazy(() =>
+  import('@/pages/auth/RegisterPage').then((m) => ({ default: m.RegisterPage }))
+);
+const VerifyEmailPage = lazy(() =>
+  import('@/pages/auth/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage }))
+);
+const ForgotPasswordPage = lazy(() =>
+  import('@/pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const ResetPasswordPage = lazy(() =>
+  import('@/pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
+);
+const CompanyOnboardingPage = lazy(() =>
+  import('@/pages/onboarding/CompanyOnboardingPage').then((m) => ({ default: m.CompanyOnboardingPage }))
+);
+const CompanyConnectionIdPage = lazy(() =>
+  import('@/pages/company/CompanyConnectionIdPage').then((m) => ({ default: m.CompanyConnectionIdPage }))
+);
+const StockMovementsPage = lazy(() =>
+  import('@/pages/inventory/StockMovementsPage').then((m) => ({ default: m.StockMovementsPage }))
+);
+const AccountProfileSecurityPage = lazy(() =>
+  import('@/pages/account/AccountProfileSecurityPage').then((m) => ({ default: m.AccountProfileSecurityPage }))
+);
+const CompanyConnectionRequestsPage = lazy(() =>
+  import('@/pages/company/CompanyConnectionRequestsPage').then((m) => ({ default: m.CompanyConnectionRequestsPage }))
+);
+const CompanyEmployeesPage = lazy(() =>
+  import('@/pages/company/CompanyEmployeesPage').then((m) => ({ default: m.CompanyEmployeesPage }))
+);
+const CompanyEmployeeDetailPage = lazy(() =>
+  import('@/pages/company/CompanyEmployeeDetailPage').then((m) => ({ default: m.CompanyEmployeeDetailPage }))
+);
+const WorkspaceStatusPage = lazy(() =>
+  import('@/pages/auth/WorkspaceStatusPage').then((m) => ({ default: m.WorkspaceStatusPage }))
+);
+const StaffConnectPage = lazy(() =>
+  import('@/pages/staff/StaffConnectPage').then((m) => ({ default: m.StaffConnectPage }))
+);
+const StaffOverviewPage = lazy(() =>
+  import('@/pages/staff/StaffOverviewPage').then((m) => ({ default: m.StaffOverviewPage }))
+);
+const StaffRequestsPage = lazy(() =>
+  import('@/pages/staff/StaffRequestsPage').then((m) => ({ default: m.StaffRequestsPage }))
+);
+const StaffHelpPage = lazy(() =>
+  import('@/pages/staff/StaffHelpPage').then((m) => ({ default: m.StaffHelpPage }))
+);
+const StaffNotificationsPage = lazy(() =>
+  import('@/pages/staff/StaffNotificationsPage').then((m) => ({ default: m.StaffNotificationsPage }))
+);
+const StaffWorkspacePlaceholderPage = lazy(() =>
+  import('@/pages/staff/StaffWorkspacePlaceholderPage').then((m) => ({ default: m.StaffWorkspacePlaceholderPage }))
+);
+const StaffProfilePage = lazy(() =>
+  import('@/pages/staff/StaffProfilePage').then((m) => ({ default: m.StaffProfilePage }))
+);
+const StaffSettingsPage = lazy(() =>
+  import('@/pages/staff/StaffSettingsPage').then((m) => ({ default: m.StaffSettingsPage }))
+);
 const LoginPage = lazy(() =>
   import('@/pages/auth/LoginPage').then((m) => ({ default: m.LoginPage }))
 );

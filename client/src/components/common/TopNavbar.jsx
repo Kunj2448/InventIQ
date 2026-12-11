@@ -28,7 +28,7 @@ export function TopNavbar({ onOpenCommandPalette }) {
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          aria-label="Open command palette"
+          title="Open command palette"
           className="hidden sm:inline-flex items-center gap-2 h-8 px-2.5 rounded-[5px] border border-border bg-background hover:bg-surface-hover text-xs text-muted-foreground transition-colors cursor-pointer"
         >
           <Search className="h-3.5 w-3.5" aria-hidden="true" />

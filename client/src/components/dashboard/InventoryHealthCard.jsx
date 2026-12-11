@@ -64,7 +64,7 @@ export function InventoryHealthCard({
       className="h-full rounded-[8px] border border-border bg-surface flex flex-col"
     >
       <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-foreground">Live Inventory Health</h3>
+        <h2 className="text-[13px] font-semibold text-foreground">Live Inventory Health</h2>
         <Link
           to="/products"
           className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"

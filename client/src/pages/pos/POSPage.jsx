@@ -645,9 +645,9 @@ export function POSPage() {
             <span className="hidden sm:inline">Exit Terminal</span>
           </Link>
           <div className="min-w-0 hidden md:block">
-            <p className="text-[13px] font-semibold text-foreground truncate">
+            <h1 className="text-[13px] font-semibold text-foreground truncate">
               {businessName} <span className="text-muted-foreground font-normal">· POS</span>
-            </p>
+            </h1>
           </div>
         </div>
 
@@ -818,7 +818,6 @@ export function POSPage() {
                       type="button"
                       disabled={stock <= 0}
                       onClick={() => addProductToCart(prod)}
-                      aria-label={`Add ${prod.productName} to cart`}
                       className={`text-left rounded-[7px] border p-3 bg-surface transition-colors flex flex-col justify-between gap-2.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary/60 ${
                         inCart ? 'border-primary ring-1 ring-primary' : 'border-border'
                       }`}
@@ -892,7 +891,7 @@ export function POSPage() {
                         size="xs"
                         variant={inCart ? 'primary' : 'outline'}
                         disabled={stock <= 0}
-                        aria-label={`Add ${prod.productName} to cart`}
+                        title={`Add ${prod.productName} to cart`}
                         onClick={() => addProductToCart(prod)}
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />

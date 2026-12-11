@@ -318,12 +318,15 @@ export function PlatformLayout() {
                 className="relative p-2 rounded-[6px] border border-border bg-background text-muted-foreground hover:text-foreground transition-colors"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
-                {platformUnread > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold flex items-center justify-center">
-                    {platformUnread > 9 ? '9+' : platformUnread}
-                  </span>
-                )}
               </button>
+              {platformUnread > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold flex items-center justify-center"
+                >
+                  {platformUnread > 9 ? '9+' : platformUnread}
+                </span>
+              )}
               {notificationsOpen && (
                 <div className="absolute right-0 mt-2 w-80 rounded-[8px] border border-border bg-surface shadow-lg p-3 z-30 space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -386,7 +389,7 @@ export function PlatformLayout() {
             <div className="relative">
               <button
                 type="button"
-                aria-label="Super Admin profile menu"
+                title="Super Admin profile menu"
                 aria-expanded={profileMenuOpen}
                 onClick={() => {
                   setProfileMenuOpen((v) => !v);

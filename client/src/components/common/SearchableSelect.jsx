@@ -153,6 +153,7 @@ export function SearchableSelect({
           type="button"
           role="combobox"
           aria-labelledby={label ? labelId : undefined}
+          aria-label={!label ? (currentLabel || placeholder || 'Select option') : undefined}
           aria-expanded={open}
           aria-controls={listboxId}
           disabled={disabled}

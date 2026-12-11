@@ -5,7 +5,7 @@ export function AuthLayout() {
   return (
     <div className="min-h-screen w-full flex bg-background text-foreground">
       {/* Left Quiet Industrial Branding Column */}
-      <div className="hidden lg:flex lg:w-[44%] bg-[var(--iq-sidebar)] border-r border-border p-12 flex-col justify-between">
+      <aside aria-label="InventIQ Overview" className="hidden lg:flex lg:w-[44%] bg-[var(--iq-sidebar)] border-r border-border p-12 flex-col justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-[6px] bg-primary text-primary-foreground font-bold text-sm tracking-tight">
             IQ
@@ -48,14 +48,14 @@ export function AuthLayout() {
         <p className="text-xs text-muted-foreground">
           © 2026 InventIQ. Multi-company inventory &amp; operations platform.
         </p>
-      </div>
+      </aside>
 
       {/* Right Sign-In Container */}
-      <div className="w-full lg:w-[56%] flex items-center justify-center p-6 bg-background">
+      <main className="w-full lg:w-[56%] flex items-center justify-center p-6 bg-background">
         <div className="w-full max-w-sm">
           <Outlet />
         </div>
-      </div>
+      </main>
     </div>
   );
 }

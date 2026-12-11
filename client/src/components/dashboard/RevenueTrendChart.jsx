@@ -231,9 +231,9 @@ export function RevenueTrendChart({
     <div className={embedded ? 'p-4' : 'rounded-[8px] border border-border bg-surface p-4'}>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div>
-          <h3 className="text-[13px] font-semibold text-foreground">
+          <h2 className="text-[13px] font-semibold text-foreground">
             {isAdmin ? 'Financial Trend (Actual Daily Data)' : 'Daily Sales Performance'}
-          </h3>
+          </h2>
           {mode === 'comparison' && isAdmin && (
             <div className="flex items-center gap-4 mt-1 text-[11.5px] text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
