@@ -237,7 +237,8 @@ const userSchema = new mongoose.Schema(
 // Hash password before saving if modified (Async pre-save hook for Mongoose 8/9)
 userSchema.pre('save', async function () {
   if (!this.isModified('password')) return;
-  const salt = await bcrypt.genSalt(10);
+  const rounds = process.env.NODE_ENV === 'test' ? 4 : 10;
+  const salt = await bcrypt.genSalt(rounds);
   this.password = await bcrypt.hash(this.password, salt);
   if (!this.isNew) {
     this.passwordChangedAt = new Date();

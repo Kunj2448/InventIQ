@@ -3,14 +3,23 @@ name: InventIQ CI
 on:
   push:
     branches: [main, feat/inventiq-3.0-saas]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
   pull_request:
     branches: [main, feat/inventiq-3.0-saas]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  verify:
+  frontend-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,6 +46,31 @@ jobs:
           test -f client/dist/index.html
           test -d client/dist/assets
 
+      - name: Run frontend test suite
+        run: npm run test:frontend
+
+      - name: Run production dependency security audits
+        run: npm run audit:prod
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install server dependencies (npm ci)
+        run: npm --prefix server ci --include=dev
+
       - name: Start isolated MongoDB 8.0 replica set
         uses: supercharge/mongodb-github-action@1.12.0
         with:
@@ -44,17 +78,22 @@ jobs:
           mongodb-replica-set: rs0
           mongodb-port: 27018
 
-      - name: Run backend integration & security tests
+      - name: Run backend quick smoke tests (dev branch push)
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
         env:
           NODE_ENV: test
           APP_ENV: test
           MONGODB_TEST_URI: mongodb://127.0.0.1:27018/inventiq_v3_test?replicaSet=rs0
           JWT_SECRET: ci_only_test_jwt_secret_minimum_32_characters
           CLIENT_URL: https://app.inventiq.test
-        run: npm --prefix server test
+        run: npm --prefix server test -- tests/env.test.js tests/v3.isolation.test.js tests/v3.password-policy.test.js tests/v3.email-free-auth.test.js tests/v3.audit-fix-phase2.test.js tests/v3.phase21.financial-invoice.test.js
 
-      - name: Run frontend unit & component tests
-        run: npm --prefix client test
-
-      - name: Run production dependency security audits
-        run: npm run audit:prod
+      - name: Run full backend regression & security suite (main / PRs to main)
+        if: github.ref == 'refs/heads/main' || github.base_ref == 'main' || github.event_name == 'pull_request'
+        env:
+          NODE_ENV: test
+          APP_ENV: test
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27018/inventiq_v3_test?replicaSet=rs0
+          JWT_SECRET: ci_only_test_jwt_secret_minimum_32_characters
+          CLIENT_URL: https://app.inventiq.test
+        run: npm run test:backend
