@@ -52,23 +52,55 @@ function escapeRegex(input = '') {
   return normalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function parsePositiveIntParam(rawValue) {
+  const candidate = Array.isArray(rawValue) ? rawValue[0] : rawValue;
+  if (candidate === undefined || candidate === null || candidate === '') {
+    return null;
+  }
+  if (typeof candidate === 'number') {
+    return Number.isSafeInteger(candidate) && candidate > 0 ? candidate : null;
+  }
+  const str = String(candidate).trim();
+  if (!/^\d+$/.test(str)) {
+    return null;
+  }
+  const parsed = Number(str);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
 /**
  * Safely parse pagination query parameters with bounded limits.
+ * Supports both numeric defaultLimit (e.g. 10) and options objects ({ defaultLimit, maxLimit }).
  */
-function parsePagination(query = {}, defaultLimit = 10) {
-  const rawPage = Number.parseInt(query.page, 10);
-  const rawLimit = Number.parseInt(query.limit, 10);
+function parsePagination(query = {}, defaultLimitOrOptions = 10) {
+  const safeQuery = query && typeof query === 'object' ? query : {};
+  const isOptionsObj =
+    defaultLimitOrOptions !== null && typeof defaultLimitOrOptions === 'object';
 
-  const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
-  const limit =
-    Number.isFinite(rawLimit) && rawLimit > 0
-      ? Math.min(rawLimit, MAX_PAGE_LIMIT)
-      : defaultLimit;
+  const rawMaxLimit = isOptionsObj ? defaultLimitOrOptions.maxLimit : MAX_PAGE_LIMIT;
+  const parsedMaxLimit = parsePositiveIntParam(rawMaxLimit);
+  const effectiveMaxLimit = parsedMaxLimit
+    ? Math.min(parsedMaxLimit, MAX_PAGE_LIMIT)
+    : MAX_PAGE_LIMIT;
+
+  const rawDefaultLimit = isOptionsObj ? defaultLimitOrOptions.defaultLimit : defaultLimitOrOptions;
+  const parsedDefaultLimit = parsePositiveIntParam(rawDefaultLimit);
+  const effectiveDefaultLimit = parsedDefaultLimit
+    ? Math.min(parsedDefaultLimit, effectiveMaxLimit)
+    : Math.min(10, effectiveMaxLimit);
+
+  const parsedPage = parsePositiveIntParam(safeQuery.page);
+  const parsedLimit = parsePositiveIntParam(safeQuery.limit);
+
+  const page = parsedPage || 1;
+  const limit = parsedLimit ? Math.min(parsedLimit, effectiveMaxLimit) : effectiveDefaultLimit;
+  const rawSkip = (page - 1) * limit;
+  const skip = Number.isSafeInteger(rawSkip) && rawSkip >= 0 ? rawSkip : 0;
 
   return {
     page,
     limit,
-    skip: (page - 1) * limit,
+    skip,
   };
 }
 

@@ -73,7 +73,7 @@ async function executeIdempotent({ userId, companyId = null, scope, idempotencyK
   }
 
   try {
-    const data = await workFn();
+    const data = await workFn(lookupQuery);
     return { replayed: false, statusCode: 201, data, recordKey: lookupQuery };
   } catch (err) {
     // Allow safe retry with the same key if the operation failed cleanly
@@ -82,8 +82,9 @@ async function executeIdempotent({ userId, companyId = null, scope, idempotencyK
   }
 }
 
-async function completeIdempotencyRecord(recordKey, statusCode, responseBody) {
+async function completeIdempotencyRecord(recordKey, statusCode, responseBody, session = null) {
   if (!recordKey) return;
+  const options = session ? { session } : undefined;
   await IdempotencyRecord.updateOne(
     recordKey,
     {
@@ -92,7 +93,8 @@ async function completeIdempotencyRecord(recordKey, statusCode, responseBody) {
         statusCode,
         responseBody,
       },
-    }
+    },
+    options
   );
 }
 

@@ -8,6 +8,7 @@ const { runInTransaction } = require('../utils/transaction');
 const { calculateSaleFinancials, roundMoney } = require('../utils/money');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 const { assertActiveTenantAuthorization } = require('../utils/tenantAuthorization');
+const { completeIdempotencyRecord } = require('../utils/idempotency');
 const {
   validateQuantityForUnit,
   adjustProductStock,
@@ -301,6 +302,19 @@ async function updateSaleTransaction({
       throw new AppError('Cancelled sales cannot be edited.', 400);
     }
 
+    const prevPaidAmount =
+      existingSale.paidAmount !== undefined && existingSale.paidAmount !== null
+        ? roundMoney(existingSale.paidAmount)
+        : existingSale.paymentStatus === 'paid'
+        ? roundMoney(existingSale.totalAmount)
+        : 0;
+    const hasSubsequentPayments = (existingSale.paymentHistory?.length || 0) > 1;
+    const wasImplicitPaid =
+      existingSale.paymentStatus === 'paid' &&
+      !hasSubsequentPayments &&
+      payload.paymentStatus === undefined &&
+      payload.paidAmount === undefined;
+
     if (payload.items && payload.items.length > 0) {
       const aggregatedNew = aggregateSaleItems(payload.items);
       const oldQtyMap = new Map(
@@ -308,6 +322,9 @@ async function updateSaleTransaction({
       );
       const oldCostMap = new Map(
         existingSale.items.map((i) => [i.product.toString(), i.costPrice])
+      );
+      const oldUnitMap = new Map(
+        existingSale.items.map((i) => [i.product.toString(), i.unitSnapshot])
       );
 
       const allProductIds = Array.from(
@@ -334,17 +351,19 @@ async function updateSaleTransaction({
         validateQuantityForUnit(item.quantity, prod.unit, prod.productName);
         newQtyMap.set(item.product, item.quantity);
 
+        const hasOldCost = oldCostMap.has(item.product);
         const prevCost = oldCostMap.get(item.product);
         normalizedForPricing.push({
           product: prod._id,
           productNameSnapshot: prod.productName,
           skuSnapshot: prod.sku,
+          unitSnapshot: oldUnitMap.get(item.product) || prod.unit,
           quantity: item.quantity,
           sellingPrice:
             item.requestedSellingPrice !== undefined
               ? Number(item.requestedSellingPrice)
               : prod.sellingPrice,
-          costPrice: prevCost !== undefined && prevCost !== null ? prevCost : prod.purchasePrice,
+          costPrice: hasOldCost ? prevCost : prod.purchasePrice,
         });
       }
 
@@ -400,27 +419,67 @@ async function updateSaleTransaction({
       existingSale.totalCogs = financials.totalCogs;
       existingSale.totalGrossProfit = financials.totalGrossProfit;
       existingSale.hasUnverifiedCost = financials.hasUnverifiedCost;
+    } else if (payload.discountAmount !== undefined || payload.taxAmount !== undefined) {
+      const existingNormalized = existingSale.items.map((item) => ({
+        product: item.product,
+        productNameSnapshot: item.productNameSnapshot,
+        skuSnapshot: item.skuSnapshot,
+        unitSnapshot: item.unitSnapshot,
+        quantity: item.quantity,
+        sellingPrice: item.sellingPrice,
+        costPrice: item.costPrice,
+      }));
+
+      const financials = calculateSaleFinancials({
+        items: existingNormalized,
+        discountAmount:
+          payload.discountAmount !== undefined
+            ? payload.discountAmount
+            : existingSale.discountAmount || 0,
+        taxAmount:
+          payload.taxAmount !== undefined ? payload.taxAmount : existingSale.taxAmount || 0,
+      });
+
+      if (financials.discountAmount > financials.grossAmount) {
+        throw new AppError('Discount amount cannot exceed gross sale amount.', 400);
+      }
+
+      existingSale.discountAmount = financials.discountAmount;
+      existingSale.taxAmount = financials.taxAmount;
+      existingSale.totalAmount = financials.totalAmount;
+      existingSale.totalGrossProfit = financials.totalGrossProfit;
     }
 
     if (payload.paymentMethod) existingSale.paymentMethod = payload.paymentMethod;
     if (payload.paymentStatus) existingSale.paymentStatus = payload.paymentStatus;
 
     const effectiveStatus = existingSale.paymentStatus;
-    if (effectiveStatus === 'paid') {
-      existingSale.paidAmount = existingSale.totalAmount;
-    } else if (effectiveStatus === 'pending') {
+    const totalSaleAmount = roundMoney(existingSale.totalAmount);
+    if (payload.paymentStatus === 'paid' || wasImplicitPaid) {
+      existingSale.paidAmount = totalSaleAmount;
+    } else if (payload.paymentStatus === 'pending') {
+      if ((existingSale.paymentHistory?.length || 0) > 0 || prevPaidAmount > 0) {
+        throw new AppError('Cannot reset a sale with recorded payments to pending.', 400);
+      }
       existingSale.paidAmount = 0;
-    } else if (effectiveStatus === 'partial') {
+    } else {
       const nextPaid =
-        payload.paidAmount !== undefined
-          ? Number(payload.paidAmount)
-          : existingSale.paidAmount !== undefined && existingSale.paidAmount !== null
-          ? Number(existingSale.paidAmount)
-          : 0;
-      if (nextPaid < 0 || nextPaid > existingSale.totalAmount) {
-        throw new AppError('Paid amount cannot be negative or exceed total sale amount.', 400);
+        payload.paidAmount !== undefined ? roundMoney(payload.paidAmount) : prevPaidAmount;
+      if (nextPaid < 0) {
+        throw new AppError('Paid amount cannot be negative.', 400);
+      }
+      if (nextPaid > totalSaleAmount) {
+        throw new AppError(
+          `Updated sale total (${totalSaleAmount}) cannot be less than the amount already paid (${nextPaid}).`,
+          400
+        );
       }
       existingSale.paidAmount = nextPaid;
+      if (effectiveStatus === 'partial' && nextPaid >= totalSaleAmount && totalSaleAmount > 0) {
+        existingSale.paymentStatus = 'paid';
+      } else if (effectiveStatus === 'paid' && nextPaid < totalSaleAmount) {
+        existingSale.paymentStatus = nextPaid > 0 ? 'partial' : 'pending';
+      }
     }
 
     if (payload.saleDate) existingSale.saleDate = payload.saleDate;
@@ -537,6 +596,7 @@ async function recordSalePaymentTransaction({
   actor,
   ipAddress = '',
   companyId: explicitCompanyId = null,
+  idempotencyRecordKey = null,
   actorContext = null,
 }) {
   let resolvedCompanyId = explicitCompanyId || null;
@@ -612,6 +672,19 @@ async function recordSalePaymentTransaction({
     });
 
     await sale.save({ session });
+
+    if (idempotencyRecordKey) {
+      await completeIdempotencyRecord(
+        idempotencyRecordKey,
+        200,
+        {
+          success: true,
+          message: 'Payment recorded successfully',
+          data: { sale: sale.toObject() },
+        },
+        session
+      );
+    }
 
     await recordActivity({
       companyId,

@@ -9,6 +9,7 @@ const { runInTransaction } = require('../utils/transaction');
 const { roundMoney, multiplyMoney, sumMoney } = require('../utils/money');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 const { assertActiveTenantAuthorization } = require('../utils/tenantAuthorization');
+const { completeIdempotencyRecord } = require('../utils/idempotency');
 const {
   validateQuantityForUnit,
   adjustProductStock,
@@ -296,10 +297,26 @@ async function updatePurchaseTransaction({
       existingPurchase.supplier = payload.supplier;
     }
 
+    const prevPaidAmount =
+      existingPurchase.paidAmount !== undefined && existingPurchase.paidAmount !== null
+        ? roundMoney(existingPurchase.paidAmount)
+        : existingPurchase.paymentStatus === 'paid'
+        ? roundMoney(existingPurchase.totalAmount)
+        : 0;
+    const hasSubsequentPayments = (existingPurchase.paymentHistory?.length || 0) > 1;
+    const wasImplicitPaid =
+      existingPurchase.paymentStatus === 'paid' &&
+      !hasSubsequentPayments &&
+      payload.paymentStatus === undefined &&
+      payload.paidAmount === undefined;
+
     if (payload.items && payload.items.length > 0) {
       const aggregatedNew = aggregatePurchaseItems(payload.items);
       const oldQtyMap = new Map(
         existingPurchase.items.map((i) => [i.product.toString(), Number(i.quantity)])
+      );
+      const oldUnitMap = new Map(
+        existingPurchase.items.map((i) => [i.product.toString(), i.unitSnapshot])
       );
 
       const allProductIds = Array.from(
@@ -330,6 +347,7 @@ async function updatePurchaseTransaction({
           product: prod._id,
           productNameSnapshot: prod.productName,
           skuSnapshot: prod.sku,
+          unitSnapshot: oldUnitMap.get(item.product) || prod.unit,
           quantity: item.quantity,
           purchasePrice: item.purchasePrice,
           subtotal: item.subtotal,
@@ -361,31 +379,61 @@ async function updatePurchaseTransaction({
       }
 
       existingPurchase.items = finalItems;
-      const subtotal = sumMoney(finalItems.map((i) => i.subtotal));
-      existingPurchase.totalAmount = roundMoney(
-        Math.max(
-          0,
-          subtotal - (existingPurchase.discountAmount || 0) + (existingPurchase.taxAmount || 0)
-        )
-      );
     }
 
+    const subtotal = sumMoney(existingPurchase.items.map((i) => i.subtotal));
+    const nextDiscount =
+      payload.discountAmount !== undefined
+        ? roundMoney(payload.discountAmount)
+        : roundMoney(existingPurchase.discountAmount || 0);
+    const nextTax =
+      payload.taxAmount !== undefined
+        ? roundMoney(payload.taxAmount)
+        : roundMoney(existingPurchase.taxAmount || 0);
+
+    if (nextDiscount > subtotal) {
+      throw new AppError('Discount amount cannot exceed purchase subtotal.', 400);
+    }
+
+    existingPurchase.discountAmount = nextDiscount;
+    existingPurchase.taxAmount = nextTax;
+    existingPurchase.totalAmount = roundMoney(Math.max(0, subtotal - nextDiscount + nextTax));
+
+    if (payload.supplierInvoiceNumber !== undefined) {
+      existingPurchase.supplierInvoiceNumber = payload.supplierInvoiceNumber;
+    }
+    if (payload.paymentMethod) existingPurchase.paymentMethod = payload.paymentMethod;
     if (payload.paymentStatus) existingPurchase.paymentStatus = payload.paymentStatus;
-    if (existingPurchase.paymentStatus === 'paid') {
-      existingPurchase.paidAmount = existingPurchase.totalAmount;
-    } else if (existingPurchase.paymentStatus === 'pending') {
+
+    const totalPurchaseAmount = roundMoney(existingPurchase.totalAmount);
+    if (payload.paymentStatus === 'paid' || wasImplicitPaid) {
+      existingPurchase.paidAmount = totalPurchaseAmount;
+    } else if (payload.paymentStatus === 'pending') {
+      if ((existingPurchase.paymentHistory?.length || 0) > 0 || prevPaidAmount > 0) {
+        throw new AppError('Cannot reset a purchase with recorded payments to pending.', 400);
+      }
       existingPurchase.paidAmount = 0;
-    } else if (
-      existingPurchase.paymentStatus === 'partial' &&
-      existingPurchase.paidAmount !== undefined &&
-      existingPurchase.paidAmount !== null
-    ) {
-      existingPurchase.paidAmount = Math.min(
-        roundMoney(existingPurchase.paidAmount),
-        existingPurchase.totalAmount
-      );
-      if (existingPurchase.paidAmount >= existingPurchase.totalAmount && existingPurchase.totalAmount > 0) {
+    } else {
+      const candidatePaid =
+        payload.paidAmount !== undefined ? roundMoney(payload.paidAmount) : prevPaidAmount;
+      if (candidatePaid < 0) {
+        throw new AppError('Paid amount cannot be negative.', 400);
+      }
+      if (candidatePaid > totalPurchaseAmount) {
+        throw new AppError(
+          `Updated purchase total (${totalPurchaseAmount}) cannot be less than the amount already paid (${candidatePaid}).`,
+          400
+        );
+      }
+      existingPurchase.paidAmount = candidatePaid;
+      if (
+        existingPurchase.paymentStatus === 'partial' &&
+        candidatePaid >= totalPurchaseAmount &&
+        totalPurchaseAmount > 0
+      ) {
         existingPurchase.paymentStatus = 'paid';
+      } else if (existingPurchase.paymentStatus === 'paid' && candidatePaid < totalPurchaseAmount) {
+        existingPurchase.paymentStatus = candidatePaid > 0 ? 'partial' : 'pending';
       }
     }
     if (payload.purchaseDate) existingPurchase.purchaseDate = payload.purchaseDate;
@@ -498,6 +546,7 @@ async function recordPurchasePaymentTransaction({
   actor,
   ipAddress = '',
   companyId: explicitCompanyId = null,
+  idempotencyRecordKey = null,
   actorContext = null,
 }) {
   let resolvedCompanyId = explicitCompanyId || null;
@@ -566,6 +615,19 @@ async function recordPurchasePaymentTransaction({
     });
 
     await purchase.save({ session });
+
+    if (idempotencyRecordKey) {
+      await completeIdempotencyRecord(
+        idempotencyRecordKey,
+        200,
+        {
+          success: true,
+          message: 'Supplier payment recorded successfully',
+          data: { purchase: purchase.toObject() },
+        },
+        session
+      );
+    }
 
     await recordActivity({
       companyId,

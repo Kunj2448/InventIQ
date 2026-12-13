@@ -373,16 +373,17 @@ const recordPurchasePayment = async (req, res, next) => {
     const result = await executeIdempotent({
       userId: req.user._id,
       companyId,
-      scope: `purchase_payment:${id}`,
+      scope: 'purchase_payment',
       idempotencyKey,
       payload: { id, ...req.body },
-      workFn: async () => {
+      workFn: async (recordKey) => {
         const updatedPurchase = await recordPurchasePaymentTransaction({
           purchaseId: id,
           payload: req.body,
           actor: req.user,
           ipAddress: req.ip || '',
           companyId,
+          idempotencyRecordKey: recordKey,
           actorContext: {
             membershipId: req.tenantContext?.membershipId || null,
             requiredPermissions: ['purchases:write'],
@@ -401,7 +402,7 @@ const recordPurchasePayment = async (req, res, next) => {
       message: 'Supplier payment recorded successfully',
       data: result.data,
     };
-    await completeIdempotencyRecord(result.recordId, 200, responseBody);
+    await completeIdempotencyRecord(result.recordKey, 200, responseBody);
     return res.status(200).json(responseBody);
   } catch (error) {
     next(error);

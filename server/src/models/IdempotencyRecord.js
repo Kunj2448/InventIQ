@@ -27,7 +27,14 @@ const idempotencyRecordSchema = new mongoose.Schema(
     },
     scope: {
       type: String,
-      enum: ['sale_create', 'purchase_create', 'company_create', 'connection_request'],
+      enum: [
+        'sale_create',
+        'purchase_create',
+        'sale_payment',
+        'purchase_payment',
+        'company_create',
+        'connection_request',
+      ],
       required: true,
     },
     key: {

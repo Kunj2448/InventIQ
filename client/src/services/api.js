@@ -48,6 +48,21 @@ API.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+const AUTH_CHALLENGE_ENDPOINTS = new Set([
+  '/auth/login',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/mfa/verify',
+  '/auth/mfa/recovery',
+  '/auth/recover-password',
+]);
+
+function normalizeRequestPath(url = '') {
+  const withoutOrigin = String(url).replace(/^https?:\/\/[^/]+/i, '');
+  const pathOnly = withoutOrigin.split('?')[0].replace(/\/+$/, '');
+  return pathOnly.replace(/^\/api(?=\/)/, '');
+}
+
 // Response Interceptor for silent refresh + centralized 401 handling
 API.interceptors.response.use(
   (response) => {
@@ -61,13 +76,10 @@ API.interceptors.response.use(
     const status = error.response?.status;
     const originalRequest = error.config || {};
     const requestUrl = originalRequest.url || '';
+    const normalizedPath = normalizeRequestPath(requestUrl);
+    const isAuthChallengeEndpoint = AUTH_CHALLENGE_ENDPOINTS.has(normalizedPath);
 
-    const isAuthLifecycleEndpoint =
-      requestUrl.includes('/auth/login') ||
-      requestUrl.includes('/auth/refresh') ||
-      requestUrl.includes('/auth/logout');
-
-    if (status === 401 && !isAuthLifecycleEndpoint && !originalRequest._retry) {
+    if (status === 401 && !isAuthChallengeEndpoint && !originalRequest._retry) {
       originalRequest._retry = true;
       try {
         if (!refreshPromise) {
@@ -84,7 +96,7 @@ API.interceptors.response.use(
         return API(originalRequest);
       } catch (refreshError) {
         inMemoryCsrfToken = null;
-        if (!requestUrl.includes('/auth/me')) {
+        if (normalizedPath !== '/auth/me') {
           window.dispatchEvent(new CustomEvent('inventiq:auth-expired'));
         }
         return Promise.reject(refreshError);
@@ -105,7 +117,7 @@ API.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    if (status === 401 && !requestUrl.includes('/auth/login') && !requestUrl.includes('/auth/me')) {
+    if (status === 401 && !isAuthChallengeEndpoint && normalizedPath !== '/auth/me') {
       window.dispatchEvent(new CustomEvent('inventiq:auth-expired'));
     }
 
