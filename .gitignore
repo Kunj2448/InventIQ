@@ -26,6 +26,7 @@ playwright/.cache/
 *.pem
 *.key
 *.log
+logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -34,17 +35,22 @@ yarn-error.log*
 *.gz
 *.ejson
 *.ejson.gz
+*.dump
 backups/
 */backups/
 tmp/
 temp/
+*.tmp
 
-# Sensitive browser authentication state
+# Sensitive browser authentication state & local verification artifacts
 storageState*.json
 playwright/.auth/
+screenshots/
+docs/audit/
 
 # OS / Editor files
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+Desktop.ini
