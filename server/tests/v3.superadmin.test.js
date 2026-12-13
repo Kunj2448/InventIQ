@@ -90,7 +90,7 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
 
   it('1-7. enforces singleton Super Admin provisioning, CLI password rules, production blocks, and immutability', async () => {
     expect(() => rejectCliPasswordFlags(['--password=secret'])).toThrow(/command-line/i);
-    expect(() => validateSuperAdminPassword('short')).toThrow(/16 characters/i);
+    expect(() => validateSuperAdminPassword('short')).toThrow(/8 characters/i);
 
     const created = await provisionSuperAdmin({
       fullName: 'Platform Owner',
@@ -150,7 +150,7 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
           password: OWNER_PASS,
           confirmPassword: OWNER_PASS,
         })
-      ).rejects.toThrow(/blocked/i);
+      ).rejects.toThrow(/--confirm-production|blocked/i);
     } finally {
       process.env.NODE_ENV = prevNodeEnv;
       if (prevAppEnv === undefined) delete process.env.APP_ENV;

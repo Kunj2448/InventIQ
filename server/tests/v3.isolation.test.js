@@ -100,6 +100,7 @@ describe('InventIQ 3.0 Phase 2 Database & Environment Isolation Guards', () => {
     process.env.APP_ENV = 'staging';
     process.env.MONGODB_URI = 'mongodb+srv://cluster.example/inventiq_v3_staging';
     process.env.CLIENT_URL = 'https://staging.inventiq.test';
+    process.env.MFA_ENCRYPTION_KEY = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
     const stagingCfg = loadEnvConfig();
     expect(stagingCfg.mongoDbName).toBe('inventiq_v3_staging');
     expect(stagingCfg.isStaging).toBe(true);

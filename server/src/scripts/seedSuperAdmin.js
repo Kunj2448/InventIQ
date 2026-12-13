@@ -8,6 +8,7 @@ const { connectDB, disconnectDB, resolveAppEnv, resolveEffectiveDbName } = requi
 const { sanitizeUriForLog } = require('../migration/migrationSafety');
 const User = require('../models/User');
 const PlatformAuditLog = require('../models/PlatformAuditLog');
+const { validateCompanyAdminPassword } = require('../utils/passwordPolicy');
 
 dotenv.config();
 if (!process.env.MONGODB_URI) {
@@ -19,16 +20,14 @@ if (!process.env.MONGODB_URI) {
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
+function isProductionTarget(appEnv, dbName) {
+  return appEnv === 'production' || ['inventiq', 'inventiq_v3'].includes(String(dbName || '').toLowerCase());
+}
+
 function validateSuperAdminPassword(password) {
-  if (!password || typeof password !== 'string') {
-    throw new Error('Password is required.');
-  }
-  const utf8Bytes = Buffer.byteLength(password, 'utf8');
-  if (password.length < 16) {
-    throw new Error('Super Admin password must be at least 16 characters long.');
-  }
-  if (utf8Bytes > 72) {
-    throw new Error('Super Admin password must not exceed 72 UTF-8 bytes (bcrypt limit).');
+  const result = validateCompanyAdminPassword(password);
+  if (!result.valid) {
+    throw new Error(result.message);
   }
 }
 
@@ -112,8 +111,8 @@ async function provisionSuperAdmin({ fullName, email, password, confirmPassword,
   }
   const { dbName } = resolveEffectiveDbName({ uri: mongoUri, dbNameOverride: process.env.MONGODB_DB_NAME, appEnv });
 
-  if (!allowProduction && (appEnv === 'production' || dbName.toLowerCase() === 'inventiq')) {
-    throw new Error('Super Admin provisioning against production environment/database is blocked during Phase 6.');
+  if (!allowProduction && isProductionTarget(appEnv, dbName)) {
+    throw new Error('Production Super Admin provisioning requires explicit confirmation (--confirm-production).');
   }
 
   const cleanName = String(fullName || '').trim();
@@ -154,7 +153,7 @@ async function provisionSuperAdmin({ fullName, email, password, confirmPassword,
     role: 'admin',
     platformRole: 'super_admin',
     accountType: null,
-    emailVerifiedAt: new Date(),
+    emailVerifiedAt: null,
     accountStatus: 'active',
     isActive: true,
     mfaEnabled: false,
@@ -193,13 +192,15 @@ if (require.main === module) {
       throw new Error('seedSuperAdmin.js requires an interactive terminal (TTY).');
     }
 
+    const hasProdConfirmFlag = process.argv.includes('--confirm-production');
     const appEnv = resolveAppEnv(process.env.NODE_ENV, process.env.APP_ENV);
     const mongoUri = process.env.MONGODB_URI;
     if (!mongoUri) throw new Error('MONGODB_URI is required.');
     const { dbName } = resolveEffectiveDbName({ uri: mongoUri, dbNameOverride: process.env.MONGODB_DB_NAME, appEnv });
+    const isProdTarget = isProductionTarget(appEnv, dbName);
 
-    if (appEnv === 'production' || dbName.toLowerCase() === 'inventiq') {
-      throw new Error('Production Super Admin provisioning is blocked during Phase 6.');
+    if (isProdTarget && !hasProdConfirmFlag) {
+      throw new Error('Production Super Admin provisioning requires the --confirm-production flag.');
     }
 
     console.log(`Target Environment: ${appEnv}`);
@@ -207,8 +208,15 @@ if (require.main === module) {
 
     const fullName = await promptQuestion('Owner Full Name: ');
     const email = await promptQuestion('Owner Email Address: ');
-    const password = await promptMaskedPassword('Owner Password (min 16 chars): ');
+    const password = await promptMaskedPassword('Owner Password (min 8 chars; strong unique passphrase recommended): ');
     const confirmPassword = await promptMaskedPassword('Confirm Password: ');
+    if (isProdTarget) {
+      const dbConfirm = await promptQuestion(`Type exact target database name (${dbName}) to confirm production provisioning: `);
+      if (String(dbConfirm).trim() !== dbName) {
+        console.log('Cancelled.');
+        process.exit(0);
+      }
+    }
     const confirm = await promptQuestion('Type YES to provision the singleton Super Admin: ');
 
     if (String(confirm).trim() !== 'YES') {
@@ -218,7 +226,13 @@ if (require.main === module) {
 
     await connectDB(mongoUri);
     await User.syncIndexes();
-    const created = await provisionSuperAdmin({ fullName, email, password, confirmPassword });
+    const created = await provisionSuperAdmin({
+      fullName,
+      email,
+      password,
+      confirmPassword,
+      allowProduction: isProdTarget && hasProdConfirmFlag,
+    });
     console.log(`Super Admin provisioned successfully: ${created.email} (id: ${created.id})`);
     console.log(`One-time MFA Enrollment Token (valid 24h, store securely): ${created.enrollmentToken}`);
     await disconnectDB();
@@ -231,6 +245,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  isProductionTarget,
   validateSuperAdminPassword,
   rejectCliPasswordFlags,
   provisionSuperAdmin,

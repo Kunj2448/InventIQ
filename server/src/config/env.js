@@ -129,13 +129,31 @@ function loadEnvConfig() {
     process.env.SUPER_ADMIN_TOTP_ENCRYPTION_KEY ||
     ''
   ).trim();
+
+  if ((isProduction || isStaging) && !rawMfaKey) {
+    throw new Error(
+      'MFA_ENCRYPTION_KEY is required in staging and production (64 hex chars / 32 bytes).'
+    );
+  }
+
   if (rawMfaKey) {
     if (rawMfaKey === jwtSecret.trim()) {
       throw new Error('MFA_ENCRYPTION_KEY must be independent from JWT_SECRET.');
     }
-    const keyBuf = /^[0-9a-f]{64}$/i.test(rawMfaKey)
-      ? Buffer.from(rawMfaKey, 'hex')
-      : Buffer.from(rawMfaKey, 'base64');
+    if (
+      /^(.)\1+$/.test(rawMfaKey) ||
+      /(changeme|placeholder|example|replace|inventiq-v3-test-only)/i.test(rawMfaKey)
+    ) {
+      throw new Error('MFA_ENCRYPTION_KEY must not use placeholder or repeated-character values.');
+    }
+    const isHex64 = /^[0-9a-f]{64}$/i.test(rawMfaKey);
+    const isB64 = /^[A-Za-z0-9+/]{43}=?$|^[A-Za-z0-9+/]{44}$/.test(rawMfaKey);
+    if (!isHex64 && !isB64) {
+      throw new Error(
+        'MFA_ENCRYPTION_KEY must decode to 32 bytes (64 hex chars or 44 base64 chars).'
+      );
+    }
+    const keyBuf = isHex64 ? Buffer.from(rawMfaKey, 'hex') : Buffer.from(rawMfaKey, 'base64');
     if (keyBuf.length !== 32) {
       throw new Error('MFA_ENCRYPTION_KEY must decode to 32 bytes (64 hex chars or 44 base64 chars).');
     }

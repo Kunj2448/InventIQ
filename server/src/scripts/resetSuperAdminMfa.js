@@ -17,6 +17,10 @@ if (!process.env.MONGODB_URI) {
   }
 }
 
+function isProductionTarget(appEnv, dbName) {
+  return appEnv === 'production' || ['inventiq', 'inventiq_v3'].includes(String(dbName || '').toLowerCase());
+}
+
 /**
  * Restricted offline Super Admin MFA recovery reset.
  * Preserves existing owner identity, revokes all active sessions, invalidates MFA secret & recovery codes,
@@ -32,8 +36,8 @@ async function resetSuperAdminMfa({ ownerEmail, reason = 'offline_owner_recovery
   if (!mongoUri) throw new Error('MONGODB_URI is required.');
   const { dbName } = resolveEffectiveDbName({ uri: mongoUri, dbNameOverride: process.env.MONGODB_DB_NAME, appEnv });
 
-  if (!allowProduction && (appEnv === 'production' || dbName.toLowerCase() === 'inventiq')) {
-    throw new Error('Production MFA reset is blocked during Phase 6.');
+  if (!allowProduction && isProductionTarget(appEnv, dbName)) {
+    throw new Error('Production MFA reset requires explicit confirmation (--confirm-production).');
   }
 
   const normalizedEmail = String(ownerEmail || '').trim().toLowerCase();
@@ -91,10 +95,32 @@ if (require.main === module) {
     if (!process.stdin.isTTY) {
       throw new Error('resetSuperAdminMfa.js requires an interactive terminal (TTY).');
     }
+    const hasProdConfirmFlag = process.argv.includes('--confirm-production');
+    const appEnv = resolveAppEnv(process.env.NODE_ENV, process.env.APP_ENV);
+    const mongoUri = process.env.MONGODB_URI;
+    if (!mongoUri) throw new Error('MONGODB_URI is required.');
+    const { dbName } = resolveEffectiveDbName({ uri: mongoUri, dbNameOverride: process.env.MONGODB_DB_NAME, appEnv });
+    const isProdTarget = isProductionTarget(appEnv, dbName);
+
+    if (isProdTarget && !hasProdConfirmFlag) {
+      throw new Error('Production MFA reset requires the --confirm-production flag.');
+    }
+
+    console.log(`Target Environment: ${appEnv}`);
+    console.log(`Target Database:    ${dbName} (${sanitizeUriForLog(mongoUri)})`);
+
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     const ask = (q) => new Promise((r) => rl.question(q, r));
 
     const email = await ask('Designated Super Admin Email: ');
+    if (isProdTarget) {
+      const dbConfirm = await ask(`Type exact target database name (${dbName}) to confirm production MFA reset: `);
+      if (String(dbConfirm).trim() !== dbName) {
+        rl.close();
+        console.log('Cancelled.');
+        process.exit(0);
+      }
+    }
     const confirm = await ask('Type RESET_OWNER_MFA to revoke all sessions and reset MFA: ');
     rl.close();
 
@@ -104,7 +130,10 @@ if (require.main === module) {
     }
 
     await connectDB();
-    const res = await resetSuperAdminMfa({ ownerEmail: email });
+    const res = await resetSuperAdminMfa({
+      ownerEmail: email,
+      allowProduction: isProdTarget && hasProdConfirmFlag,
+    });
     console.log(`Owner MFA reset complete. Revoked sessions: ${res.revokedSessions}. Re-enrollment required on next login.`);
     await disconnectDB();
     process.exit(0);
@@ -115,4 +144,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { resetSuperAdminMfa };
+module.exports = { isProductionTarget, resetSuperAdminMfa };

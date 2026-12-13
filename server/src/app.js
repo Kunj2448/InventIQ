@@ -172,12 +172,13 @@ function createApp(envConfig) {
       return next();
     }
     const reqPath = req.path || '';
-    // Allow health checks, explicit logout, and Super Admin platform governance endpoints
+    // Only narrowly defined operational/auth-session endpoints are exempt during write-freeze;
+    // all business, registration, onboarding, account, and platform mutations return 503.
     if (
       reqPath.startsWith('/health') ||
       reqPath === '/auth/logout' ||
       reqPath === '/auth/login' ||
-      reqPath.startsWith('/platform')
+      reqPath === '/auth/mfa/verify'
     ) {
       return next();
     }

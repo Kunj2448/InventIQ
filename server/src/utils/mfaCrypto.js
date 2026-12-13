@@ -23,12 +23,22 @@ function resolveMfaEncryptionKey() {
   if (jwtSecret && rawKey === jwtSecret) {
     throw new Error('MFA_ENCRYPTION_KEY must be independent from JWT_SECRET.');
   }
+  if (
+    /^(.)\1+$/.test(rawKey) ||
+    /(changeme|placeholder|example|replace|inventiq-v3-test-only)/i.test(rawKey)
+  ) {
+    throw new Error('MFA_ENCRYPTION_KEY must not use placeholder or repeated-character values.');
+  }
 
   let keyBuf;
   if (/^[0-9a-f]{64}$/i.test(rawKey)) {
     keyBuf = Buffer.from(rawKey, 'hex');
-  } else {
+  } else if (/^[A-Za-z0-9+/]{43}=?$|^[A-Za-z0-9+/]{44}$/.test(rawKey)) {
     keyBuf = Buffer.from(rawKey, 'base64');
+  } else {
+    throw new Error(
+      'Invalid MFA_ENCRYPTION_KEY format. Expected 32 bytes (64 hex chars or 44 base64 chars).'
+    );
   }
 
   if (keyBuf.length !== 32) {

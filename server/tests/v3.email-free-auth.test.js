@@ -48,6 +48,7 @@ describe('InventIQ 3.0 — Email-Free Authentication & Recovery Codes', () => {
       APP_ENV: process.env.APP_ENV,
       MONGODB_URI: process.env.MONGODB_URI,
       JWT_SECRET: process.env.JWT_SECRET,
+      MFA_ENCRYPTION_KEY: process.env.MFA_ENCRYPTION_KEY,
       CLIENT_URL: process.env.CLIENT_URL,
       EMAIL_TRANSPORT: process.env.EMAIL_TRANSPORT,
       BREVO_API_KEY: process.env.BREVO_API_KEY,
@@ -57,6 +58,7 @@ describe('InventIQ 3.0 — Email-Free Authentication & Recovery Codes', () => {
       process.env.APP_ENV = 'production';
       process.env.MONGODB_URI = 'mongodb+srv://inventiq_app:pass@cluster.mongodb.net/inventiq?retryWrites=true&w=majority';
       process.env.JWT_SECRET = 'prod-strong-jwt-secret-at-least-32-characters-long';
+      process.env.MFA_ENCRYPTION_KEY = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
       process.env.CLIENT_URL = 'https://inventiq-5gk1.onrender.com';
       delete process.env.EMAIL_TRANSPORT;
       delete process.env.BREVO_API_KEY;
