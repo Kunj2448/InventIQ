@@ -32,8 +32,8 @@ export function AccountProfileSecurityPage() {
       setPwError('Current password is required.');
       return;
     }
-    if (pwForm.newPassword.length < 12) {
-      setPwError('New password must be at least 12 characters long.');
+    if (pwForm.newPassword.length < 8) {
+      setPwError('New password must be at least 8 characters long.');
       return;
     }
     if (new TextEncoder().encode(pwForm.newPassword).length > 72) {
@@ -196,7 +196,7 @@ export function AccountProfileSecurityPage() {
                   autoComplete="new-password"
                   value={pwForm.newPassword}
                   onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))}
-                  placeholder="Minimum 12 characters"
+                  placeholder="Minimum 8 characters"
                   required
                   className="w-full h-9 px-3 rounded-[6px] border border-border bg-background text-sm text-foreground"
                 />

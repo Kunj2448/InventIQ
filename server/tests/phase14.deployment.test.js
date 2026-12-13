@@ -276,8 +276,8 @@ describe('InventIQ 2.0 Phase 14 Report Pagination, Static Hosting & Production E
     const oldCookies = oldLogin.headers['set-cookie'];
 
     // Weak / short / email-containing / >72-byte candidates rejected
-    expect(validateStrongPassword('admin123', 'rotate.staff@inventiq.test')).toMatch(/12 characters/i);
-    expect(validateStrongPassword('Short1!a', 'rotate.staff@inventiq.test')).toMatch(/12 characters/i);
+    expect(validateStrongPassword('admin123', 'rotate.staff@inventiq.test')).toMatch(/weak|compromised/i);
+    expect(validateStrongPassword('Short1!', 'rotate.staff@inventiq.test')).toMatch(/8 characters/i);
     expect(validateStrongPassword('RotatePass!123', 'rotate.staff@inventiq.test')).toMatch(/email prefix/i);
     expect(validateStrongPassword('A1!' + 'x'.repeat(72), 'user@inventiq.test')).toMatch(/72 UTF-8 bytes/i);
 

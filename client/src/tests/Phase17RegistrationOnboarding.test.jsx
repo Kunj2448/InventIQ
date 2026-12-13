@@ -86,7 +86,7 @@ describe('InventIQ 3.0 Phase 17 — Registration, Onboarding, Password Recovery 
     fireEvent.change(screen.getByLabelText(/Single-Use Recovery Code/i), {
       target: { value: 'ABCD-1234-EF56-7890-ABCD' },
     });
-    fireEvent.change(screen.getByLabelText(/New Password \(min 12 chars\)/i), {
+    fireEvent.change(screen.getByLabelText(/New Password \(min 8 chars\)/i), {
       target: { value: 'StrongNewPass!2026' },
     });
     fireEvent.change(screen.getByLabelText(/Confirm New Password/i), {

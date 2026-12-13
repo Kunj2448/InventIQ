@@ -20,8 +20,12 @@ export function RecoverPasswordPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (newPassword.length < 12) {
-      setError('New password must be at least 12 characters long.');
+    if (newPassword.length < 8) {
+      setError('New password must be at least 8 characters long.');
+      return;
+    }
+    if (new TextEncoder().encode(newPassword).length > 72) {
+      setError('New password must not exceed 72 UTF-8 bytes.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -104,7 +108,7 @@ export function RecoverPasswordPage() {
             />
             <div className="relative">
               <Input
-                label="New Password (min 12 chars)"
+                label="New Password (min 8 chars)"
                 type={showPassword ? 'text' : 'password'}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}

@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { MIN_PASSWORD_LENGTH, MAX_PASSWORD_BYTES } = require('../utils/passwordPolicy');
 
 const updateProfileSchema = z
   .object({
@@ -44,7 +45,14 @@ const updateSettingsSchema = z
 const changeAccountPasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Current password is required'),
-    newPassword: z.string().min(12, 'New password must be at least 12 characters long'),
+    newPassword: z
+      .string()
+      .min(MIN_PASSWORD_LENGTH, `New password must be at least ${MIN_PASSWORD_LENGTH} characters long`)
+      .max(MAX_PASSWORD_BYTES, `New password must not exceed ${MAX_PASSWORD_BYTES} characters`)
+      .refine(
+        (val) => Buffer.byteLength(val, 'utf8') <= MAX_PASSWORD_BYTES,
+        `New password must not exceed ${MAX_PASSWORD_BYTES} UTF-8 bytes`
+      ),
     confirmPassword: z.string().min(1, 'Password confirmation is required'),
   })
   .strict();

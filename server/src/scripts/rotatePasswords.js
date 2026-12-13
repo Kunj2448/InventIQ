@@ -8,7 +8,7 @@ const User = require('../models/User');
 const Session = require('../models/Session');
 const { logSecurityEvent } = require('../utils/securityLogger');
 
-const MIN_PRODUCTION_PASSWORD_LENGTH = 12;
+const MIN_PRODUCTION_PASSWORD_LENGTH = 8;
 const BCRYPT_MAX_BYTES = 72;
 const DISALLOWED_WEAK_PASSWORDS = new Set([
   'admin123',
@@ -229,7 +229,7 @@ async function runCli(argv = process.argv.slice(2)) {
   }
 
   console.log('\nInventIQ Interactive Production Password Rotation');
-  console.log('Policy: >= 12 chars, <= 72 bytes, upper/lower/digit/special, no legacy passwords.\n');
+  console.log('Policy: >= 8 chars, <= 72 bytes, upper/lower/digit/special, no legacy passwords.\n');
 
   try {
     for (const acc of accounts) {

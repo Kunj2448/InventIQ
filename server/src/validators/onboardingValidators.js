@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { MIN_PASSWORD_LENGTH, MAX_PASSWORD_BYTES } = require('../utils/passwordPolicy');
 
 const BUSINESS_CATEGORIES = [
   'Electronics',
@@ -17,7 +18,14 @@ const basePublicRegisterShape = {
   fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(100),
   email: z.string().trim().email('Please provide a valid email address').max(160),
   phone: z.string().trim().max(30).optional().or(z.literal('')),
-  password: z.string().min(12, 'Password must be at least 12 characters long'),
+  password: z
+    .string()
+    .min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters long`)
+    .max(MAX_PASSWORD_BYTES, `Password must not exceed ${MAX_PASSWORD_BYTES} characters`)
+    .refine(
+      (val) => Buffer.byteLength(val, 'utf8') <= MAX_PASSWORD_BYTES,
+      `Password must not exceed ${MAX_PASSWORD_BYTES} UTF-8 bytes`
+    ),
   confirmPassword: z.string().min(1, 'Password confirmation is required'),
   termsAccepted: z.literal(true, {
     errorMap: () => ({ message: 'You must accept the terms and privacy policy.' }),

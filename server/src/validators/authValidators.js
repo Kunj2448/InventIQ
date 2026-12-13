@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { MIN_PASSWORD_LENGTH, MAX_PASSWORD_BYTES } = require('../utils/passwordPolicy');
 
 const emailField = z
   .string({ required_error: 'Email address is required' })
@@ -18,11 +19,11 @@ const loginSchema = z.object({
 const bcryptSafePassword = (label = 'Password') =>
   z
     .string({ required_error: `${label} is required` })
-    .min(6, `${label} must be at least 6 characters long`)
-    .max(72, `${label} cannot exceed 72 characters`)
+    .min(MIN_PASSWORD_LENGTH, `${label} must be at least ${MIN_PASSWORD_LENGTH} characters long`)
+    .max(MAX_PASSWORD_BYTES, `${label} cannot exceed ${MAX_PASSWORD_BYTES} characters`)
     .refine(
-      (val) => Buffer.byteLength(val, 'utf8') <= 72,
-      `${label} cannot exceed 72 UTF-8 bytes`
+      (val) => Buffer.byteLength(val, 'utf8') <= MAX_PASSWORD_BYTES,
+      `${label} cannot exceed ${MAX_PASSWORD_BYTES} UTF-8 bytes`
     );
 
 const registerSchema = z.object({
@@ -88,10 +89,7 @@ const recoverPasswordWithCodeSchema = z
       .trim()
       .min(8, 'Invalid recovery code format')
       .max(64, 'Invalid recovery code format'),
-    newPassword: z
-      .string({ required_error: 'New password is required' })
-      .min(12, 'Password must be at least 12 characters long')
-      .max(72, 'Password must not exceed 72 characters'),
+    newPassword: bcryptSafePassword('New password'),
     confirmPassword: z.string({ required_error: 'Confirm password is required' }),
   })
   .refine((d) => d.newPassword === d.confirmPassword, {

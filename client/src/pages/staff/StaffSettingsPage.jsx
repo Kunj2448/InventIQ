@@ -219,8 +219,12 @@ export function StaffSettingsPage() {
       setPwError('Current password is required.');
       return;
     }
-    if (newPassword.length < 12) {
-      setPwError('New password must be at least 12 characters long.');
+    if (newPassword.length < 8) {
+      setPwError('New password must be at least 8 characters long.');
+      return;
+    }
+    if (new TextEncoder().encode(newPassword).length > 72) {
+      setPwError('New password must not exceed 72 UTF-8 bytes.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -387,7 +391,7 @@ export function StaffSettingsPage() {
                 <Input
                   id="sec-new-pw"
                   type={showPasswords ? 'text' : 'password'}
-                  placeholder="Minimum 12 characters"
+                  placeholder="Minimum 8 characters"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required

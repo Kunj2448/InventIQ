@@ -19,12 +19,23 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 
+import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_BYTES, getUtf8ByteLength } from '@/utils/passwordPolicy';
+
 function evaluatePasswordStrength(pw) {
-  if (!pw) return { label: 'Enter at least 12 characters', valid: false };
-  if (pw.length < 12) return { label: `${pw.length}/12 characters minimum`, valid: false };
+  if (!pw) return { label: `Enter at least ${MIN_PASSWORD_LENGTH} characters`, valid: false };
+  if (pw.length < MIN_PASSWORD_LENGTH) {
+    return { label: `${pw.length}/${MIN_PASSWORD_LENGTH} characters minimum`, valid: false };
+  }
+  if (getUtf8ByteLength(pw) > MAX_PASSWORD_BYTES) {
+    return { label: `Exceeds ${MAX_PASSWORD_BYTES}-byte limit`, valid: false };
+  }
   const hasMix = /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /\d/.test(pw);
   return {
-    label: hasMix ? 'Strong passphrase' : 'Meets minimum length (mix uppercase & digits recommended)',
+    label: hasMix
+      ? pw.length >= 12
+        ? 'Strong passphrase'
+        : 'Good password (12+ chars recommended)'
+      : 'Meets minimum length (mix uppercase & digits recommended)',
     valid: true,
   };
 }
@@ -63,8 +74,12 @@ export function RegisterPage() {
       setError('Full name must be at least 2 characters.');
       return;
     }
-    if (!strength.valid) {
-      setError('Password must be at least 12 characters long.');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
+      return;
+    }
+    if (getUtf8ByteLength(password) > MAX_PASSWORD_BYTES) {
+      setError(`Password must not exceed ${MAX_PASSWORD_BYTES} UTF-8 bytes.`);
       return;
     }
     if (password !== confirmPassword) {
@@ -345,7 +360,7 @@ export function RegisterPage() {
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 className="pl-9 pr-9"
-                placeholder="Minimum 12 characters"
+                placeholder={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
