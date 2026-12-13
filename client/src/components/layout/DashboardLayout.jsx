@@ -28,7 +28,7 @@ function AppShellContent() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex">
+    <div className="min-h-screen bg-background text-foreground flex overflow-x-hidden">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-[5px] focus:bg-primary focus:text-primary-foreground focus:text-xs focus:font-semibold"
@@ -44,7 +44,11 @@ function AppShellContent() {
 
         <main
           id="main-content"
-          className={isPosTerminal ? 'flex-1 min-w-0 min-h-screen flex flex-col' : 'flex-1 min-w-0 p-4 sm:p-6'}
+          className={
+            isPosTerminal
+              ? 'flex-1 min-w-0 min-h-screen flex flex-col overflow-x-hidden'
+              : 'flex-1 min-w-0 p-4 sm:p-6 overflow-x-hidden'
+          }
         >
           <ErrorBoundary level="page" key={location.pathname}>
             <Suspense fallback={<RouteLoader />}>

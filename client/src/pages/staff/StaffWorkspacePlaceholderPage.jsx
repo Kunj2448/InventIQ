@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import {
   Building2,
   CheckCircle2,
@@ -23,6 +24,8 @@ export function StaffWorkspacePlaceholderPage() {
   const navigate = useNavigate();
 
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const leaveModalRef = useRef(null);
+  useFocusTrap(leaveOpen, leaveModalRef, () => setLeaveOpen(false));
   const [currentPassword, setCurrentPassword] = useState('');
   const [leaveReason, setLeaveReason] = useState('');
   const [leaving, setLeaving] = useState(false);
@@ -202,7 +205,7 @@ export function StaffWorkspacePlaceholderPage() {
       </Card>
 
       {leaveOpen && (
-        <div role="dialog" aria-modal="true" aria-labelledby="leave-company-title" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div ref={leaveModalRef} role="dialog" aria-modal="true" aria-labelledby="leave-company-title" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <Card className="w-full max-w-md border-border bg-surface shadow-lg">
             <CardHeader>
               <CardTitle id="leave-company-title" className="text-base font-semibold text-foreground">

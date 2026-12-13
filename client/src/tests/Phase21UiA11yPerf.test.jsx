@@ -11,6 +11,8 @@ import { TopNavbar } from '../components/common/TopNavbar';
 import { SidebarProvider } from '../context/SidebarContext';
 import { ThemeProvider } from '../context/ThemeContext';
 import { AuthProvider } from '../context/AuthContext';
+import { ToastProvider } from '../context/ToastContext';
+import { LoginPage } from '../pages/auth/LoginPage';
 
 describe('InventIQ 3.0 Phase 21 — Financial Formatting, Accessibility & Performance Regression', () => {
   beforeEach(() => {
@@ -133,5 +135,22 @@ describe('InventIQ 3.0 Phase 21 — Financial Formatting, Accessibility & Perfor
     expect(empty.grossAmount).toBe(0);
     expect(empty.netSales).toBe(0);
     expect(empty.totalPayable).toBe(10);
+  });
+
+  it('21. LoginPage password toggle button provides >= 36px touch target for WCAG 2.2 AA', () => {
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <ThemeProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <LoginPage />
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+    const toggleBtn = screen.getByRole('button', { name: /Show password/i });
+    expect(toggleBtn.className).toContain('min-h-[36px]');
+    expect(toggleBtn.className).toContain('min-w-[36px]');
   });
 });

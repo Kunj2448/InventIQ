@@ -224,31 +224,27 @@ export function CompanyEmployeeDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background p-6">
-        <div className="max-w-5xl mx-auto space-y-4">
-          <div className="h-8 w-48 bg-muted/50 rounded animate-pulse" />
-          <div className="h-44 bg-muted/50 rounded animate-pulse" />
-          <div className="h-64 bg-muted/50 rounded animate-pulse" />
-        </div>
+      <div className="max-w-5xl mx-auto space-y-4">
+        <div className="h-8 w-48 bg-muted/50 rounded animate-pulse" />
+        <div className="h-44 bg-muted/50 rounded animate-pulse" />
+        <div className="h-64 bg-muted/50 rounded animate-pulse" />
       </div>
     );
   }
 
   if (error || !member) {
     return (
-      <div className="min-h-screen bg-background p-6">
-        <div className="max-w-3xl mx-auto space-y-4">
-          <Link to="/company/employees" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to Employees
-          </Link>
-          <Card className="border-border bg-surface">
-            <CardContent className="p-6 text-center space-y-2">
-              <AlertCircle className="h-8 w-8 text-destructive mx-auto" aria-hidden="true" />
-              <p className="text-sm font-medium text-foreground">{error || 'Employee not found.'}</p>
-            </CardContent>
-          </Card>
-        </div>
+      <div className="max-w-3xl mx-auto space-y-4">
+        <Link to="/company/employees" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to Employees
+        </Link>
+        <Card className="border-border bg-surface">
+          <CardContent className="p-6 text-center space-y-2">
+            <AlertCircle className="h-8 w-8 text-destructive mx-auto" aria-hidden="true" />
+            <p className="text-sm font-medium text-foreground">{error || 'Employee not found.'}</p>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -265,8 +261,7 @@ export function CompanyEmployeeDetailPage() {
   );
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-6">
-      <div className="max-w-5xl mx-auto space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <Link
@@ -611,7 +606,6 @@ export function CompanyEmployeeDetailPage() {
             )}
           </CardContent>
         </Card>
-      </div>
 
       {/* Sensitive Permission Confirmation Dialog */}
       {permConfirmOpen && (

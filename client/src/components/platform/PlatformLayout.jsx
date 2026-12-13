@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { RouteLoader } from '@/components/common/RouteLoader';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
@@ -99,6 +99,32 @@ export function PlatformLayout() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [platformAlerts, setPlatformAlerts] = useState([]);
   const [platformUnread, setPlatformUnread] = useState(0);
+  const notifContainerRef = useRef(null);
+  const profileContainerRef = useRef(null);
+
+  useEffect(() => {
+    if (!notificationsOpen && !profileMenuOpen) return undefined;
+    const handleOutside = (e) => {
+      if (notificationsOpen && notifContainerRef.current && !notifContainerRef.current.contains(e.target)) {
+        setNotificationsOpen(false);
+      }
+      if (profileMenuOpen && profileContainerRef.current && !profileContainerRef.current.contains(e.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setNotificationsOpen(false);
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [notificationsOpen, profileMenuOpen]);
 
   useEffect(() => {
     let active = true;
@@ -308,11 +334,12 @@ export function PlatformLayout() {
             </form>
 
             {/* Platform Notifications / Quick Attention */}
-            <div className="relative">
+            <div ref={notifContainerRef} className="relative">
               <button
                 type="button"
                 aria-label="Platform alerts"
                 aria-expanded={notificationsOpen}
+                aria-haspopup="dialog"
                 onClick={() => {
                   setNotificationsOpen((v) => !v);
                   setProfileMenuOpen(false);
@@ -330,7 +357,11 @@ export function PlatformLayout() {
                 </span>
               )}
               {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-[8px] border border-border bg-surface shadow-lg p-3 z-30 space-y-2">
+                <div
+                  role="dialog"
+                  aria-label="Platform notifications"
+                  className="absolute right-0 mt-2 w-80 rounded-[8px] border border-border bg-surface shadow-lg p-3 z-30 space-y-2"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-foreground">Platform Notifications</span>
                     <Link
@@ -388,11 +419,12 @@ export function PlatformLayout() {
             </button>
 
             {/* Profile Dropdown */}
-            <div className="relative">
+            <div ref={profileContainerRef} className="relative">
               <button
                 type="button"
                 title="Super Admin profile menu"
                 aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
                 onClick={() => {
                   setProfileMenuOpen((v) => !v);
                   setNotificationsOpen(false);
@@ -408,7 +440,11 @@ export function PlatformLayout() {
                 <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
               </button>
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 rounded-[8px] border border-border bg-surface shadow-lg p-2 z-30 space-y-1">
+                <div
+                  role="menu"
+                  aria-label="Super Admin account options"
+                  className="absolute right-0 mt-2 w-56 rounded-[8px] border border-border bg-surface shadow-lg p-2 z-30 space-y-1"
+                >
                   <div className="px-2 py-1.5 border-b border-border">
                     <div className="text-xs font-semibold text-foreground truncate">
                       {user?.fullName || user?.name || 'Platform Owner'}
@@ -419,6 +455,7 @@ export function PlatformLayout() {
                   </div>
                   <Link
                     to="/platform/profile"
+                    role="menuitem"
                     onClick={() => setProfileMenuOpen(false)}
                     className="block px-2 py-1.5 rounded-[6px] text-xs text-foreground hover:bg-muted/50"
                   >
@@ -426,6 +463,7 @@ export function PlatformLayout() {
                   </Link>
                   <Link
                     to="/platform/sessions"
+                    role="menuitem"
                     onClick={() => setProfileMenuOpen(false)}
                     className="block px-2 py-1.5 rounded-[6px] text-xs text-foreground hover:bg-muted/50"
                   >
@@ -433,6 +471,7 @@ export function PlatformLayout() {
                   </Link>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={handleSignOut}
                     className="w-full text-left px-2 py-1.5 rounded-[6px] text-xs text-red-600 dark:text-red-400 hover:bg-muted/50"
                   >
