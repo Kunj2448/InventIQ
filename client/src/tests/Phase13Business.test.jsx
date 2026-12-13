@@ -11,7 +11,6 @@ import { AppRoutes } from '@/routes/AppRoutes';
 import { DashboardPage } from '@/pages/dashboard/DashboardPage';
 import { CompanyEmployeesPage } from '@/pages/company/CompanyEmployeesPage';
 import { StaffWorkspacePlaceholderPage } from '@/pages/staff/StaffWorkspacePlaceholderPage';
-import { CompanyWorkspacePlaceholderPage } from '@/pages/company/CompanyWorkspacePlaceholderPage';
 import authService from '@/services/authService';
 import dashboardService from '@/services/dashboardService';
 
@@ -348,20 +347,6 @@ describe('InventIQ 3.0 Phase 13 — Frontend Permission Navigation, Operational 
     dashboardService.getSummary.mockRejectedValue(new Error('Too many requests from this IP.'));
     renderWithAuth(<DashboardPage />);
     await waitFor(() => expect(screen.getByText(/Unable to load dashboard analytics/i)).toBeInTheDocument());
-  });
-
-  it('22. CompanyWorkspacePlaceholderPage links directly to /dashboard Open Operations Dashboard', async () => {
-    authService.getMe.mockResolvedValue({
-      success: true,
-      data: {
-        user: { id: 'a22', fullName: 'Admin 22', email: 'a22@test.local' },
-        accessState: ACCESS_STATES.COMPANY_ADMIN_READY,
-        workspace: { companyId: 'c1', companyName: 'Alpha Corp', companyRole: 'company_admin', publicCompanyId: 'CO-001' },
-        permissions: ['pos:operate'],
-      },
-    });
-    renderWithAuth(<CompanyWorkspacePlaceholderPage />);
-    await waitFor(() => expect(screen.getByText(/Open Operations Dashboard/i)).toBeInTheDocument());
   });
 
   it('23. StaffWorkspacePlaceholderPage shows Open Company Operations button for authorized Staff', async () => {

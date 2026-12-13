@@ -10,9 +10,6 @@ import { NotFoundPage } from '@/components/common/NotFoundPage';
 import { RouteLoader } from '@/components/common/RouteLoader';
 
 // Lazily loaded page modules for route-level code splitting
-const AccessStatePlaceholderPage = lazy(() =>
-  import('@/pages/auth/AccessStatePlaceholderPage').then((m) => ({ default: m.AccessStatePlaceholderPage }))
-);
 const MfaSetupPage = lazy(() =>
   import('@/pages/auth/MfaSetupPage').then((m) => ({ default: m.MfaSetupPage }))
 );
