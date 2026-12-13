@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
+import { RouteLoader } from '@/components/common/RouteLoader';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Link2,
@@ -216,7 +218,11 @@ export function StaffRestrictedLayout() {
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-4xl w-full mx-auto">
-          <Outlet />
+          <ErrorBoundary level="page">
+            <Suspense fallback={<RouteLoader />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </div>

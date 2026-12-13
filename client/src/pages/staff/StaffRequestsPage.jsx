@@ -13,6 +13,7 @@ export function StaffRequestsPage() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
+  const [confirmCancelReq, setConfirmCancelReq] = useState(null);
   const [error, setError] = useState('');
 
   const loadRequests = useCallback(async ({ syncAuth = false } = {}) => {
@@ -38,14 +39,17 @@ export function StaffRequestsPage() {
   }, [loadRequests]);
 
   const handleCancel = async (requestId) => {
-    if (cancelling) return;
+    if (cancelling || !requestId) return;
     setCancelling(true);
     setError('');
     try {
-      await authService.cancelConnectionRequest(requestId);
+      await authService.cancelMyConnectionRequest(requestId);
+      setConfirmCancelReq(null);
       await loadRequests({ syncAuth: true });
     } catch (err) {
+      setConfirmCancelReq(null);
       setError(err?.response?.data?.message || 'Unable to cancel connection request.');
+      await loadRequests({ syncAuth: true });
     } finally {
       setCancelling(false);
     }
@@ -160,7 +164,7 @@ export function StaffRequestsPage() {
                       variant="outline"
                       size="sm"
                       disabled={cancelling}
-                      onClick={() => handleCancel(reqItem.id)}
+                      onClick={() => setConfirmCancelReq(reqItem)}
                     >
                       <XCircle className="h-3.5 w-3.5 mr-1.5" />
                       Cancel Request
@@ -172,6 +176,48 @@ export function StaffRequestsPage() {
           )}
         </CardContent>
       </Card>
+
+      {confirmCancelReq && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-req-title"
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-lg space-y-4">
+            <h2 id="cancel-req-title" className="text-base font-semibold text-foreground">
+              Cancel connection request?
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Are you sure you want to cancel your pending request to{' '}
+              <span className="font-medium text-foreground">
+                {confirmCancelReq.company?.companyName || confirmCancelReq.companyName || 'this company'}
+              </span>
+              ?
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={cancelling}
+                onClick={() => setConfirmCancelReq(null)}
+              >
+                Keep Request
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={cancelling}
+                onClick={() => handleCancel(confirmCancelReq.id)}
+              >
+                {cancelling ? 'Cancelling...' : 'Confirm Cancel'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

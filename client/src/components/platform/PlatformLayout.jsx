@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { RouteLoader } from '@/components/common/RouteLoader';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -482,7 +484,11 @@ export function PlatformLayout() {
 
         {/* Main Content */}
         <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
-          <Outlet />
+          <ErrorBoundary level="page">
+            <Suspense fallback={<RouteLoader />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </div>

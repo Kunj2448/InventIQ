@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UserCheck, KeyRound, LogOut, CheckCircle2 } from 'lucide-react';
+import { UserCheck, KeyRound, LogOut, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import authService from '@/services/authService';
 import { useToast } from '@/context/ToastContext';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { RecoveryCodesSection } from '@/components/account/RecoveryCodesSection';
 
 export function AccountProfileSecurityPage() {
-  const { user, workspace, logout, logoutAll } = useAuth();
+  const { user, workspace, logout, logoutAll, refreshUser } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -20,12 +20,24 @@ export function AccountProfileSecurityPage() {
   });
   const [pwSaving, setPwSaving] = useState(false);
   const [pwError, setPwError] = useState('');
+  const [pwSuccess, setPwSuccess] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
 
   const handlePasswordChange = async (e) => {
     e.preventDefault();
+    if (pwSaving) return;
     setPwError('');
-    if (pwForm.newPassword.length < 10) {
-      setPwError('New password must be at least 10 characters.');
+    setPwSuccess('');
+    if (!pwForm.currentPassword) {
+      setPwError('Current password is required.');
+      return;
+    }
+    if (pwForm.newPassword.length < 12) {
+      setPwError('New password must be at least 12 characters long.');
+      return;
+    }
+    if (new TextEncoder().encode(pwForm.newPassword).length > 72) {
+      setPwError('New password must not exceed 72 UTF-8 bytes.');
       return;
     }
     if (pwForm.newPassword !== pwForm.confirmPassword) {
@@ -34,12 +46,15 @@ export function AccountProfileSecurityPage() {
     }
     setPwSaving(true);
     try {
-      await authService.changePassword({
+      await authService.changeAccountPassword({
         currentPassword: pwForm.currentPassword,
         newPassword: pwForm.newPassword,
+        confirmPassword: pwForm.confirmPassword,
       });
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      showToast('Password updated. Please sign in again if your session was rotated.', 'success');
+      setPwSuccess('Password updated. All active sessions have been revoked.');
+      showToast('Password updated. Please sign in again.', 'success');
+      await refreshUser?.();
     } catch (err) {
       setPwError(err?.response?.data?.message || err?.message || 'Unable to change password.');
     } finally {
@@ -136,6 +151,11 @@ export function AccountProfileSecurityPage() {
                   {pwError}
                 </div>
               )}
+              {pwSuccess && (
+                <div role="status" className="text-xs text-emerald-700 dark:text-emerald-400">
+                  {pwSuccess}
+                </div>
+              )}
               <div>
                 <label
                   htmlFor="acct-cur-pw"
@@ -143,14 +163,25 @@ export function AccountProfileSecurityPage() {
                 >
                   Current Password
                 </label>
-                <input
-                  id="acct-cur-pw"
-                  type="password"
-                  value={pwForm.currentPassword}
-                  onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))}
-                  required
-                  className="w-full h-9 px-3 rounded-[6px] border border-border bg-background text-sm text-foreground"
-                />
+                <div className="relative">
+                  <input
+                    id="acct-cur-pw"
+                    type={showPasswords ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={pwForm.currentPassword}
+                    onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))}
+                    required
+                    className="w-full h-9 px-3 pr-9 rounded-[6px] border border-border bg-background text-sm text-foreground"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
+                    onClick={() => setShowPasswords((v) => !v)}
+                    className="absolute right-2 top-1.5 min-w-6 min-h-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                  >
+                    {showPasswords ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
               <div>
                 <label
@@ -161,9 +192,11 @@ export function AccountProfileSecurityPage() {
                 </label>
                 <input
                   id="acct-new-pw"
-                  type="password"
+                  type={showPasswords ? 'text' : 'password'}
+                  autoComplete="new-password"
                   value={pwForm.newPassword}
                   onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))}
+                  placeholder="Minimum 12 characters"
                   required
                   className="w-full h-9 px-3 rounded-[6px] border border-border bg-background text-sm text-foreground"
                 />
@@ -177,7 +210,8 @@ export function AccountProfileSecurityPage() {
                 </label>
                 <input
                   id="acct-conf-pw"
-                  type="password"
+                  type={showPasswords ? 'text' : 'password'}
+                  autoComplete="new-password"
                   value={pwForm.confirmPassword}
                   onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))}
                   required

@@ -137,7 +137,7 @@ export const authService = {
     return response.data;
   },
 
-  async regenerateRecoveryCodes({ currentPassword, code, confirm }) {
+  async regenerateMfaRecoveryCodes({ currentPassword, code, confirm }) {
     const response = await API.post('/auth/mfa/recovery/regenerate', {
       currentPassword,
       code,

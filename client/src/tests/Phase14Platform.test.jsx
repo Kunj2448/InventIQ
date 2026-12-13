@@ -19,6 +19,7 @@ vi.mock('@/services/authService', () => ({
     getCsrfToken: vi.fn(),
     getPlatformSecurityStatus: vi.fn(),
     regenerateRecoveryCodes: vi.fn(),
+    regenerateMfaRecoveryCodes: vi.fn(),
   },
 }));
 

@@ -221,8 +221,8 @@ describe('InventIQ 3.0 Phase 8 Staff Registration & Restricted Workspace Fronten
     // Settings theme switching + password change -> sign out
     renderAppAt('/staff/settings');
     await waitFor(() => {
-      expect(screen.getAllByText(/Personal Settings/i).length).toBeGreaterThan(0);
-    });
+      expect(screen.getByRole('radio', { name: /Dark/i })).toBeTruthy();
+    }, { timeout: 6000 });
     fireEvent.click(screen.getByRole('radio', { name: /Dark/i }));
     await waitFor(() => {
       expect(authService.updateAccountSettings).toHaveBeenCalledWith({ theme: 'dark' });

@@ -39,7 +39,7 @@ export function PlatformWorkspacePage() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await authService.regenerateRecoveryCodes({
+      const res = await authService.regenerateMfaRecoveryCodes({
         currentPassword,
         code: totpCode.trim(),
         confirm: true,

@@ -206,7 +206,8 @@ function StaffAccountLayout() {
 
 export function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoader />}>
+      <Routes>
       {/* Public Auth Routes */}
       <Route element={<AuthLayout />}>
         <Route
@@ -454,5 +455,6 @@ export function AppRoutes() {
       {/* 404 Fallback */}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+    </Suspense>
   );
 }

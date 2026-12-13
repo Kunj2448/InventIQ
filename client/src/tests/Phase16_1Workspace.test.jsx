@@ -40,7 +40,7 @@ vi.mock('@/services/authService', () => ({
     lookupCompanyConnectionId: vi.fn(),
     submitConnectionRequest: vi.fn(),
     listMyConnectionRequests: vi.fn(),
-    cancelConnectionRequest: vi.fn(),
+    cancelMyConnectionRequest: vi.fn(),
     cancelMyConnectionRequest: vi.fn(),
     listCompanyConnectionRequests: vi.fn(),
     getCompanyConnectionRequest: vi.fn(),

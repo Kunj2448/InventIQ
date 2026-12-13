@@ -36,7 +36,6 @@ vi.mock('@/services/authService', () => ({
     lookupCompanyConnectionId: vi.fn(),
     submitConnectionRequest: vi.fn(),
     listMyConnectionRequests: vi.fn(),
-    cancelConnectionRequest: vi.fn(),
     cancelMyConnectionRequest: vi.fn(),
     listCompanyConnectionRequests: vi.fn(),
     getCompanyConnectionRequest: vi.fn(),
@@ -143,7 +142,7 @@ describe('InventIQ 3.0 Phase 16 — Connected & Unconnected Staff Workspace Fron
           ],
         },
       });
-    authService.cancelConnectionRequest.mockResolvedValue({ success: true });
+    authService.cancelMyConnectionRequest.mockResolvedValue({ success: true });
 
     renderAppAt('/staff/requests');
 
@@ -156,9 +155,11 @@ describe('InventIQ 3.0 Phase 16 — Connected & Unconnected Staff Workspace Fron
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Cancel Request/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Confirm Cancel/i })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Cancel/i }));
     await waitFor(
       () => {
-        expect(authService.cancelConnectionRequest).toHaveBeenCalledWith('req-1');
+        expect(authService.cancelMyConnectionRequest).toHaveBeenCalledWith('req-1');
       },
       { timeout: 8000 }
     );

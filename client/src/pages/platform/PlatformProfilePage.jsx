@@ -6,7 +6,7 @@ import platformService from '@/services/platformService';
 import { Button } from '@/components/ui/Button';
 
 export function PlatformProfilePage() {
-  const { user, refreshAuth } = useAuth();
+  const { user, refreshUser } = useAuth();
 
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -18,6 +18,7 @@ export function PlatformProfilePage() {
   const [loadingSecurity, setLoadingSecurity] = useState(true);
   const [regenPassword, setRegenPassword] = useState('');
   const [regenTotp, setRegenTotp] = useState('');
+  const [regenConfirm, setRegenConfirm] = useState(false);
   const [newRecoveryCodes, setNewRecoveryCodes] = useState(null);
   const [regenError, setRegenError] = useState('');
   const [regenerating, setRegenerating] = useState(false);
@@ -48,12 +49,13 @@ export function PlatformProfilePage() {
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
+    if (profileSaving) return;
     setProfileSaving(true);
     setProfileError('');
     setProfileMsg('');
     try {
       await platformService.updateProfile({ fullName, phone });
-      await refreshAuth();
+      await refreshUser();
       setProfileMsg('Super Admin profile updated.');
     } catch (err) {
       setProfileError(err?.response?.data?.message || err?.message || 'Unable to update profile.');
@@ -64,16 +66,23 @@ export function PlatformProfilePage() {
 
   const handleRegenerateCodes = async (e) => {
     e.preventDefault();
+    if (regenerating) return;
     setRegenError('');
+    if (!regenConfirm) {
+      setRegenError('Confirm that regenerating recovery codes will invalidate all previous codes.');
+      return;
+    }
     setRegenerating(true);
     try {
-      const res = await authService.regenerateRecoveryCodes({
-        password: regenPassword,
-        totpCode: regenTotp,
+      const res = await authService.regenerateMfaRecoveryCodes({
+        currentPassword: regenPassword,
+        code: regenTotp.trim(),
+        confirm: true,
       });
       setNewRecoveryCodes(res?.data?.recoveryCodes || []);
       setRegenPassword('');
       setRegenTotp('');
+      setRegenConfirm(false);
       await loadSecurity();
     } catch (err) {
       setRegenError(
@@ -230,6 +239,15 @@ export function PlatformProfilePage() {
               required
               className="w-full h-9 px-3 rounded-[6px] border border-border bg-background text-sm text-foreground font-mono"
             />
+            <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={regenConfirm}
+                onChange={(e) => setRegenConfirm(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>I understand that regenerating recovery codes invalidates all previous codes.</span>
+            </label>
             <Button type="submit" variant="outline" size="sm" disabled={regenerating}>
               <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${regenerating ? 'animate-spin' : ''}`} />
               {regenerating ? 'Regenerating...' : 'Regenerate Recovery Codes'}

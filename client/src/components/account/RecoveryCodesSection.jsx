@@ -27,6 +27,7 @@ export function RecoveryCodesSection() {
 
   const handleRegenerate = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
     if (!currentPassword) {
       setError('Enter your current password to regenerate recovery codes.');

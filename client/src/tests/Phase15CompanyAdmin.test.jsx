@@ -19,7 +19,7 @@ vi.mock('@/services/authService', () => ({
     logoutAll: vi.fn(),
     refresh: vi.fn(),
     getCsrfToken: vi.fn(),
-    changePassword: vi.fn(),
+    changeAccountPassword: vi.fn(),
     getPlatformSecurityStatus: vi.fn(),
   },
 }));
@@ -327,7 +327,7 @@ describe('InventIQ 3.0 Phase 15 — Company Admin Workspace & Phase 14 Follow-Up
     await waitFor(() => expect(screen.getByText(/Unable to load stock movements/i)).toBeTruthy(), { timeout: 3000 });
   });
 
-  it('15. validates minimum 10-char password on AccountProfileSecurityPage', async () => {
+  it('15. validates minimum 12-char password on AccountProfileSecurityPage', async () => {
     mockCompanyAdmin();
     renderAt('/account/profile');
     await waitFor(() => expect(screen.getByLabelText(/Current Password/i)).toBeTruthy(), { timeout: 3000 });
@@ -335,7 +335,7 @@ describe('InventIQ 3.0 Phase 15 — Company Admin Workspace & Phase 14 Follow-Up
     fireEvent.change(screen.getByLabelText(/^New Password$/i), { target: { value: 'short' } });
     fireEvent.change(screen.getByLabelText(/Confirm New Password/i), { target: { value: 'short' } });
     fireEvent.click(screen.getByRole('button', { name: /Update Password/i }));
-    await waitFor(() => expect(screen.getByText(/at least 10 characters/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/at least 12 characters/i)).toBeTruthy());
   });
 
   it('16. triggers Sign Out All Devices on AccountProfileSecurityPage', async () => {
