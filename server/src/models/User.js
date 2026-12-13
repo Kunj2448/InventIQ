@@ -237,7 +237,14 @@ const userSchema = new mongoose.Schema(
 // Hash password before saving if modified (Async pre-save hook for Mongoose 8/9)
 userSchema.pre('save', async function () {
   if (!this.isModified('password')) return;
-  const rounds = process.env.NODE_ENV === 'test' ? 4 : 10;
+  if (Buffer.byteLength(String(this.password), 'utf8') > 72) {
+    throw new Error('Password must not exceed 72 UTF-8 bytes.');
+  }
+  const isIsolatedTestEnv =
+    process.env.NODE_ENV === 'test' &&
+    process.env.APP_ENV !== 'production' &&
+    process.env.APP_ENV !== 'staging';
+  const rounds = isIsolatedTestEnv ? 4 : 10;
   const salt = await bcrypt.genSalt(rounds);
   this.password = await bcrypt.hash(this.password, salt);
   if (!this.isNew) {

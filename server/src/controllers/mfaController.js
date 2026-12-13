@@ -24,6 +24,21 @@ const { getSecurityPolicies } = require('../utils/securityPolicy');
 const MFA_LOCKOUT_MS = 15 * 60 * 1000;
 const MAX_MFA_ATTEMPTS = 5;
 
+async function recordFailedMfaAttempt(userId) {
+  const updated = await User.findOneAndUpdate(
+    { _id: userId },
+    { $inc: { mfaFailedAttempts: 1 } },
+    { returnDocument: 'after' }
+  ).select('mfaFailedAttempts');
+
+  if (updated && updated.mfaFailedAttempts >= MAX_MFA_ATTEMPTS) {
+    await User.updateOne(
+      { _id: userId, mfaFailedAttempts: { $gte: MAX_MFA_ATTEMPTS } },
+      { $set: { mfaFailedAttempts: 0, mfaLockUntil: new Date(Date.now() + MFA_LOCKOUT_MS) } }
+    );
+  }
+}
+
 function setNoStoreHeaders(res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
@@ -303,12 +318,7 @@ const verifyMfa = async (req, res, next) => {
     });
 
     if (!check.valid) {
-      const nextAttempts = (user.mfaFailedAttempts || 0) + 1;
-      const updateSet =
-        nextAttempts >= MAX_MFA_ATTEMPTS
-          ? { mfaFailedAttempts: 0, mfaLockUntil: new Date(Date.now() + MFA_LOCKOUT_MS) }
-          : { mfaFailedAttempts: nextAttempts };
-      await User.updateOne({ _id: user._id }, { $set: updateSet });
+      await recordFailedMfaAttempt(user._id);
 
       await PlatformAuditLog.create({
         actorUserId: user._id,
@@ -392,13 +402,19 @@ const verifyRecoveryCode = async (req, res, next) => {
       return sendMfaError(res, 'Password and recovery code are required.', 400, 'MISSING_RECOVERY_CREDENTIALS');
     }
 
-    const user = await User.findById(req.user._id).select('+password +mfaRecoveryCodeHashes');
+    const user = await User.findById(req.user._id).select(
+      '+password +mfaRecoveryCodeHashes +mfaFailedAttempts +mfaLockUntil'
+    );
     if (!user || user.platformRole !== 'super_admin' || !user.mfaEnabled) {
       return sendMfaError(res, 'Recovery authentication unavailable.', 403, 'MFA_RECOVERY_UNAVAILABLE');
+    }
+    if (user.mfaLockUntil && user.mfaLockUntil > new Date()) {
+      return sendMfaError(res, 'Too many invalid MFA attempts. Try again later.', 423, 'MFA_LOCKED');
     }
 
     const pwMatch = await bcrypt.compare(String(password), user.password);
     if (!pwMatch) {
+      await recordFailedMfaAttempt(user._id);
       await PlatformAuditLog.create({
         actorUserId: user._id,
         actorRole: 'super_admin',
@@ -413,13 +429,23 @@ const verifyRecoveryCode = async (req, res, next) => {
     }
 
     const codeHash = hashRecoveryCode(recoveryCode);
+    const now = new Date();
     const consumedUser = await User.findOneAndUpdate(
-      { _id: user._id, mfaEnabled: true, mfaRecoveryCodeHashes: codeHash },
-      { $pull: { mfaRecoveryCodeHashes: codeHash } },
+      {
+        _id: user._id,
+        mfaEnabled: true,
+        mfaRecoveryCodeHashes: codeHash,
+        $or: [{ mfaLockUntil: null }, { mfaLockUntil: { $lte: now } }],
+      },
+      {
+        $pull: { mfaRecoveryCodeHashes: codeHash },
+        $set: { mfaFailedAttempts: 0, mfaLockUntil: null },
+      },
       { returnDocument: 'after' }
     ).select('+mfaRecoveryCodeHashes');
 
     if (!consumedUser) {
+      await recordFailedMfaAttempt(user._id);
       await PlatformAuditLog.create({
         actorUserId: user._id,
         actorRole: 'super_admin',

@@ -1,4 +1,4 @@
-const Setting = require('../models/Setting');
+const PlatformSetting = require('../models/PlatformSetting');
 
 const DEFAULT_POLICIES = {
   minPasswordLength: 8,
@@ -7,16 +7,19 @@ const DEFAULT_POLICIES = {
 };
 
 /**
- * Load active security policies from Setting collection with safe defaults.
+ * Load active global security policies from PlatformSetting collection with safe defaults.
+ * Never reads tenant-level company Setting documents so companies cannot alter global auth policies.
  */
 async function getSecurityPolicies() {
   try {
-    const settings = await Setting.findOne().select('minPasswordLength maxLoginAttempts sessionTimeoutMinutes').lean();
+    const settings = await PlatformSetting.findOne({ singletonKey: 'platform' })
+      .select('minPasswordLength maxLoginAttempts sessionTimeoutMinutes')
+      .lean();
     if (!settings) return { ...DEFAULT_POLICIES };
 
     return {
       minPasswordLength:
-        Number.isFinite(settings.minPasswordLength) && settings.minPasswordLength >= 6
+        Number.isFinite(settings.minPasswordLength) && settings.minPasswordLength >= 8
           ? settings.minPasswordLength
           : DEFAULT_POLICIES.minPasswordLength,
       maxLoginAttempts:

@@ -27,7 +27,7 @@ function handleMembershipError(res, next, err) {
 
 const listMembers = async (req, res, next) => {
   try {
-    const result = await listCompanyMembers(req.authContext.companyId, req.query);
+    const result = await listCompanyMembers(req.authContext.companyId, req.validatedQuery || req.query);
     return sendSuccess(res, 'Company employees retrieved.', result);
   } catch (err) {
     return handleMembershipError(res, next, err);

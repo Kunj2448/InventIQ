@@ -183,4 +183,40 @@ describe('InventIQ 3.0 — Email-Free Authentication & Recovery Codes', () => {
       expect(res.status).toBe(404);
     }
   });
+
+  it('5. tracks invalid password recovery attempts atomically under concurrency and locks account', async () => {
+    const reg = await request(app).post('/api/auth/register/staff').send({
+      fullName: 'Staff Lock User',
+      email: 'staff.rec.lock@inventiq.test',
+      password: PASS,
+      confirmPassword: PASS,
+      termsAccepted: true,
+    });
+    expect(reg.status).toBe(201);
+
+    const attempts = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(app).post('/api/auth/recover-password').send({
+          email: 'staff.rec.lock@inventiq.test',
+          recoveryCode: '0000-0000-0000-0000',
+          newPassword: PASS_NEW,
+          confirmPassword: PASS_NEW,
+        })
+      )
+    );
+    attempts.forEach((res) => expect(res.status).toBe(400));
+
+    const lockedRes = await request(app).post('/api/auth/recover-password').send({
+      email: 'staff.rec.lock@inventiq.test',
+      recoveryCode: '0000-0000-0000-0000',
+      newPassword: PASS_NEW,
+      confirmPassword: PASS_NEW,
+    });
+    expect(lockedRes.status).toBe(429);
+    const User = require('../src/models/User');
+    const lockedUser = await User.findOne({ email: 'staff.rec.lock@inventiq.test' })
+      .select('+passwordRecoveryLockUntil')
+      .lean();
+    expect(lockedUser.passwordRecoveryLockUntil).toBeTruthy();
+  });
 });

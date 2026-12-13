@@ -28,7 +28,7 @@ function validateQuery(schema) {
       });
       return sendError(res, errors[0] || 'Invalid query parameters', 400, errors, 'VALIDATION_ERROR');
     }
-    req.query = result.data;
+    req.validatedQuery = result.data;
     return next();
   };
 }

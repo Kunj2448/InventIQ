@@ -453,4 +453,82 @@ describe('InventIQ 3.0 Phase 6 Super Admin Provisioning, TOTP MFA & Platform Sec
     const logs = await PlatformAuditLog.find({}).lean();
     expect(JSON.stringify(logs)).not.toContain(OWNER_PASS);
   });
+
+  it('47. enforces atomic MFA lockout across verifyRecoveryCode attempts and isolates PlatformSetting securityPolicy', async () => {
+    const { getSecurityPolicies } = require('../src/utils/securityPolicy');
+    const PlatformSetting = require('../src/models/PlatformSetting');
+    const Setting = require('../src/models/Setting');
+
+    // Company Setting cannot alter global security policy
+    await Setting.create({
+      companyId: new mongoose.Types.ObjectId(),
+      businessName: 'Rogue Co',
+      minPasswordLength: 18,
+      maxLoginAttempts: 99,
+      sessionTimeoutMinutes: 1440,
+    });
+    await PlatformSetting.findOneAndUpdate(
+      { singletonKey: 'platform' },
+      { $set: { minPasswordLength: 8, maxLoginAttempts: 5, sessionTimeoutMinutes: 60 } },
+      { upsert: true }
+    );
+    const policy = await getSecurityPolicies();
+    expect(policy.minPasswordLength).toBe(8);
+    expect(policy.maxLoginAttempts).toBe(5);
+
+    // Ensure Super Admin exists with MFA enabled
+    const { encryptMfaSecret } = require('../src/utils/mfaCrypto');
+    const { hashRecoveryCode } = require('../src/utils/totpService');
+    const existingOwner = await User.findOne({ platformRole: 'super_admin' });
+    if (!existingOwner) {
+      await provisionSuperAdmin({
+        fullName: 'Platform Owner',
+        email: OWNER_EMAIL,
+        password: OWNER_PASS,
+        confirmPassword: OWNER_PASS,
+      });
+    }
+    await User.updateOne(
+      { platformRole: 'super_admin' },
+      {
+        $set: {
+          mfaEnabled: true,
+          mfaSecretEncrypted: encryptMfaSecret('JBSWY3DPEHPK3PXP'),
+          mfaRecoveryCodeHashes: [hashRecoveryCode('AAAA-BBBB-CCCC-DDDD')],
+          mfaFailedAttempts: 0,
+          mfaLockUntil: null,
+        },
+      }
+    );
+
+    const loginRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: OWNER_EMAIL, password: OWNER_PASS });
+    const restrictedToken = loginRes.body.data.token;
+
+    // 5 concurrent invalid recovery attempts trigger atomic mfaLockUntil
+    await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(app)
+          .post('/api/auth/mfa/recovery')
+          .set('Authorization', `Bearer ${restrictedToken}`)
+          .send({ password: OWNER_PASS, recoveryCode: 'INVALID-CODE-0000' })
+      )
+    );
+
+    const lockedRes = await request(app)
+      .post('/api/auth/mfa/recovery')
+      .set('Authorization', `Bearer ${restrictedToken}`)
+      .send({ password: OWNER_PASS, recoveryCode: 'INVALID-CODE-0000' });
+    expect(lockedRes.status).toBe(423);
+    expect(lockedRes.body.code).toBe('MFA_LOCKED');
+
+    // TOTP verification also respects the shared mfaLockUntil
+    const totpLockedRes = await request(app)
+      .post('/api/auth/mfa/verify')
+      .set('Authorization', `Bearer ${restrictedToken}`)
+      .send({ code: '123456' });
+    expect(totpLockedRes.status).toBe(423);
+    expect(totpLockedRes.body.code).toBe('MFA_LOCKED');
+  });
 });

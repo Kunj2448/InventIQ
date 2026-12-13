@@ -113,7 +113,7 @@ const markAsRead = async (req, res, next) => {
 
     const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
     const companyId = await resolveScopedCompanyId(req);
-    const existing = await Notification.findOne({ _id: id, companyId }).lean();
+    const existing = await Notification.findOne({ _id: id, companyId, scope: 'company' }).lean();
     if (!existing) {
       return sendError(res, 'Notification not found', 404);
     }
@@ -122,7 +122,7 @@ const markAsRead = async (req, res, next) => {
     }
 
     const notification = await Notification.findOneAndUpdate(
-      { _id: id, companyId },
+      { _id: id, companyId, scope: 'company' },
       { isRead: true },
       { returnDocument: 'after' }
     ).lean();
@@ -148,10 +148,13 @@ const markAllAsRead = async (req, res, next) => {
     const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
     const companyId = await resolveScopedCompanyId(req);
     const filter = isAdmin
-      ? { companyId, isRead: false }
-      : { companyId, isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
+      ? { companyId, scope: 'company', isRead: false }
+      : { companyId, scope: 'company', isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
     await Notification.updateMany(filter, { isRead: true });
-    return sendSuccess(res, 'All notifications marked as read', { unreadCount: 0 });
+    const unreadCount = isAdmin
+      ? 0
+      : await Notification.countDocuments({ companyId, scope: 'company', isRead: false, module: { $in: STAFF_ALLOWED_MODULES } });
+    return sendSuccess(res, 'All notifications marked as read', { unreadCount });
   } catch (error) {
     next(error);
   }
@@ -169,13 +172,22 @@ const deleteNotification = async (req, res, next) => {
       return sendError(res, 'Invalid notification ID format', 400);
     }
 
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
     const companyId = await resolveScopedCompanyId(req);
-    const notification = await Notification.findOneAndDelete({ _id: id, companyId });
-    if (!notification) {
+    const existing = await Notification.findOne({ _id: id, companyId, scope: 'company' }).lean();
+    if (!existing) {
       return sendError(res, 'Notification not found', 404);
     }
+    if (!isAdmin && !STAFF_ALLOWED_MODULES.includes(existing.module)) {
+      return sendError(res, 'Access denied. You cannot delete administrative notifications.', 403);
+    }
 
-    const unreadCount = await Notification.countDocuments({ companyId, isRead: false });
+    await Notification.findOneAndDelete({ _id: id, companyId, scope: 'company' });
+
+    const unreadFilter = isAdmin
+      ? { companyId, scope: 'company', isRead: false }
+      : { companyId, scope: 'company', isRead: false, module: { $in: STAFF_ALLOWED_MODULES } };
+    const unreadCount = await Notification.countDocuments(unreadFilter);
 
     return sendSuccess(res, 'Notification deleted successfully', { _id: id, unreadCount });
   } catch (error) {
@@ -191,8 +203,8 @@ const deleteNotification = async (req, res, next) => {
 const clearAllNotifications = async (req, res, next) => {
   try {
     const companyId = await resolveScopedCompanyId(req);
-    await Notification.deleteMany({ companyId, isRead: true });
-    const unreadCount = await Notification.countDocuments({ companyId, isRead: false });
+    await Notification.deleteMany({ companyId, scope: 'company', isRead: true });
+    const unreadCount = await Notification.countDocuments({ companyId, scope: 'company', isRead: false });
     return sendSuccess(res, 'Read notifications cleared successfully', { unreadCount });
   } catch (error) {
     next(error);

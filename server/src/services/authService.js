@@ -532,13 +532,14 @@ async function recoverPasswordWithCode({ email, recoveryCode, newPassword }) {
     };
   }
 
-  // Atomically consume the matching single-use recovery code hash
+  // Atomically consume the matching single-use recovery code hash only if not currently locked
   const consumedUser = await User.findOneAndUpdate(
     {
       _id: candidate._id,
       isActive: true,
       accountStatus: 'active',
       passwordRecoveryCodeHashes: codeHash,
+      $or: [{ passwordRecoveryLockUntil: null }, { passwordRecoveryLockUntil: { $lte: now } }],
     },
     {
       $pull: { passwordRecoveryCodeHashes: codeHash },
@@ -551,18 +552,23 @@ async function recoverPasswordWithCode({ email, recoveryCode, newPassword }) {
   ).select('+password +passwordRecoveryCodeHashes');
 
   if (!consumedUser) {
-    const nextFailed = (candidate.passwordRecoveryFailedAttempts || 0) + 1;
-    const lockUntil =
-      nextFailed >= MAX_RECOVERY_FAILED_ATTEMPTS ? new Date(now.getTime() + LOCKOUT_DURATION_MS) : null;
-    await User.updateOne(
+    const updatedCandidate = await User.findOneAndUpdate(
       { _id: candidate._id },
-      {
-        $set: {
-          passwordRecoveryFailedAttempts: nextFailed,
-          passwordRecoveryLockUntil: lockUntil,
-        },
-      }
-    );
+      { $inc: { passwordRecoveryFailedAttempts: 1 } },
+      { returnDocument: 'after' }
+    ).select('passwordRecoveryFailedAttempts');
+
+    if (updatedCandidate && updatedCandidate.passwordRecoveryFailedAttempts >= MAX_RECOVERY_FAILED_ATTEMPTS) {
+      await User.updateOne(
+        { _id: candidate._id, passwordRecoveryFailedAttempts: { $gte: MAX_RECOVERY_FAILED_ATTEMPTS } },
+        {
+          $set: {
+            passwordRecoveryFailedAttempts: 0,
+            passwordRecoveryLockUntil: new Date(now.getTime() + LOCKOUT_DURATION_MS),
+          },
+        }
+      );
+    }
     await logSecurityEvent({
       actor: candidate,
       action: 'PASSWORD_RECOVERY_FAILED',

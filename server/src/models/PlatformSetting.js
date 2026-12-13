@@ -58,6 +58,24 @@ const platformSettingSchema = new mongoose.Schema(
       maxlength: 300,
       default: 'InventIQ is undergoing scheduled maintenance. Business operations are temporarily paused.',
     },
+    minPasswordLength: {
+      type: Number,
+      default: 8,
+      min: 8,
+      max: 64,
+    },
+    maxLoginAttempts: {
+      type: Number,
+      default: 5,
+      min: 1,
+      max: 20,
+    },
+    sessionTimeoutMinutes: {
+      type: Number,
+      default: 60,
+      min: 5,
+      max: 1440,
+    },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

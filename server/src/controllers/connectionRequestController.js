@@ -79,12 +79,13 @@ const cancelMyRequest = async (req, res, next) => {
 
 const listCompanyRequests = async (req, res, next) => {
   try {
+    const query = req.validatedQuery || req.query;
     const result = await listCompanyConnectionRequests({
       companyId: req.authContext.companyId,
-      status: req.query.status,
-      search: req.query.search,
-      page: Number(req.query.page) || 1,
-      limit: Number(req.query.limit) || 10,
+      status: query.status,
+      search: query.search,
+      page: Number(query.page) || 1,
+      limit: Number(query.limit) || 10,
     });
     return sendSuccess(res, 'Company connection requests fetched successfully', result);
   } catch (err) {
