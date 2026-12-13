@@ -108,8 +108,14 @@ function parsePagination(query = {}, defaultLimitOrOptions = 10) {
  * Neutralize CSV formula injection (Excel/Sheets) and escape double quotes.
  */
 function escapeCsvCell(value) {
-  const str = value === null || value === undefined ? '' : String(value);
-  const formulaSafe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (value === null || value === undefined) return '""';
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  const str = String(value);
+  const formulaSafe = /^[\s\u0000-\u001f]*[=+\-@]|^[\t\r\n\u0000-\u001f]/.test(str)
+    ? `'${str}`
+    : str;
   return `"${formulaSafe.replace(/"/g, '""')}"`;
 }
 

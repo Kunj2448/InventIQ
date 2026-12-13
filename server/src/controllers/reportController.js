@@ -3,6 +3,7 @@ const Purchase = require('../models/Purchase');
 const Product = require('../models/Product');
 const Supplier = require('../models/Supplier');
 const Category = require('../models/Category');
+const Setting = require('../models/Setting');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { escapeCsvCell, parsePagination } = require('../middleware/securityMiddleware');
 const { generateXlsxBuffer } = require('../utils/xlsxExport');
@@ -21,6 +22,7 @@ const {
 } = require('../utils/money');
 const { resolveLegacyCompanyId } = require('../utils/legacyTenantBridge');
 const { toObjectId } = require('../utils/tenantRepository');
+const { getRequestTenantContext } = require('../utils/tenantAuthorization');
 
 async function resolveScopedCompanyId(req) {
   return (
@@ -30,7 +32,32 @@ async function resolveScopedCompanyId(req) {
   );
 }
 
+async function resolveCompanyTimeZone(companyId) {
+  if (!companyId) return 'Asia/Kolkata';
+  const settings = await Setting.findOne({ companyId }).select('timeZone').lean();
+  return settings?.timeZone || 'Asia/Kolkata';
+}
+
+function formatDateInTimeZone(dateValue, timeZone = 'Asia/Kolkata') {
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = getDatePartsInTimeZone(d, timeZone);
+  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+}
+
 const MAX_EXPORT_ROWS = 5000;
+const MAX_EXPORT_RANGE_DAYS = 366;
+const ALLOWED_EXPORT_REPORT_TYPES = [
+  'sales',
+  'purchases',
+  'inventory',
+  'profit',
+  'product',
+  'product-performance',
+  'supplier',
+  'supplier-performance',
+];
+const ADMIN_ONLY_EXPORT_TYPES = ['profit', 'purchases', 'supplier', 'supplier-performance'];
 
 // Helper to parse date filters consistently in Asia/Kolkata timezone
 const getDateRangeFilter = (preset, startDate, endDate, dateField = 'createdAt', timeZone = 'Asia/Kolkata') => {
@@ -94,10 +121,11 @@ const getSalesReport = async (req, res, next) => {
     const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
     const companyId = await resolveScopedCompanyId(req);
     const companyOid = toObjectId(companyId);
+    const timeZone = await resolveCompanyTimeZone(companyId);
 
     const query = {
       companyId: companyOid,
-      ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
+      ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate', timeZone),
       status: { $ne: 'cancelled' },
     };
 
@@ -181,10 +209,11 @@ const getPurchaseReport = async (req, res, next) => {
     const mongoose = require('mongoose');
     const companyId = await resolveScopedCompanyId(req);
     const companyOid = toObjectId(companyId);
+    const timeZone = await resolveCompanyTimeZone(companyId);
 
     const query = {
       companyId: companyOid,
-      ...getDateRangeFilter(datePreset, startDate, endDate, 'purchaseDate'),
+      ...getDateRangeFilter(datePreset, startDate, endDate, 'purchaseDate', timeZone),
       status: { $ne: 'cancelled' },
     };
 
@@ -335,10 +364,11 @@ const getProfitReport = async (req, res, next) => {
   try {
     const { datePreset, startDate, endDate } = req.query;
     const companyId = await resolveScopedCompanyId(req);
+    const timeZone = await resolveCompanyTimeZone(companyId);
 
     const saleQuery = {
       companyId,
-      ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
+      ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate', timeZone),
       status: { $ne: 'cancelled' },
     };
     const sales = await Sale.find(saleQuery)
@@ -462,10 +492,11 @@ const getProductPerformanceReport = async (req, res, next) => {
   try {
     const { datePreset, startDate, endDate } = req.query;
     const companyId = await resolveScopedCompanyId(req);
+    const timeZone = await resolveCompanyTimeZone(companyId);
 
     const saleQuery = {
       companyId,
-      ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
+      ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate', timeZone),
       status: { $ne: 'cancelled' },
     };
     const sales = await Sale.find(saleQuery)
@@ -639,31 +670,69 @@ const getSupplierReport = async (req, res, next) => {
 const exportReport = async (req, res, next) => {
   try {
     const companyId = await resolveScopedCompanyId(req);
-    const {
-      reportType = 'sales',
-      format = 'csv',
-      datePreset,
-      startDate,
-      endDate,
-      supplier,
-      category,
-      stockStatus,
-      paymentMethod,
-      paymentStatus,
-    } = req.query;
+    const { isCompanyAdmin: isAdmin } = getRequestTenantContext(req);
+    const rawQuery = req.query || {};
 
-    const safeType = [
-      'sales',
-      'purchases',
-      'inventory',
-      'profit',
-      'product',
-      'product-performance',
+    const queryFields = [
+      'reportType',
+      'format',
+      'datePreset',
+      'startDate',
+      'endDate',
       'supplier',
-      'supplier-performance',
-    ].includes(reportType)
-      ? reportType
-      : 'sales';
+      'category',
+      'stockStatus',
+      'paymentMethod',
+      'paymentStatus',
+    ];
+    for (const field of queryFields) {
+      if (Array.isArray(rawQuery[field])) {
+        return sendError(res, `Invalid array parameter for ${field}`, 400, null, 'INVALID_EXPORT_QUERY');
+      }
+    }
+
+    const reportType = rawQuery.reportType !== undefined ? String(rawQuery.reportType) : 'sales';
+    if (!ALLOWED_EXPORT_REPORT_TYPES.includes(reportType)) {
+      return sendError(res, 'Invalid report type requested', 400, null, 'INVALID_REPORT_TYPE');
+    }
+
+    const format = rawQuery.format !== undefined ? String(rawQuery.format).toLowerCase() : 'csv';
+    if (!['csv', 'excel', 'xlsx'].includes(format)) {
+      return sendError(res, 'Invalid export format requested', 400, null, 'INVALID_EXPORT_FORMAT');
+    }
+
+    if (!isAdmin && ADMIN_ONLY_EXPORT_TYPES.includes(reportType)) {
+      return sendError(res, 'Access denied. Financial report exports require Company Admin privileges.', 403, null, 'FORBIDDEN');
+    }
+
+    const datePreset = rawQuery.datePreset ? String(rawQuery.datePreset) : undefined;
+    const startDate = rawQuery.startDate ? String(rawQuery.startDate) : undefined;
+    const endDate = rawQuery.endDate ? String(rawQuery.endDate) : undefined;
+    const supplier = rawQuery.supplier ? String(rawQuery.supplier) : undefined;
+    const category = rawQuery.category ? String(rawQuery.category) : undefined;
+    const stockStatus = rawQuery.stockStatus ? String(rawQuery.stockStatus) : undefined;
+    const paymentMethod = rawQuery.paymentMethod ? String(rawQuery.paymentMethod) : undefined;
+    const paymentStatus = rawQuery.paymentStatus ? String(rawQuery.paymentStatus) : undefined;
+
+    if (startDate || endDate) {
+      const sParsed = startDate ? new Date(startDate) : null;
+      const eParsed = endDate ? new Date(endDate) : null;
+      if ((startDate && Number.isNaN(sParsed.getTime())) || (endDate && Number.isNaN(eParsed.getTime()))) {
+        return sendError(res, 'Invalid startDate or endDate parameter', 400, null, 'INVALID_DATE_RANGE');
+      }
+      if (sParsed && eParsed) {
+        if (sParsed > eParsed) {
+          return sendError(res, 'startDate cannot be after endDate', 400, null, 'INVALID_DATE_RANGE');
+        }
+        const diffDays = (eParsed.getTime() - sParsed.getTime()) / (24 * 60 * 60 * 1000);
+        if (diffDays > MAX_EXPORT_RANGE_DAYS) {
+          return sendError(res, `Export date range cannot exceed ${MAX_EXPORT_RANGE_DAYS} days`, 400, null, 'DATE_RANGE_TOO_LARGE');
+        }
+      }
+    }
+
+    const timeZone = await resolveCompanyTimeZone(companyId);
+    const safeType = reportType;
 
     let headers = [];
     let rows = [];
@@ -671,7 +740,7 @@ const exportReport = async (req, res, next) => {
     if (safeType === 'sales') {
       const salesQuery = {
         companyId,
-        ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
+        ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate', timeZone),
         status: { $ne: 'cancelled' },
       };
       if (paymentMethod && paymentMethod !== 'all') salesQuery.paymentMethod = paymentMethod;
@@ -685,7 +754,7 @@ const exportReport = async (req, res, next) => {
       headers = ['Invoice Number', 'Sale Date', 'Cashier', 'Items Count', 'Total Payable', 'Payment Method', 'Payment Status'];
       rows = sales.map((s) => [
         s.invoiceNumber,
-        new Date(s.saleDate).toISOString().slice(0, 10),
+        formatDateInTimeZone(s.saleDate, timeZone),
         s.soldBy?.fullName || 'N/A',
         s.items?.length || 0,
         roundMoney(s.totalAmount || 0),
@@ -695,7 +764,7 @@ const exportReport = async (req, res, next) => {
     } else if (safeType === 'purchases') {
       const purchaseQuery = {
         companyId,
-        ...getDateRangeFilter(datePreset, startDate, endDate, 'purchaseDate'),
+        ...getDateRangeFilter(datePreset, startDate, endDate, 'purchaseDate', timeZone),
         status: { $ne: 'cancelled' },
       };
       if (supplier && supplier !== 'all' && supplier.match(/^[0-9a-fA-F]{24}$/)) {
@@ -713,7 +782,7 @@ const exportReport = async (req, res, next) => {
       rows = purchases.map((p) => [
         p.invoiceNumber,
         p.supplier?.supplierName || 'N/A',
-        new Date(p.purchaseDate).toISOString().slice(0, 10),
+        formatDateInTimeZone(p.purchaseDate, timeZone),
         p.purchasedBy?.fullName || 'N/A',
         p.items?.length || 0,
         roundMoney(p.totalAmount || 0),
@@ -744,22 +813,36 @@ const exportReport = async (req, res, next) => {
         return true;
       });
 
-      headers = ['Product Name', 'SKU', 'Category', 'Supplier', 'Current Stock', 'Min Stock', 'Purchase Price', 'Selling Price', 'Stock Cost Value'];
-      rows = filtered.map((p) => [
-        p.productName,
-        p.sku,
-        p.category?.categoryName || 'N/A',
-        p.supplier?.supplierName || 'N/A',
-        p.stockQuantity || 0,
-        p.minimumStock || 0,
-        roundMoney(p.purchasePrice || 0),
-        roundMoney(p.sellingPrice || 0),
-        roundMoney(multiplyMoney(p.stockQuantity || 0, p.purchasePrice || 0)),
-      ]);
+      headers = isAdmin
+        ? ['Product Name', 'SKU', 'Category', 'Supplier', 'Current Stock', 'Min Stock', 'Purchase Price', 'Selling Price', 'Stock Cost Value']
+        : ['Product Name', 'SKU', 'Category', 'Supplier', 'Current Stock', 'Min Stock', 'Selling Price'];
+      rows = filtered.map((p) =>
+        isAdmin
+          ? [
+              p.productName,
+              p.sku,
+              p.category?.categoryName || 'N/A',
+              p.supplier?.supplierName || 'N/A',
+              p.stockQuantity || 0,
+              p.minimumStock || 0,
+              roundMoney(p.purchasePrice || 0),
+              roundMoney(p.sellingPrice || 0),
+              roundMoney(multiplyMoney(p.stockQuantity || 0, p.purchasePrice || 0)),
+            ]
+          : [
+              p.productName,
+              p.sku,
+              p.category?.categoryName || 'N/A',
+              p.supplier?.supplierName || 'N/A',
+              p.stockQuantity || 0,
+              p.minimumStock || 0,
+              roundMoney(p.sellingPrice || 0),
+            ]
+      );
     } else if (safeType === 'profit') {
       const salesQuery = {
         companyId,
-        ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
+        ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate', timeZone),
         status: { $ne: 'cancelled' },
       };
       const sales = await Sale.find(salesQuery).populate('items.product', 'productName').lean();
@@ -768,28 +851,61 @@ const exportReport = async (req, res, next) => {
         for (const item of s.items || []) {
           const name = item.productNameSnapshot || item.product?.productName || 'Product';
           const key = String(item.product?._id || name);
-          const cur = map.get(key) || { name, units: 0, revenue: 0, cost: 0, profit: 0 };
-          cur.units += Number(item.quantity || 0);
-          cur.revenue = roundMoney(cur.revenue + Number(item.subtotal || 0));
-          const itemCost = item.costPrice !== null && item.costPrice !== undefined ? multiplyMoney(item.quantity || 0, item.costPrice) : 0;
-          cur.cost = roundMoney(cur.cost + itemCost);
-          cur.profit = roundMoney(cur.profit + Number(item.grossProfit ?? (Number(item.subtotal || 0) - itemCost)));
+          const cur = map.get(key) || {
+            name,
+            units: 0,
+            revenue: 0,
+            cost: 0,
+            profit: 0,
+            hasUnverifiedCost: false,
+          };
+          const qty = Number(item.quantity || 0);
+          const itemRevenue =
+            item.subtotal !== undefined ? roundMoney(item.subtotal) : multiplyMoney(item.sellingPrice || 0, qty);
+          cur.units += qty;
+          cur.revenue = sumMoney([cur.revenue, itemRevenue]);
+
+          const hasStoredCost =
+            item.costStatus !== 'unavailable' &&
+            item.costPrice !== null &&
+            item.costPrice !== undefined &&
+            Number.isFinite(Number(item.costPrice));
+
+          if (hasStoredCost) {
+            const itemCost =
+              item.cogs !== null && item.cogs !== undefined
+                ? roundMoney(item.cogs)
+                : multiplyMoney(item.costPrice, qty);
+            if (!cur.hasUnverifiedCost) {
+              cur.cost = sumMoney([cur.cost, itemCost]);
+              cur.profit = roundMoney(cur.revenue - cur.cost);
+            }
+          } else {
+            cur.hasUnverifiedCost = true;
+            cur.cost = null;
+            cur.profit = null;
+          }
           map.set(key, cur);
         }
       }
-      headers = ['Product', 'Units Sold', 'Revenue (Pre-Disc)', 'COGS', 'Gross Profit (Pre-Disc)', 'Margin %'];
+      headers = ['Product', 'Units Sold', 'Revenue (Pre-Disc)', 'COGS', 'Gross Profit (Pre-Disc)', 'Margin %', 'Cost Data Status'];
       rows = Array.from(map.values()).map((r) => [
         r.name,
         r.units,
         r.revenue,
-        r.cost,
-        r.profit,
-        r.revenue > 0 ? Number(((r.profit / r.revenue) * 100).toFixed(1)) : 0,
+        r.hasUnverifiedCost ? 'Unavailable' : r.cost,
+        r.hasUnverifiedCost ? 'Unavailable' : r.profit,
+        r.hasUnverifiedCost
+          ? 'Unavailable'
+          : r.revenue > 0
+          ? calculateGrossMarginPct(r.profit, r.revenue)
+          : 0,
+        r.hasUnverifiedCost ? 'Unverified historical cost' : 'Verified',
       ]);
     } else if (safeType === 'product' || safeType === 'product-performance') {
       const salesQuery = {
         companyId,
-        ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate'),
+        ...getDateRangeFilter(datePreset, startDate, endDate, 'saleDate', timeZone),
         status: { $ne: 'cancelled' },
       };
       const sales = await Sale.find(salesQuery).populate('items.product', 'productName sku stockQuantity').lean();
@@ -804,18 +920,37 @@ const exportReport = async (req, res, next) => {
             units: 0,
             revenue: 0,
             profit: 0,
+            hasUnverifiedCost: false,
             stock: p.stockQuantity ?? 0,
           };
-          cur.units += Number(item.quantity || 0);
-          cur.revenue = roundMoney(cur.revenue + Number(item.subtotal || 0));
-          cur.profit = roundMoney(cur.profit + Number(item.grossProfit || 0));
+          const qty = Number(item.quantity || 0);
+          cur.units += qty;
+          cur.revenue = sumMoney([cur.revenue, item.subtotal || 0]);
+
+          const hasStoredCost =
+            item.costStatus !== 'unavailable' &&
+            item.costPrice !== null &&
+            item.costPrice !== undefined &&
+            Number.isFinite(Number(item.costPrice));
+          if (hasStoredCost && !cur.hasUnverifiedCost) {
+            cur.profit = sumMoney([cur.profit, item.grossProfit || 0]);
+          } else {
+            cur.hasUnverifiedCost = true;
+            cur.profit = null;
+          }
           map.set(key, cur);
         }
       }
-      headers = ['Product', 'SKU', 'Units Sold', 'Revenue (Pre-Disc)', 'Profit (Pre-Disc)', 'Remaining Stock'];
+      headers = isAdmin
+        ? ['Product', 'SKU', 'Units Sold', 'Revenue (Pre-Disc)', 'Profit (Pre-Disc)', 'Remaining Stock']
+        : ['Product', 'SKU', 'Units Sold', 'Revenue (Pre-Disc)', 'Remaining Stock'];
       rows = Array.from(map.values())
         .sort((a, b) => b.revenue - a.revenue)
-        .map((r) => [r.name, r.sku, r.units, r.revenue, r.profit, r.stock]);
+        .map((r) =>
+          isAdmin
+            ? [r.name, r.sku, r.units, r.revenue, r.hasUnverifiedCost ? 'Unavailable' : r.profit, r.stock]
+            : [r.name, r.sku, r.units, r.revenue, r.stock]
+        );
     } else {
       const suppliers = await Supplier.find({ companyId }).lean();
       const purchases = await Purchase.find({ companyId, status: { $ne: 'cancelled' } }).lean();
@@ -824,7 +959,7 @@ const exportReport = async (req, res, next) => {
         const sid = String(pur.supplier || '');
         const cur = spendMap.get(sid) || { count: 0, total: 0 };
         cur.count += 1;
-        cur.total = roundMoney(cur.total + Number(pur.totalAmount || 0));
+        cur.total = sumMoney([cur.total, pur.totalAmount || 0]);
         spendMap.set(sid, cur);
       }
       headers = ['Supplier', 'Contact', 'Phone', 'Email', 'Stock Receipts', 'Total Spend'];

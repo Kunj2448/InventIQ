@@ -286,4 +286,71 @@ describe('InventIQ 3.0 Phase 21 — Financial Unit Accuracy & Invoice Format Reg
   it.each(roundingCases)('8-20. roundMoney(%s) === %s', (input, expected) => {
     expect(roundMoney(input)).toBe(expected);
   });
+
+  it('21. neutralizes CSV formula injection while preserving numeric values and validates exportReport bounds/COGS', async () => {
+    const { cookieStr, csrf, companyId, userId } = await setupCompanyAdmin('fin.p21.csv@inventiq.test');
+    const { escapeCsvCell } = require('../src/middleware/securityMiddleware');
+    expect(escapeCsvCell('=SUM(A1:A2)')).toBe(`"'=SUM(A1:A2)"`);
+    expect(escapeCsvCell('\n+cmd|calc')).toBe(`"'\n+cmd|calc"`);
+    expect(escapeCsvCell(' @HYPERLINK("http://evil")')).toBe(`"' @HYPERLINK(""http://evil"")"`);
+    expect(escapeCsvCell(-150.5)).toBe('-150.5');
+    expect(escapeCsvCell(2500)).toBe('2500');
+
+    // Reject array parameters & invalid reportType
+    const arrRes = await request(app)
+      .get('/api/reports/export?reportType=sales&reportType=profit')
+      .set('Cookie', cookieStr)
+      .set('x-csrf-token', csrf);
+    expect(arrRes.status).toBe(400);
+    expect(arrRes.body.errorCode).toBe('INVALID_EXPORT_QUERY');
+
+    const badTypeRes = await request(app)
+      .get('/api/reports/export?reportType=unknown_type')
+      .set('Cookie', cookieStr)
+      .set('x-csrf-token', csrf);
+    expect(badTypeRes.status).toBe(400);
+    expect(badTypeRes.body.errorCode).toBe('INVALID_REPORT_TYPE');
+
+    const hugeRangeRes = await request(app)
+      .get('/api/reports/export?reportType=sales&startDate=2024-01-01&endDate=2026-12-31')
+      .set('Cookie', cookieStr)
+      .set('x-csrf-token', csrf);
+    expect(hugeRangeRes.status).toBe(400);
+    expect(hugeRangeRes.body.errorCode).toBe('DATE_RANGE_TOO_LARGE');
+
+    // Unknown historical COGS outputs 'Unavailable' instead of 0 in profit CSV
+    await Sale.create({
+      companyId,
+      invoiceNumber: 'INV-UNVERIFIED-1',
+      soldBy: userId,
+      saleDate: new Date(),
+      items: [
+        {
+          product: new mongoose.Types.ObjectId(),
+          productNameSnapshot: '=LegacyItem',
+          quantity: 1,
+          sellingPrice: 500,
+          costPrice: null,
+          costStatus: 'unavailable',
+          subtotal: 500,
+          cogs: null,
+          grossProfit: null,
+        },
+      ],
+      grossAmount: 500,
+      totalAmount: 500,
+      amountPaid: 500,
+      paymentMethod: 'cash',
+      paymentStatus: 'paid',
+      status: 'completed',
+    });
+
+    const profitCsvRes = await request(app)
+      .get('/api/reports/export?reportType=profit&format=csv')
+      .set('Cookie', cookieStr)
+      .set('x-csrf-token', csrf);
+    expect(profitCsvRes.status).toBe(200);
+    expect(profitCsvRes.text).toContain(`"'=LegacyItem"`);
+    expect(profitCsvRes.text).toContain('"Unavailable"');
+  });
 });
