@@ -931,4 +931,67 @@ describe('InventIQ 3.0 Phase 3 Multi-Tenant Database Architecture & Data Integri
       expect(hasCompanyPrefixedIndex).toBe(true);
     }
   });
+
+  it('31. validates Express 5 read-only req.query in validateQuery, notification scope isolation, and V3 initProductionDb', async () => {
+    const { z } = require('zod');
+    const { validateQuery } = require('../src/middleware/validateMiddleware');
+    const { initProductionDb, getRegisteredModels } = require('../src/scripts/initProductionDb');
+    const { markAllAsRead } = require('../src/controllers/notificationController');
+    const Notification = require('../src/models/Notification');
+
+    // Express 5 read-only req.query getter must not throw
+    const req = {};
+    Object.defineProperty(req, 'query', {
+      get() {
+        return { page: '2', status: 'pending' };
+      },
+      configurable: true,
+    });
+    const mw = validateQuery(z.object({ page: z.coerce.number().default(1), status: z.string().optional() }));
+    let nextCalled = false;
+    mw(req, {}, () => {
+      nextCalled = true;
+    });
+    expect(nextCalled).toBe(true);
+    expect(req.validatedQuery).toEqual({ page: 2, status: 'pending' });
+
+    // initProductionDb syncs all 22 V3 models and PlatformSetting singleton idempotently
+    expect(getRegisteredModels().length).toBeGreaterThanOrEqual(22);
+    const initRes = await initProductionDb({ dryRun: false, connect: false });
+    expect(initRes.modelsCount).toBe(getRegisteredModels().length);
+
+    // Company notification markAllAsRead must not touch account/membership scoped notifications
+    const compId = new mongoose.Types.ObjectId();
+    const userId = new mongoose.Types.ObjectId();
+    await Notification.create({
+      companyId: compId,
+      recipientUserId: userId,
+      scope: 'account',
+      module: 'auth',
+      type: 'info',
+      title: 'Personal Alert',
+      message: 'Keep unread',
+      isRead: false,
+    });
+    const jsonSpy = { statusCode: 200, body: null };
+    const mockRes = {
+      status(code) {
+        jsonSpy.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        jsonSpy.body = payload;
+        return this;
+      },
+    };
+    await markAllAsRead(
+      { companyId: compId, authContext: { companyRole: 'company_admin', permissions: [] }, tenantContext: { isCompanyAdmin: true } },
+      mockRes,
+      (e) => {
+        throw e;
+      }
+    );
+    const personalAfter = await Notification.findOne({ recipientUserId: userId, scope: 'account' }).lean();
+    expect(personalAfter.isRead).toBe(false);
+  });
 });
