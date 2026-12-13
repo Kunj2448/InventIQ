@@ -253,7 +253,7 @@ describe('InventIQ 3.0 Phase 19 — Company Suspension & Platform Governance Fro
     );
   });
 
-  it('8. PlatformSettingsPage keeps email verification and Super Admin MFA locked ON', async () => {
+  it('8. PlatformSettingsPage keeps Super Admin MFA locked ON without obsolete email verification banner', async () => {
     platformService.getSettings.mockResolvedValue({
       data: {
         platformName: 'InventIQ',
@@ -273,7 +273,8 @@ describe('InventIQ 3.0 Phase 19 — Company Suspension & Platform Governance Fro
     );
 
     await waitFor(() => expect(screen.getByText(/Mandatory Super Admin MFA:/i)).toBeInTheDocument());
-    expect(screen.getAllByText('Locked ON')).toHaveLength(2);
+    expect(screen.getAllByText('Locked ON')).toHaveLength(1);
+    expect(screen.queryByText(/Require Email Verification/i)).not.toBeInTheDocument();
   });
 
   it('9. WorkspaceStatusPage calls refreshUser when Refresh Status is clicked', async () => {

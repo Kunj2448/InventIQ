@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Settings, LogOut, ChevronDown } from 'lucide-react';
+import { Settings, LogOut, ChevronDown, User } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Avatar } from '@/components/ui/DataDisplay';
 
 export function ProfileMenu() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, workspace, accessState, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
@@ -56,6 +56,15 @@ export function ProfileMenu() {
   };
 
   const displayName = user?.fullName || 'User';
+  const roleLabel =
+    workspace?.companyRole === 'company_admin'
+      ? 'Company Admin'
+      : workspace?.companyRole === 'staff'
+      ? 'Staff'
+      : user?.platformRole === 'super_admin'
+      ? 'Super Admin'
+      : user?.role || 'Staff';
+  const profileRoute = accessState === 'STAFF_READY' ? '/staff/profile' : '/account/profile';
 
   return (
     <div ref={menuRef} className="relative">
@@ -73,8 +82,8 @@ export function ProfileMenu() {
           <p className="text-xs font-semibold text-foreground leading-tight max-w-[120px] truncate">
             {displayName}
           </p>
-          <p className="text-[10.5px] text-muted-foreground capitalize leading-tight">
-            {user?.role || 'staff'}
+          <p className="text-[10.5px] text-muted-foreground leading-tight">
+            {roleLabel}
           </p>
         </div>
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground hidden md:block" aria-hidden="true" />
@@ -92,11 +101,23 @@ export function ProfileMenu() {
               <p className="text-[11px] text-muted-foreground truncate">{user.email}</p>
             )}
             <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] uppercase font-semibold rounded-[4px] bg-accent text-accent-foreground">
-              {user?.role || 'staff'}
+              {roleLabel}
             </span>
           </div>
 
           <div className="space-y-0.5">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                navigate(profileRoute);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-foreground rounded-[5px] hover:bg-surface-hover transition-colors cursor-pointer"
+            >
+              <User className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>My Profile</span>
+            </button>
             {isAdmin && (
               <button
                 type="button"

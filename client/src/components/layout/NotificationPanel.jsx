@@ -18,6 +18,14 @@ export function NotificationPanel() {
   const userId = auth?.user?.id || null;
   const companyId = auth?.workspace?.companyId || auth?.workspace?.id || null;
   const accessState = auth?.accessState || null;
+  const permissions = auth?.permissions || [];
+  const canFetchCompanyNotifications =
+    accessState === 'COMPANY_ADMIN_READY' ||
+    (accessState === 'STAFF_READY' &&
+      (permissions.includes('products:read') ||
+        permissions.includes('sales:read_own') ||
+        permissions.includes('sales:read_all') ||
+        permissions.includes('notifications:read')));
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -28,6 +36,7 @@ export function NotificationPanel() {
   const abortRef = useRef(null);
 
   const fetchNotifications = useCallback(async () => {
+    if (!canFetchCompanyNotifications) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -49,13 +58,13 @@ export function NotificationPanel() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [canFetchCompanyNotifications]);
 
   useEffect(() => {
     // Clear stale notifications immediately when identity, tenant, or access state changes
     setNotifications([]);
     setUnreadCount(0);
-    if (!userId && auth?.isAuthenticated === false) {
+    if ((!userId && auth?.isAuthenticated === false) || !canFetchCompanyNotifications) {
       return undefined;
     }
     fetchNotifications();

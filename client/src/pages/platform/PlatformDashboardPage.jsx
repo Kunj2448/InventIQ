@@ -235,10 +235,8 @@ export function PlatformDashboardPage() {
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-1">
-                  <span className="text-muted-foreground">Email Provider</span>
-                  <PlatformStatusBadge
-                    status={data?.systemHealth?.emailProvider?.status || 'unconfigured'}
-                  />
+                  <span className="text-muted-foreground">Auth Mode</span>
+                  <span className="font-medium text-foreground">Email-Free + MFA</span>
                 </div>
               </div>
             </section>

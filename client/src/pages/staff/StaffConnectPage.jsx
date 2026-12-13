@@ -205,7 +205,7 @@ export function StaffConnectPage() {
             Connect to a Company
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Welcome, <span className="font-medium text-foreground">{displayName}</span>. Your personal Staff account is active and verified.
+            Welcome, <span className="font-medium text-foreground">{displayName}</span>. Your personal Staff account is active.
           </p>
         </div>
         <span
@@ -565,7 +565,7 @@ export function StaffConnectPage() {
                     <span className="font-medium text-foreground">{displayName}</span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-muted-foreground">Verified Email</span>
+                    <span className="text-muted-foreground">Account Email</span>
                     <span className="text-foreground">{user?.email}</span>
                   </div>
                 </div>

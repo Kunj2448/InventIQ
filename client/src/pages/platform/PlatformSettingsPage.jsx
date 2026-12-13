@@ -158,16 +158,6 @@ export function PlatformSettingsPage() {
             />
           </label>
 
-          <div className="rounded-[6px] border border-border bg-muted/40 p-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-foreground">
-              <Lock className="h-4 w-4 text-primary shrink-0" />
-              <span>
-                <strong>Require Email Verification:</strong> Permanently enforced before company onboarding or staff connection.
-              </span>
-            </div>
-            <span className="text-[11px] font-semibold text-primary shrink-0">Locked ON</span>
-          </div>
-
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <div>
               <div className="text-sm font-medium text-foreground">Maintenance Mode</div>

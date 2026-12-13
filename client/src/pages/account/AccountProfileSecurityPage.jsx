@@ -82,7 +82,7 @@ export function AccountProfileSecurityPage() {
               Personal Identity
             </CardTitle>
             <CardDescription className="text-xs">
-              Verified account details used across InventIQ.
+              Account details used across InventIQ.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
@@ -95,9 +95,9 @@ export function AccountProfileSecurityPage() {
               <span className="font-medium text-foreground">{user?.email || '—'}</span>
             </div>
             <div className="flex justify-between py-1.5 border-b border-border">
-              <span className="text-muted-foreground">Email Verification</span>
+              <span className="text-muted-foreground">Account Status</span>
               <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                <CheckCircle2 className="h-3.5 w-3.5" /> Verified
+                <CheckCircle2 className="h-3.5 w-3.5" /> Active
               </span>
             </div>
             <div className="flex justify-between py-1.5">

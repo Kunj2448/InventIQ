@@ -103,7 +103,7 @@ export function StaffNotificationsPage() {
             Personal Inbox
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Account verification, company connection requests, and membership updates.
+            Account security, company connection requests, and membership updates.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

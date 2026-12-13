@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import {
   Users,
   Search,
@@ -50,6 +51,12 @@ export function CompanyConnectionRequestsPage() {
   const [detailRequest, setDetailRequest] = useState(null);
   const [approveTarget, setApproveTarget] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
+  const detailModalRef = useRef(null);
+  const approveModalRef = useRef(null);
+  const rejectModalRef = useRef(null);
+  useFocusTrap(Boolean(detailRequest), detailModalRef, () => setDetailRequest(null));
+  useFocusTrap(Boolean(approveTarget), approveModalRef, () => setApproveTarget(null));
+  useFocusTrap(Boolean(rejectTarget), rejectModalRef, () => setRejectTarget(null));
   const [rejectReason, setRejectReason] = useState('');
   const [processing, setProcessing] = useState(false);
 
@@ -129,8 +136,7 @@ export function CompanyConnectionRequestsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-6 lg:p-8">
-      <div className="max-w-5xl mx-auto space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <Link
@@ -253,11 +259,6 @@ export function CompanyConnectionRequestsPage() {
                         <span className="text-sm font-semibold text-foreground">
                           {reqItem.staff?.fullName || 'Staff Member'}
                         </span>
-                        {reqItem.staff?.emailVerified && (
-                          <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-medium">
-                            Verified Email
-                          </span>
-                        )}
                         <span className="px-2 py-0.5 rounded border border-border bg-background text-[11px] font-medium capitalize text-foreground">
                           {reqItem.status}
                         </span>
@@ -342,11 +343,11 @@ export function CompanyConnectionRequestsPage() {
             )}
           </CardContent>
         </Card>
-      </div>
 
       {/* Request Details Modal */}
       {detailRequest && (
         <div
+          ref={detailModalRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="req-details-title"
@@ -358,7 +359,7 @@ export function CompanyConnectionRequestsPage() {
                 Staff Connection Request Details
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Review applicant identity and verification details.
+                Review applicant identity and request details.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -377,12 +378,6 @@ export function CompanyConnectionRequestsPage() {
                     <span className="text-foreground">{detailRequest.staff.phone}</span>
                   </div>
                 )}
-                <div className="flex justify-between gap-2">
-                  <span className="text-muted-foreground">Email Verification</span>
-                  <span className="text-primary font-medium">
-                    {detailRequest.staff?.emailVerified ? 'Verified' : 'Unverified'}
-                  </span>
-                </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Request Date</span>
                   <span className="text-foreground">
@@ -443,6 +438,7 @@ export function CompanyConnectionRequestsPage() {
       {/* Approval Confirmation Dialog */}
       {approveTarget && (
         <div
+          ref={approveModalRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="approve-confirm-title"
@@ -457,7 +453,7 @@ export function CompanyConnectionRequestsPage() {
                 </CardTitle>
               </div>
               <CardDescription className="text-xs text-muted-foreground">
-                Confirm adding this verified staff member to your company workspace.
+                Confirm adding this staff member to your company workspace.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -517,6 +513,7 @@ export function CompanyConnectionRequestsPage() {
       {/* Rejection Confirmation Dialog */}
       {rejectTarget && (
         <div
+          ref={rejectModalRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="reject-confirm-title"

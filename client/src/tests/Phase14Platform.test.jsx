@@ -190,7 +190,7 @@ describe('InventIQ 3.0 Phase 14 — Super Admin Platform Console Frontend', () =
     renderAt('/platform/settings');
     await waitFor(() => {
       expect(screen.getByText(/Global Governance Controls/i)).toBeTruthy();
-      expect(screen.getAllByText(/Locked ON/i).length).toBe(2);
+      expect(screen.getAllByText(/Locked ON/i).length).toBe(1);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Save Settings/i }));

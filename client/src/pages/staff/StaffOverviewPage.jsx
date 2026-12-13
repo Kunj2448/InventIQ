@@ -73,9 +73,9 @@ export function StaffOverviewPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="border-border bg-surface">
           <CardContent className="p-4 space-y-1">
-            <p className="text-xs text-muted-foreground">Account Verification</p>
+            <p className="text-xs text-muted-foreground">Account Status</p>
             <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4" /> Verified
+              <CheckCircle2 className="h-4 w-4" /> Active
             </p>
             <p className="text-[11px] text-muted-foreground truncate">{user?.email || ''}</p>
           </CardContent>
