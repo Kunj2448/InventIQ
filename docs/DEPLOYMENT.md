@@ -45,13 +45,13 @@ Migration utilities in `server/src/migration/` (`migrateV2ToV3.js`, `backupResto
 2. Confirm no secrets exist in the repository and `render.yaml` uses `sync: false` for all secrets.
 3. Announce maintenance window and stop writes on InventIQ 2.0 (suspend V2 Render service or close active operator sessions).
 4. Temporarily allowlist your local workstation IP in MongoDB Atlas Network Access.
-5. Take a full `.ejson.gz` + SHA-256 backup of `inventiq` using `server/src/migration/backupRestore.js` and verify checksums.
-6. Run `migrateV2ToV3.js` in dry-run mode against `inventiq` → `inventiq_v3` and inspect the migration plan.
-7. Execute `migrateV2ToV3.js --apply` from `inventiq` → `inventiq_v3`.
-8. Run `financialReconciler.js` to confirm zero inventory, cost, retail, sales, and purchase discrepancies.
+5. Take a full `.ejson.gz` + SHA-256 backup of `inventiq` using `node server/src/scripts/migrateV2ToV3.js --mode=backup --db-name=inventiq --out=<path>` and verify checksums with `--mode=verify-backup`.
+6. Run `node server/src/scripts/migrateV2ToV3.js --mode=dry-run --source-db=inventiq --target-db=inventiq_v3` and inspect the migration plan.
+7. Execute `node server/src/scripts/migrateV2ToV3.js --mode=apply --source-db=inventiq --target-db=inventiq_v3 --confirm-apply`.
+8. Run `node server/src/scripts/migrateV2ToV3.js --mode=verify --source-db=inventiq --target-db=inventiq_v3` (and `node server/src/scripts/initProductionDb.js` against `inventiq_v3`) to confirm zero financial discrepancies and all V3 indexes.
 9. Provision the singleton Super Admin in `inventiq_v3` using `node server/src/scripts/seedSuperAdmin.js --confirm-production` and save the one-time MFA enrollment token securely.
 10. Remove the temporary workstation IP from Atlas Network Access.
-11. Configure all required Render Dashboard environment variables (`MONGODB_DB_NAME=inventiq_v3`, `MFA_ENCRYPTION_KEY`, `JWT_SECRET`, `CLIENT_URL`, `PUBLIC_APP_URL`, `ALLOWED_ORIGINS`, `MAINTENANCE_WRITE_FREEZE=true` initially if verifying read-only).
+11. Configure all required Render Dashboard environment variables (`MONGODB_DB_NAME=inventiq_v3`, `MFA_ENCRYPTION_KEY`, `JWT_SECRET`, `CLIENT_URL`, `PUBLIC_APP_URL`, `ALLOWED_ORIGINS`, `MAINTENANCE_WRITE_FREEZE=true` for initial read-only verification).
 12. Merge the verified release branch into `main` (or trigger the Render deploy from the target branch).
 13. Wait for Render build & deploy to complete and verify `GET /api/health/ready` returns `200`.
 14. Sign in as Super Admin, complete TOTP MFA enrollment using the one-time token, and store recovery codes offline.
@@ -70,4 +70,4 @@ Migration utilities in `server/src/migration/` (`migrateV2ToV3.js`, `backupResto
 - **Post-Write Rollback (after V3 has accepted live writes):**
   1. Set `MAINTENANCE_WRITE_FREEZE=true` in Render immediately to halt further V3 mutations.
   2. Export a `.ejson.gz` snapshot of `inventiq_v3` for audit/reconciliation.
-  3. Restore from the pre-cutover `.ejson.gz` backup via `backupRestore.js` if reverting data, or switch Render back to the V2 commit pointing to `inventiq` while reconciling any post-cutover transactions offline.
+  3. Restore from the pre-cutover `.ejson.gz` backup via `node server/src/scripts/migrateV2ToV3.js --mode=restore --confirm-restore` if reverting data, or switch Render back to the V2 commit pointing to `inventiq` while reconciling any post-cutover transactions offline.
